@@ -77,6 +77,49 @@ final class RecapImageTests: XCTestCase {
         XCTAssertNil(unreadable)
     }
 
+    func testUnreadablePhotosAreReplacedByReadableOnes() async throws {
+        let readable = try XCTUnwrap(
+            UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { $0.fill(.infinite) }.pngData()
+        )
+        let pet = Pet(id: UUID(), name: "测试", species: .cat)
+        func load(_ isReadable: [Bool], hasCustomCover: Bool = false) async -> RecapPhotos {
+            let records = isReadable.enumerated().map { index, isReadable in
+                HealthRecord(
+                    id: UUID(), petID: pet.id, kind: .life, title: "测试",
+                    occurredAt: Calendar.recap().date(
+                        from: DateComponents(year: 2026, month: index % 12 + 1, day: index + 1, hour: 12)
+                    )!,
+                    attachments: [HealthRecordAttachment(data: isReadable ? readable : Data())]
+                )
+            }
+            // Without a repository the store hands back its in-memory records.
+            let store = AppStore(selectedPetID: pet.id, pets: [pet], reminders: [], records: records, hospitals: [])
+            return await RecapPhotoLoader.photos(
+                for: .local(pet: pet, records: records, reminders: []),
+                summary: RecapSummary(pet: pet, records: records),
+                hasCustomCover: hasCustomCover,
+                store: store
+            )
+        }
+
+        // Months 1, 4 and 6 are unreadable; the newest photo is the cover.
+        let mixed = await load([false, true, true, false, true, false, true, true])
+        XCTAssertNotNil(mixed.cover)
+        XCTAssertEqual(mixed.grid.map(\.month), [2, 3, 5, 7])
+
+        let swapped = await load([true, true], hasCustomCover: true)
+        XCTAssertEqual(swapped.grid.count, 2)
+        let automatic = await load([true, true])
+        XCTAssertEqual(automatic.grid.count, 1)
+
+        // Giving up keeps what was already read.
+        let mostlyMissing = await load([true] + Array(repeating: false, count: 14) + [true])
+        XCTAssertEqual(mostlyMissing.grid.map(\.month), [1, 4])
+        let missing = await load(Array(repeating: false, count: 5))
+        XCTAssertNil(missing.cover)
+        XCTAssertTrue(missing.grid.isEmpty)
+    }
+
     func testFullRecapRendersWithOneToFourPhotos() throws {
         let photo = UIGraphicsImageRenderer(size: CGSize(width: 50, height: 50)).image { $0.fill(.infinite) }
         var heights: [CGFloat] = []

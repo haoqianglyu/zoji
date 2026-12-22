@@ -52,8 +52,8 @@ struct RecapView: View {
     @State private var pickedItem: PhotosPickerItem?
     @State private var customPhotos: [SelectedPet.ID: UIImage] = [:]
     @State private var photoVersion = 0
-    @State private var pickTask: Task<Void, Never>?
-    @State private var loadingPhotoID: SelectedPet.ID?
+    /// Picks still loading, one per pet.
+    @State private var pickTasks: [SelectedPet.ID: Task<Void, Never>] = [:]
     @State private var loadedPhotos: [SelectedPet.ID: (key: PhotoKey, photos: RecapPhotos)] = [:]
     @State private var output: Output?
     @State private var errorMessage: String?
@@ -120,7 +120,7 @@ struct RecapView: View {
         // An outdated image of the same pet stays visible while its successor
         // is made, but it cannot be shared.
         let current = output?.key.selectionID == selection.id ? output : nil
-        let isUpToDate = current?.key == key && loadingPhotoID != selection.id
+        let isUpToDate = current?.key == key && pickTasks[selection.id] == nil
 
         return ScrollView {
             VStack(spacing: 16) {
@@ -391,22 +391,26 @@ struct RecapView: View {
             hasCustomCover: hasCustomCover,
             store: store
         )
-        if !Task.isCancelled { loadedPhotos[selection.id] = (key, photos) }
+        // Decoded photos are large, so only the pet on screen is kept.
+        if !Task.isCancelled { loadedPhotos = [selection.id: (key, photos)] }
         return photos
     }
 
-    /// Only the latest pick counts; an earlier one still downloading from
-    /// iCloud is dropped.
+    /// Only the latest pick for a pet counts; an earlier one still downloading
+    /// from iCloud is dropped.
     private func usePhoto(_ item: PhotosPickerItem, for id: SelectedPet.ID) {
-        pickTask?.cancel()
-        loadingPhotoID = id
-        pickTask = Task {
+        pickTasks[id]?.cancel()
+        pickTasks[id] = Task {
             let data = try? await item.loadTransferable(type: Data.self)
             let image: UIImage? = if let data { await RecapPhotoLoader.decode(data) } else { nil }
             guard !Task.isCancelled else { return }
-            loadingPhotoID = nil
+            pickTasks[id] = nil
             guard let image else {
-                errorMessage = L10n.string("无法读取这张图片，请重新选择。")
+                // The old photo is still in place, so there is nothing to say
+                // about a pet that is no longer on screen.
+                if selection?.id == id {
+                    errorMessage = L10n.string("无法读取这张图片，请重新选择。")
+                }
                 return
             }
             customPhotos[id] = image

@@ -48,12 +48,14 @@ enum RecapPhotoLoader {
         var loaded: [UUID: UIImage] = [:]
         var failures = 0
         while !Task.isCancelled {
+            if failures == maximumGridFailures {
+                candidates.removeAll { loaded[$0.attachmentID] == nil }
+            }
             let plan = RecapPhotoPlan.grid(
                 from: candidates,
                 excluding: hasCustomCover ? nil : cover.attachmentID
             )
-            guard let next = plan.first(where: { loaded[$0.attachmentID] == nil }),
-                  failures < maximumGridFailures else {
+            guard let next = plan.first(where: { loaded[$0.attachmentID] == nil }) else {
                 result.grid = plan.compactMap { photo in
                     loaded[photo.attachmentID].map {
                         .init(id: photo.attachmentID, month: photo.month, image: $0)
