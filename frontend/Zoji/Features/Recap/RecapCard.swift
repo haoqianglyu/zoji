@@ -11,11 +11,12 @@ enum RecapLine: Hashable, Sendable {
     /// The figure this sentence already tells, so it is not shown twice.
     var metricKind: RecapMetricKind? {
         switch self {
-        case .bornThisYear, .turned: .age
+        case .turned: .age
         case .gained: .weight
         case .daysLogged: .recordDays
         case .momentsLogged: .entries
-        case .gladYouAreHere: nil
+        // "Born this year" does not say how old, so the months may follow.
+        case .bornThisYear, .gladYouAreHere: nil
         }
     }
 }

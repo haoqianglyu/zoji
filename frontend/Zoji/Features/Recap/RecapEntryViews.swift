@@ -40,7 +40,7 @@ struct RecapHomeCard: View {
     }
 
     var body: some View {
-        if Self.isVisible(on: Date(), isDismissed: isDismissed) {
+        if selection.pet.isEligibleForRecap(), Self.isVisible(on: Date(), isDismissed: isDismissed) {
             card
                 .recapSheet($presentation, store: store)
         }
@@ -50,7 +50,10 @@ struct RecapHomeCard: View {
         let summary = RecapSummary(pet: selection.pet, records: selection.records)
         return HStack(alignment: .top, spacing: 0) {
             Button {
-                presentation = RecapPresentation(pets: pets, selectedID: selection.id)
+                presentation = RecapPresentation(
+                    pets: pets.filter { $0.pet.isEligibleForRecap() },
+                    selectedID: selection.id
+                )
             } label: {
                 HStack(spacing: 13) {
                     thumbnail(RecapCard(summary: summary))
@@ -96,7 +99,7 @@ struct RecapHomeCard: View {
             avatarData: selection.pet.avatarData,
             avatarPresetID: selection.pet.avatarPresetID
         )) {
-            let loaded = await RecapPhotoLoader.cover(for: selection, summary: summary, store: store)
+            let loaded = await RecapPhotoLoader.thumbnail(for: selection, summary: summary, store: store)
             if !Task.isCancelled { photo = loaded }
         }
     }
@@ -128,7 +131,7 @@ struct RecapProfileRow: View {
     @State private var presentation: RecapPresentation?
 
     var body: some View {
-        let pets = store.selectablePets(using: familyStore)
+        let pets = store.selectablePets(using: familyStore).filter { $0.pet.isEligibleForRecap() }
         if !pets.isEmpty, RecapWindow.showsProfileEntry(on: Date()) {
             RecapRowButton {
                 presentation = RecapPresentation(

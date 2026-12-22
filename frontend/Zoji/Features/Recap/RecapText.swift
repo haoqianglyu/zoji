@@ -116,6 +116,16 @@ enum RecapText {
         return "\(numbers[0]) → \(numbers[1]) \(RegionalFormat.massUnitSymbol)"
     }
 
+    /// The same information without the arrow, which VoiceOver reads literally.
+    private static func spokenWeight(for section: RecapWeightSection) -> String {
+        guard section.hasNotableChange,
+              let first = section.points.first?.kilograms,
+              let last = section.points.last?.kilograms else { return weightHeadline(for: section) }
+        let start = RegionalFormat.massString(fromKilograms: first)
+        let end = RegionalFormat.massString(fromKilograms: last)
+        return L10n.string("recap.weight.spoken \(start) \(end)")
+    }
+
     static func weightGainChip(for section: RecapWeightSection) -> String? {
         guard section.highlightsGain,
               let first = section.points.first?.kilograms,
@@ -164,7 +174,7 @@ enum RecapText {
             )
         }
         if fullRecap, let weight = card.weight {
-            sentences.append("\(label(for: .weight)) \(weightHeadline(for: weight))")
+            sentences.append("\(label(for: .weight)) \(spokenWeight(for: weight))")
             sentences.append(weighCount(weight.points.count))
         }
         if fullRecap, photoCount > 0 {

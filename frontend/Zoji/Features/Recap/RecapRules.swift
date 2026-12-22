@@ -62,6 +62,13 @@ struct RecapRules: Hashable, Sendable {
     static let dailyKinds: Set<RecordKind> = []
 }
 
+extension Pet {
+    /// A pet born after the year has no part in it.
+    func isEligibleForRecap(year: Int = RecapYear.current, calendar: Calendar = .recap()) -> Bool {
+        birthday.map { calendar.component(.year, from: $0) <= year } ?? true
+    }
+}
+
 /// When the recap is offered. Always evaluated in the Gregorian calendar so a
 /// device set to the Buddhist or Japanese calendar gets the same dates.
 enum RecapWindow {

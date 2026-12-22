@@ -21,11 +21,21 @@ struct RecapView: View {
         let photoVersion: Int
     }
 
+    private struct PhotoKey: Hashable {
+        let summary: RecapSummary
+        let avatarData: Data?
+        let avatarPresetID: String?
+        let hasCustomCover: Bool
+    }
+
     private struct Output {
-        let selectionID: SelectedPet.ID
+        let key: RenderKey
+        let photos: RecapPhotos
+        let coverPhoto: UIImage?
         let cover: UIImage
-        let full: UIImage?
-        let photoCount: Int
+        let offersFull: Bool
+        /// Drawn the first time the owner asks for it.
+        var full: UIImage?
     }
 
     @Environment(AppStore.self) private var store
@@ -42,6 +52,9 @@ struct RecapView: View {
     @State private var pickedItem: PhotosPickerItem?
     @State private var customPhotos: [SelectedPet.ID: UIImage] = [:]
     @State private var photoVersion = 0
+    @State private var pickTask: Task<Void, Never>?
+    @State private var loadingPhotoID: SelectedPet.ID?
+    @State private var loadedPhotos: [SelectedPet.ID: (key: PhotoKey, photos: RecapPhotos)] = [:]
     @State private var output: Output?
     @State private var errorMessage: String?
 
@@ -78,7 +91,8 @@ struct RecapView: View {
         .photosPicker(isPresented: $isPickingPhoto, selection: $pickedItem, matching: .images)
         .onChange(of: pickedItem) { _, item in
             guard let item, let id = selection?.id else { return }
-            Task { await usePhoto(item, for: id) }
+            pickedItem = nil
+            usePhoto(item, for: id)
         }
         .alert(
             errorMessage ?? "",
@@ -91,7 +105,19 @@ struct RecapView: View {
     private func content(for selection: SelectedPet) -> some View {
         let summary = RecapSummary(pet: selection.pet, records: selection.records)
         let card = RecapCard(summary: summary)
-        let current = output?.selectionID == selection.id ? output : nil
+        let key = RenderKey(
+            selectionID: selection.id,
+            summary: summary,
+            avatarData: selection.pet.avatarData,
+            avatarPresetID: selection.pet.avatarPresetID,
+            fallbackSymbol: selection.pet.avatarSymbol,
+            theme: theme,
+            photoVersion: photoVersion
+        )
+        // An outdated image of the same pet stays visible while its successor
+        // is made, but it cannot be shared.
+        let current = output?.key.selectionID == selection.id ? output : nil
+        let isUpToDate = current?.key == key && loadingPhotoID != selection.id
 
         return ScrollView {
             VStack(spacing: 16) {
@@ -111,10 +137,10 @@ struct RecapView: View {
                     .padding(.horizontal, 16)
                 }
 
-                preview(card: card, output: current)
+                preview(card: card, output: current, isUpToDate: isUpToDate)
 
-                if current?.full != nil {
-                    Picker(L10n.string("recap.mode"), selection: $mode.animation(contentAnimation)) {
+                if current?.offersFull == true {
+                    Picker(L10n.string("recap.mode"), selection: modeSelection(card: card)) {
                         Text(L10n.string("recap.mode.cover")).tag(Mode.cover)
                         Text(L10n.string("recap.mode.full")).tag(Mode.full)
                     }
@@ -125,7 +151,7 @@ struct RecapView: View {
                 note(for: card)
 
                 if dynamicTypeSize.isAccessibilitySize {
-                    actions(for: selection, card: card, output: current)
+                    actions(for: selection, card: card, output: isUpToDate ? current : nil)
                 }
             }
             .padding(.vertical, 12)
@@ -135,27 +161,42 @@ struct RecapView: View {
             // At accessibility sizes the stacked buttons would cover half the
             // screen, so they scroll with the content instead.
             if !dynamicTypeSize.isAccessibilitySize {
-                actions(for: selection, card: card, output: current)
+                actions(for: selection, card: card, output: isUpToDate ? current : nil)
                     .padding(.top, 10)
                     .padding(.bottom, 8)
                     .background(theme.background)
             }
         }
-        .task(id: RenderKey(
-            selectionID: selection.id,
-            summary: summary,
-            avatarData: selection.pet.avatarData,
-            avatarPresetID: selection.pet.avatarPresetID,
-            fallbackSymbol: selection.pet.avatarSymbol,
-            theme: theme,
-            photoVersion: photoVersion
-        )) {
-            await render(selection, summary: summary, card: card)
+        .task(id: key) {
+            await render(selection, summary: summary, card: card, key: key)
         }
     }
 
-    private var contentAnimation: Animation {
-        reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)
+    /// `nil` with Reduce Motion: layout changes apply at once and only the
+    /// image itself cross-fades.
+    private var contentAnimation: Animation? {
+        reduceMotion ? nil : .snappy(duration: 0.3)
+    }
+
+    private var imageTransition: AnyTransition {
+        reduceMotion
+            ? .opacity.animation(.easeInOut(duration: 0.2))
+            : .opacity.combined(with: .scale(scale: 0.97))
+    }
+
+    private func modeSelection(card: RecapCard) -> Binding<Mode> {
+        Binding(get: { mode }, set: { newMode in
+            if newMode == .full, let current = output, current.full == nil {
+                output?.full = RecapRenderer.fullRecap(
+                    card: card,
+                    photos: current.photos,
+                    cover: current.coverPhoto,
+                    fallbackSymbol: current.key.fallbackSymbol,
+                    theme: current.key.theme
+                )
+            }
+            withAnimation(contentAnimation) { mode = newMode }
+        })
     }
 
     private func image(in output: Output?) -> UIImage? {
@@ -164,7 +205,7 @@ struct RecapView: View {
 
     // MARK: Preview
 
-    private func preview(card: RecapCard, output: Output?) -> some View {
+    private func preview(card: RecapCard, output: Output?, isUpToDate: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         return ZStack {
             if let image = image(in: output) {
@@ -175,16 +216,24 @@ struct RecapView: View {
                     .accessibilityLabel(RecapText.accessibilityLabel(
                         for: card,
                         fullRecap: mode == .full,
-                        photoCount: output?.photoCount ?? 0
+                        photoCount: output?.photos.grid.count ?? 0
                     ))
                     .id(ObjectIdentifier(image))
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+                    .transition(imageTransition)
             } else {
                 shape
                     .fill(theme.surfaceMuted)
                     .aspectRatio(RecapCanvas.width / RecapCanvas.coverHeight, contentMode: .fit)
                     .overlay { ProgressView() }
                     .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L10n.string("recap.preview.loading"))
+            }
+        }
+        .overlay {
+            if output != nil, !isUpToDate {
+                ProgressView()
+                    .padding(18)
+                    .background(.regularMaterial, in: Circle())
                     .accessibilityLabel(L10n.string("recap.preview.loading"))
             }
         }
@@ -270,16 +319,16 @@ struct RecapView: View {
 
     // MARK: Work
 
-    private func render(_ selection: SelectedPet, summary: RecapSummary, card: RecapCard) async {
-        let photos = await RecapPhotoLoader.photos(for: selection, summary: summary, store: store)
+    private func render(_ selection: SelectedPet, summary: RecapSummary, card: RecapCard, key: RenderKey) async {
+        let customPhoto = customPhotos[selection.id]
+        let photos = await photos(for: selection, summary: summary, hasCustomCover: customPhoto != nil)
         guard !Task.isCancelled else { return }
-        let cover = customPhotos[selection.id] ?? photos.cover
-        let symbol = selection.pet.avatarSymbol
-        guard let coverImage = RecapRenderer.cover(
+        let coverPhoto = customPhoto ?? photos.cover
+        guard let cover = RecapRenderer.cover(
             card: card,
-            photo: cover,
-            fallbackSymbol: symbol,
-            theme: theme
+            photo: coverPhoto,
+            fallbackSymbol: key.fallbackSymbol,
+            theme: key.theme
         ) else {
             errorMessage = L10n.string("无法读取这张图片，请重新选择。")
             return
@@ -287,30 +336,66 @@ struct RecapView: View {
 
         // Photos that could not be read may leave too little for a long image.
         let sections = [!card.tiles.isEmpty, card.weight != nil, !photos.grid.isEmpty]
-        let offersFull = card.offersFullRecap && sections.filter { $0 }.count >= 2
-        let full = offersFull
-            ? RecapRenderer.fullRecap(card: card, photos: photos, cover: cover, fallbackSymbol: symbol, theme: theme)
-            : nil
-
-        withAnimation(contentAnimation) {
-            output = Output(
-                selectionID: selection.id,
-                cover: coverImage,
-                full: full,
-                photoCount: photos.grid.count
+        var result = Output(
+            key: key,
+            photos: photos,
+            coverPhoto: coverPhoto,
+            cover: cover,
+            offersFull: card.offersFullRecap && sections.filter { $0 }.count >= 2
+        )
+        if result.offersFull, mode == .full {
+            result.full = RecapRenderer.fullRecap(
+                card: card,
+                photos: photos,
+                cover: coverPhoto,
+                fallbackSymbol: key.fallbackSymbol,
+                theme: key.theme
             )
-            if full == nil { mode = .cover }
+        }
+        withAnimation(contentAnimation) {
+            output = result
+            if !result.offersFull { mode = .cover }
         }
     }
 
-    private func usePhoto(_ item: PhotosPickerItem, for id: SelectedPet.ID) async {
-        defer { pickedItem = nil }
-        guard let data = try? await item.loadTransferable(type: Data.self),
-              let image = await RecapPhotoLoader.decode(data) else {
-            errorMessage = L10n.string("无法读取这张图片，请重新选择。")
-            return
+    private func photos(
+        for selection: SelectedPet,
+        summary: RecapSummary,
+        hasCustomCover: Bool
+    ) async -> RecapPhotos {
+        let key = PhotoKey(
+            summary: summary,
+            avatarData: selection.pet.avatarData,
+            avatarPresetID: selection.pet.avatarPresetID,
+            hasCustomCover: hasCustomCover
+        )
+        if let cached = loadedPhotos[selection.id], cached.key == key { return cached.photos }
+        let photos = await RecapPhotoLoader.photos(
+            for: selection,
+            summary: summary,
+            hasCustomCover: hasCustomCover,
+            store: store
+        )
+        if !Task.isCancelled { loadedPhotos[selection.id] = (key, photos) }
+        return photos
+    }
+
+    /// Only the latest pick counts; an earlier one still downloading from
+    /// iCloud is dropped.
+    private func usePhoto(_ item: PhotosPickerItem, for id: SelectedPet.ID) {
+        pickTask?.cancel()
+        loadingPhotoID = id
+        pickTask = Task {
+            let data = try? await item.loadTransferable(type: Data.self)
+            let image: UIImage? = if let data { await RecapPhotoLoader.decode(data) } else { nil }
+            guard !Task.isCancelled else { return }
+            loadingPhotoID = nil
+            guard let image else {
+                errorMessage = L10n.string("无法读取这张图片，请重新选择。")
+                return
+            }
+            customPhotos[id] = image
+            photoVersion += 1
         }
-        customPhotos[id] = image
-        photoVersion += 1
     }
 }

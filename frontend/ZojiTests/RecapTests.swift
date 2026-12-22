@@ -94,7 +94,27 @@ final class RecapTests: XCTestCase {
         XCTAssertEqual(makeSummary(makePet(), [other]).entryCount, 0)
     }
 
+    func testDuplicatedRecordsCountOnce() {
+        let photo = record(.life, day(2026, 3, 1), images: 2)
+        let summary = makeSummary(makePet(), [photo, photo])
+        XCTAssertEqual(summary.entryCount, 1)
+        XCTAssertEqual(summary.photos.count, 2)
+        XCTAssertEqual(RecapPhotoPlan.grid(from: summary.photos, excluding: nil).count, 2)
+    }
+
+    func testPetsBornAfterTheYearAreNotEligible() {
+        XCTAssertFalse(makePet(birthday: day(2027, 1, 5)).isEligibleForRecap(calendar: calendar))
+        XCTAssertTrue(makePet(birthday: day(2026, 12, 31)).isEligibleForRecap(calendar: calendar))
+        XCTAssertTrue(makePet().isEligibleForRecap(calendar: calendar))
+    }
+
     // MARK: Age
+
+    func testPetBornThisYearMayStillShowItsMonths() {
+        let card = makeCard(makePet(birthday: day(2026, 6, 15)))
+        XCTAssertEqual(card.line, .bornThisYear)
+        XCTAssertEqual(card.inlineMetric, RecapMetric(kind: .age, value: .age(.months(6))))
+    }
 
     func testAge() {
         XCTAssertEqual(makeSummary(makePet(birthday: day(2023, 12, 31))).age, .years(3))
@@ -386,22 +406,31 @@ final class RecapTests: XCTestCase {
     }
 
     func testEveryKeyIsLocalizedInBothLanguages() throws {
+        var keysByLanguage: [String: Set<String>] = [:]
         for language in ["zh-Hans", "en"] {
             let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"))
             let bundle = try XCTUnwrap(Bundle(path: path))
-            for key in [
-                "recap.title %@", "recap.entry.title %@", "recap.entry.subtitle", "recap.navigation.title",
-                "recap.line.glad", "recap.metric.vaccine", "recap.period.since %@", "recap.note.privacy",
-                "recap.note.shared", "recap.stamp", "recap.image.footer", "recap.tile.unit"
-            ] {
-                XCTAssertNotEqual(bundle.localizedString(forKey: key, value: nil, table: nil), key, language)
-            }
+            let keys = try recapKeys(in: bundle)
+            XCTAssertGreaterThan(keys.count, 50, language)
+            keysByLanguage[language] = keys
             let info = bundle.localizedString(
                 forKey: "NSPhotoLibraryAddUsageDescription", value: nil, table: "InfoPlist"
             )
             XCTAssertNotEqual(info, "NSPhotoLibraryAddUsageDescription", language)
         }
+        XCTAssertEqual(keysByLanguage["en"], keysByLanguage["zh-Hans"])
         XCTAssertNotNil(Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryAddUsageDescription"))
+    }
+
+    /// Reads the compiled tables, so a key missing from one language shows up.
+    private func recapKeys(in bundle: Bundle) throws -> Set<String> {
+        var keys = Set<String>()
+        for type in ["strings", "stringsdict"] {
+            guard let url = bundle.url(forResource: "Localizable", withExtension: type) else { continue }
+            let table = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+            keys.formUnion((table as? [String: Any] ?? [:]).keys.filter { $0.hasPrefix("recap.") })
+        }
+        return keys
     }
 
     func testNoTextFallsBackToItsKey() {

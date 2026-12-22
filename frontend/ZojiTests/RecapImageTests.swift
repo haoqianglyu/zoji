@@ -40,8 +40,13 @@ final class RecapImageTests: XCTestCase {
         ] {
             let layout = RecapTitleLayout(petName: name)
             XCTAssertTrue(layout.text.contains("2026"), name)
-            XCTAssertLessThanOrEqual(layout.lineCount, 2)
             XCTAssertGreaterThanOrEqual(layout.fontSize, RecapTitleLayout.minimumSize)
+            let font = RecapTitleLayout.font(size: layout.fontSize)
+            let height = (layout.text as NSString).boundingRect(
+                with: CGSize(width: RecapTitleLayout.maximumWidth, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
+            ).height
+            XCTAssertEqual(Int((height / font.lineHeight).rounded()), layout.lineCount, name)
         }
     }
 
@@ -60,6 +65,13 @@ final class RecapImageTests: XCTestCase {
                 card: makeCard(name: "测试"), photo: photo, fallbackSymbol: "cat.fill", theme: .mint
             ))
             XCTAssertEqual(cover.size, CGSize(width: 1_080, height: 1_440))
+            // The photo reaches every corner of its area.
+            for point in [CGPoint(x: 2, y: 2), CGPoint(x: 1_077, y: 2), CGPoint(x: 540, y: 400)] {
+                var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+                try pixel(in: cover, x: Int(point.x), y: Int(point.y)).getRed(&red, green: &green, blue: &blue, alpha: nil)
+                XCTAssertLessThan(red, 0.4, "\(size) \(point)")
+                XCTAssertGreaterThan(green, 0.6, "\(size) \(point)")
+            }
         }
         let unreadable = await RecapPhotoLoader.decode(Data([0, 1, 2]))
         XCTAssertNil(unreadable)

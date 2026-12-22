@@ -48,8 +48,12 @@ struct RecapSummary: Hashable, Sendable {
         rules: RecapRules? = nil
     ) {
         let rules = rules ?? .standard(for: pet.species)
+        // The store has no unique constraint, so a restore on two devices can
+        // leave the same record twice.
+        var seenIDs = Set<UUID>()
         let records = allRecords
             .filter { $0.petID == pet.id && $0.occurrenceYear(fallbackCalendar: calendar) == year }
+            .filter { seenIDs.insert($0.id).inserted }
             .sorted { $0.occurredAt < $1.occurredAt }
 
         petName = pet.name
@@ -78,8 +82,11 @@ struct RecapSummary: Hashable, Sendable {
                 + weights.map { calendar.component(.month, from: $0.date) }
         ).min()
 
+        var seenAttachmentIDs = Set<UUID>()
         photos = records.filter { $0.kind == .life }.flatMap { record in
-            record.attachments.filter { $0.kind == .image }.map { attachment in
+            record.attachments.filter {
+                $0.kind == .image && seenAttachmentIDs.insert($0.id).inserted
+            }.map { attachment in
                 RecapPhotoReference(
                     recordID: record.id,
                     attachmentID: attachment.id,
@@ -159,7 +166,7 @@ enum RecapPhotoPlan {
                 round += 1
             }
         }
-        let order = Dictionary(uniqueKeysWithValues: candidates.enumerated().map { ($1, $0) })
-        return picked.sorted { order[$0, default: 0] < order[$1, default: 0] }
+        let pickedIDs = Set(picked.map(\.attachmentID))
+        return candidates.filter { pickedIDs.contains($0.attachmentID) }
     }
 }

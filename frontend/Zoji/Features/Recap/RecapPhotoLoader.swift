@@ -18,23 +18,54 @@ enum RecapPhotoLoader {
     /// Shorter side, in pixels, needed to fill the cover without upscaling.
     private static let coverSide: CGFloat = 1_080
     private static let gridSide: CGFloat = 960
+    private static let thumbnailSide: CGFloat = 240
     /// Stop looking after this many unreadable or not-yet-downloaded images.
     private static let maximumCoverAttempts = 3
+    private static let maximumGridFailures = 8
 
     @MainActor
-    static func cover(for selection: SelectedPet, summary: RecapSummary, store: AppStore) async -> UIImage? {
-        await resolveCover(for: selection, summary: summary, store: store).image
+    static func thumbnail(for selection: SelectedPet, summary: RecapSummary, store: AppStore) async -> UIImage? {
+        let source = Source(selection: selection, store: store)
+        return await resolveCover(from: source, summary: summary, side: thumbnailSide).image
     }
 
+    /// - Parameter hasCustomCover: when the owner picked their own cover, no
+    ///   life photo is used up by it and all of them may appear in the grid.
     @MainActor
-    static func photos(for selection: SelectedPet, summary: RecapSummary, store: AppStore) async -> RecapPhotos {
-        let cover = await resolveCover(for: selection, summary: summary, store: store)
+    static func photos(
+        for selection: SelectedPet,
+        summary: RecapSummary,
+        hasCustomCover: Bool,
+        store: AppStore
+    ) async -> RecapPhotos {
+        let source = Source(selection: selection, store: store)
+        let cover = await resolveCover(from: source, summary: summary, side: coverSide)
         var result = RecapPhotos(cover: cover.image)
         guard !summary.isMemorial else { return result }
-        for photo in RecapPhotoPlan.grid(from: summary.photos, excluding: cover.attachmentID) {
-            guard !Task.isCancelled else { break }
-            if let image = await image(for: photo, in: selection, side: gridSide, store: store) {
-                result.grid.append(.init(id: photo.attachmentID, month: photo.month, image: image))
+
+        // Re-plan whenever an image cannot be read so another takes its place.
+        var candidates = summary.photos
+        var loaded: [UUID: UIImage] = [:]
+        var failures = 0
+        while !Task.isCancelled {
+            let plan = RecapPhotoPlan.grid(
+                from: candidates,
+                excluding: hasCustomCover ? nil : cover.attachmentID
+            )
+            guard let next = plan.first(where: { loaded[$0.attachmentID] == nil }),
+                  failures < maximumGridFailures else {
+                result.grid = plan.compactMap { photo in
+                    loaded[photo.attachmentID].map {
+                        .init(id: photo.attachmentID, month: photo.month, image: $0)
+                    }
+                }
+                break
+            }
+            if let image = await source.image(for: next, shorterSide: gridSide) {
+                loaded[next.attachmentID] = image
+            } else {
+                candidates.removeAll { $0.attachmentID == next.attachmentID }
+                failures += 1
             }
         }
         return result
@@ -42,37 +73,47 @@ enum RecapPhotoLoader {
 
     @MainActor
     private static func resolveCover(
-        for selection: SelectedPet,
+        from source: Source,
         summary: RecapSummary,
-        store: AppStore
+        side: CGFloat
     ) async -> (image: UIImage?, attachmentID: UUID?) {
         let candidates = RecapPhotoPlan.coverCandidates(from: summary.photos)
         for photo in candidates.prefix(maximumCoverAttempts) {
-            if let image = await image(for: photo, in: selection, side: coverSide, store: store) {
+            if let image = await source.image(for: photo, shorterSide: side) {
                 return (image, photo.attachmentID)
             }
         }
-        if let data = selection.pet.avatarData, let image = await decode(data, shorterSide: coverSide) {
+        let pet = source.selection.pet
+        if let data = pet.avatarData, let image = await decode(data, shorterSide: side) {
             return (image, nil)
         }
-        return (PetAvatarPreset.find(selection.pet.avatarPresetID).flatMap { UIImage(named: $0.assetName) }, nil)
+        return (PetAvatarPreset.find(pet.avatarPresetID).flatMap { UIImage(named: $0.assetName) }, nil)
     }
 
-    /// The in-memory records are kept light, so image data is read back from
-    /// the local store the same way the record detail screen does it.
+    /// Reads image data for one load. The in-memory records are kept light, so
+    /// the data comes from the local store the same way the record detail
+    /// screen gets it, once per record.
     @MainActor
-    private static func image(
-        for photo: RecapPhotoReference,
-        in selection: SelectedPet,
-        side: CGFloat,
-        store: AppStore
-    ) async -> UIImage? {
-        let record = selection.isShared
-            ? selection.records.first { $0.id == photo.recordID }
-            : try? await store.healthRecordWithAttachments(id: photo.recordID)
-        guard let data = record?.attachments.first(where: { $0.id == photo.attachmentID })?.data,
-              !data.isEmpty else { return nil }
-        return await decode(data, shorterSide: side)
+    private final class Source {
+        let selection: SelectedPet
+        private let store: AppStore
+        private var lastRecord: HealthRecord?
+
+        init(selection: SelectedPet, store: AppStore) {
+            self.selection = selection
+            self.store = store
+        }
+
+        func image(for photo: RecapPhotoReference, shorterSide: CGFloat) async -> UIImage? {
+            if lastRecord?.id != photo.recordID {
+                lastRecord = selection.isShared
+                    ? selection.records.first { $0.id == photo.recordID }
+                    : try? await store.healthRecordWithAttachments(id: photo.recordID)
+            }
+            guard let data = lastRecord?.attachments.first(where: { $0.id == photo.attachmentID })?.data,
+                  !data.isEmpty else { return nil }
+            return await decode(data, shorterSide: shorterSide)
+        }
     }
 
     /// Decodes away from the main thread, applying EXIF orientation and scaling

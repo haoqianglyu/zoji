@@ -9382,6 +9382,23 @@
         }
       }
     },
+    "recap.weight.spoken %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from %1$@ to %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从 %1$@ 到 %2$@"
+          }
+        }
+      }
+    },
     "recap.photos.count %lld" : {
       "extractionState" : "manual",
       "localizations" : {
