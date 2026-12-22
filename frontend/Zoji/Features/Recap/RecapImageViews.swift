@@ -111,7 +111,7 @@ struct RecapCoverView: View {
 
     private var panelHeight: CGFloat {
         let extraTitleLine: CGFloat = titleLayout.lineCount > 1 ? 40 : 0
-        if card.isMemorial { return 300 + extraTitleLine }
+        if card.isMemorial { return 240 + extraTitleLine }
         return (card.metrics.isEmpty ? 408 : 548) + extraTitleLine
     }
 
@@ -219,7 +219,11 @@ struct RecapCoverView: View {
     }
 
     private var metricRow: some View {
-        HStack(spacing: 0) {
+        // Text starts are evenly spaced; the divider sits inside the gap.
+        let inset: CGFloat = 30
+        let count = CGFloat(card.metrics.count)
+        let textWidth = (RecapCanvas.width - 76 * 2 - inset * (count - 1)) / count
+        return HStack(spacing: 0) {
             ForEach(Array(card.metrics.enumerated()), id: \.element.kind) { index, metric in
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: RecapText.label(for: metric.kind))
@@ -229,8 +233,9 @@ struct RecapCoverView: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .padding(.leading, index == 0 ? 0 : 30)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .frame(width: textWidth, alignment: .leading)
+                .frame(maxHeight: .infinity)
+                .padding(.leading, index == 0 ? 0 : inset)
                 .overlay(alignment: .leading) {
                     if index > 0 {
                         Rectangle().fill(.white.opacity(0.24)).frame(width: 2)
@@ -321,15 +326,19 @@ struct RecapFullView: View {
                         .foregroundStyle(palette.accent)
                         .frame(width: 76, height: 76)
                         .background(palette.accentSoft, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    // Shrinking text needs a fixed height, or the exported
+                    // image is taller than what is drawn in it.
                     tileValue(metric)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
+                        .frame(height: 73)
                         .padding(.top, 26)
                     Text(verbatim: RecapText.label(for: metric.kind))
                         .font(.system(size: 32))
                         .foregroundStyle(palette.secondaryInk)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
+                        .frame(height: 40)
                         .padding(.top, 8)
                 }
                 .padding(.horizontal, 28)
@@ -354,11 +363,14 @@ struct RecapFullView: View {
     }
 
     private func weightCard(_ weight: RecapWeightSection, _ palette: RecapPalette) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let headline = RecapText.weightHeadline(for: weight)
+        // Leaves room for the widest gain chip.
+        let headlineSize = min(72, 72 * 600 / RecapTitleLayout.width(of: headline, size: 72))
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 22) {
-                Text(verbatim: RecapText.weightHeadline(for: weight))
-                    .font(.system(size: 72, weight: .heavy, design: .rounded))
-                    .minimumScaleFactor(0.6)
+                Text(verbatim: headline)
+                    .font(.system(size: headlineSize, weight: .heavy, design: .rounded))
+                    .fixedSize()
                 if let chip = RecapText.weightGainChip(for: weight) {
                     Text(verbatim: chip)
                         .font(.system(size: 32, weight: .bold))
@@ -370,6 +382,7 @@ struct RecapFullView: View {
                 }
             }
             .lineLimit(1)
+            .frame(height: 80)
             Text(verbatim: RecapText.weighCount(weight.points.count))
                 .font(.system(size: 32))
                 .foregroundStyle(palette.secondaryInk)
@@ -601,7 +614,7 @@ private struct RecapWeightChart: View {
         guard let first = labels.first, let last = labels.last else { return [] }
         guard first.month != last.month else { return [first] }
         var result = [first]
-        let spacing = (last.x - first.x) / 3.6
+        let spacing = (last.x - first.x) / 4.5
         for label in labels.dropFirst().dropLast()
         where label.month != result[result.count - 1].month && label.month != last.month
             && label.x - result[result.count - 1].x >= spacing && last.x - label.x >= spacing {

@@ -57,6 +57,9 @@ struct RecapView: View {
     @State private var loadedPhotos: [SelectedPet.ID: (key: PhotoKey, photos: RecapPhotos)] = [:]
     @State private var output: Output?
     @State private var errorMessage: String?
+    @State private var visibleHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
+    @State private var previewHeight: CGFloat = 0
 
     init(pets: [SelectedPet], selectedID: SelectedPet.ID?) {
         self.pets = pets
@@ -145,7 +148,7 @@ struct RecapView: View {
                         Text(L10n.string("recap.mode.full")).tag(Mode.full)
                     }
                     .pickerStyle(.segmented)
-                    .fixedSize()
+                    .frame(maxWidth: 204)
                 }
 
                 note(for: card)
@@ -156,7 +159,9 @@ struct RecapView: View {
             }
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // At accessibility sizes the stacked buttons would cover half the
             // screen, so they scroll with the content instead.
@@ -199,6 +204,15 @@ struct RecapView: View {
         })
     }
 
+    /// Shrinks the cover a little when the notes below it would otherwise start
+    /// under the buttons. Long images and large text scroll anyway.
+    private var coverWidthLimit: CGFloat {
+        guard mode == .cover, !dynamicTypeSize.isAccessibilitySize,
+              visibleHeight > 0, contentHeight > previewHeight, previewHeight > 0 else { return .infinity }
+        let available = visibleHeight - (contentHeight - previewHeight)
+        return max(220, available * RecapCanvas.width / RecapCanvas.coverHeight)
+    }
+
     private func image(in output: Output?) -> UIImage? {
         mode == .full ? output?.full ?? output?.cover : output?.cover
     }
@@ -238,7 +252,8 @@ struct RecapView: View {
             }
         }
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.5 : 0.18), radius: 15, y: 10)
-        .containerRelativeFrame(.horizontal) { width, _ in min(width * 0.77, 420) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { previewHeight = $0 }
+        .containerRelativeFrame(.horizontal) { width, _ in min(width * 0.77, 420, coverWidthLimit) }
         .padding(.bottom, 8)
     }
 

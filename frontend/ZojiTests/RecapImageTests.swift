@@ -87,6 +87,9 @@ final class RecapImageTests: XCTestCase {
                 fallbackSymbol: "dog.fill", theme: .mint
             ))
             XCTAssertEqual(image.size.width, 1_080)
+            // Black edges mean the layout and the exported size disagree.
+            XCTAssertGreaterThan(luminance(try pixel(in: image, x: 540, y: 1)), 0.2)
+            XCTAssertGreaterThan(luminance(try pixel(in: image, x: 540, y: Int(image.size.height) - 2)), 0.7)
             heights.append(image.size.height)
         }
         XCTAssertGreaterThan(heights[4], heights[0] + 900)

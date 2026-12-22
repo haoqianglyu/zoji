@@ -28,6 +28,7 @@ struct RecapHomeCard: View {
 
     @Environment(AppStore.self) private var store
     @Environment(\.appColorTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(RecapHomeCard.dismissedKey) private var isDismissed = false
     @State private var presentation: RecapPresentation?
     @State private var photo: UIImage?
@@ -46,6 +47,14 @@ struct RecapHomeCard: View {
         }
     }
 
+    /// Beside large text the thumbnail would squeeze it to a few characters
+    /// per line, so it moves above.
+    private var contentLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 13))
+            : AnyLayout(HStackLayout(spacing: 13))
+    }
+
     private var card: some View {
         let summary = RecapSummary(pet: selection.pet, records: selection.records)
         return HStack(alignment: .top, spacing: 0) {
@@ -55,7 +64,7 @@ struct RecapHomeCard: View {
                     selectedID: selection.id
                 )
             } label: {
-                HStack(spacing: 13) {
+                contentLayout {
                     thumbnail(RecapCard(summary: summary))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: RecapText.entryTitle(petName: selection.pet.name))
@@ -67,7 +76,7 @@ struct RecapHomeCard: View {
                     }
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(12)
                 .contentShape(Rectangle())
