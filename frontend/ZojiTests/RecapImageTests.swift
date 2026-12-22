@@ -1,0 +1,118 @@
+import UIKit
+import XCTest
+@testable import Zoji
+
+@MainActor
+final class RecapImageTests: XCTestCase {
+    func testCoverHasTheSameSizeInEveryThemeAndAppearance() throws {
+        let card = makeCard(name: "测试宠物")
+        for theme in AppColorTheme.allCases {
+            var bottoms: [UIColor] = []
+            for style in [UIUserInterfaceStyle.light, .dark] {
+                var image: UIImage?
+                UITraitCollection(userInterfaceStyle: style).performAsCurrent {
+                    image = RecapRenderer.cover(card: card, photo: nil, fallbackSymbol: "cat.fill", theme: theme)
+                }
+                let cover = try XCTUnwrap(image)
+                XCTAssertEqual(cover.size, CGSize(width: 1_080, height: 1_440))
+                XCTAssertEqual(cover.scale, 1)
+                bottoms.append(try pixel(in: cover, x: 1_070, y: 1_430))
+            }
+            XCTAssertEqual(bottoms[0], bottoms[1], "\(theme) changes in dark mode")
+            XCTAssertLessThan(luminance(bottoms[0]), 0.2, "\(theme) panel is missing")
+        }
+    }
+
+    func testWhiteTextIsReadableOnEveryTheme() {
+        for theme in AppColorTheme.allCases {
+            let palette = RecapPalette(theme: theme)
+            for color in [palette.panelStart, palette.panelEnd] {
+                XCTAssertGreaterThanOrEqual(1.05 / (luminance(color) + 0.05), 4.5, "\(theme)")
+            }
+        }
+    }
+
+    func testLongNamesKeepTheYearAndFitTwoLines() {
+        XCTAssertEqual(RecapTitleLayout(petName: "年糕").fontSize, RecapTitleLayout.fullSize)
+        for name in [
+            "年糕", "一只名字特别特别长的猫", String(repeating: "长", count: 30),
+            String(repeating: "W", count: 30), "Sir Reginald Fluffington III"
+        ] {
+            let layout = RecapTitleLayout(petName: name)
+            XCTAssertTrue(layout.text.contains("2026"), name)
+            XCTAssertLessThanOrEqual(layout.lineCount, 2)
+            XCTAssertGreaterThanOrEqual(layout.fontSize, RecapTitleLayout.minimumSize)
+        }
+    }
+
+    func testExtremePhotosAreDecodedAndCropped() async throws {
+        for size in [CGSize(width: 4_000, height: 200), CGSize(width: 200, height: 4_000), CGSize(width: 40, height: 40)] {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let data = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) {
+                UIColor.systemTeal.setFill()
+                $0.fill(CGRect(origin: .zero, size: size))
+            }
+            let decoded = await RecapPhotoLoader.decode(data)
+            let photo = try XCTUnwrap(decoded)
+            XCTAssertLessThanOrEqual(max(photo.size.width, photo.size.height), 4_096)
+            let cover = try XCTUnwrap(RecapRenderer.cover(
+                card: makeCard(name: "测试"), photo: photo, fallbackSymbol: "cat.fill", theme: .mint
+            ))
+            XCTAssertEqual(cover.size, CGSize(width: 1_080, height: 1_440))
+        }
+        let unreadable = await RecapPhotoLoader.decode(Data([0, 1, 2]))
+        XCTAssertNil(unreadable)
+    }
+
+    func testFullRecapRendersWithOneToFourPhotos() throws {
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 50, height: 50)).image { $0.fill(.infinite) }
+        var heights: [CGFloat] = []
+        for count in 0 ... 4 {
+            let grid = (0 ..< count).map { RecapPhotos.GridPhoto(id: UUID(), month: $0 + 1, image: photo) }
+            let image = try XCTUnwrap(RecapRenderer.fullRecap(
+                card: makeCard(name: "测试"), photos: RecapPhotos(cover: nil, grid: grid), cover: nil,
+                fallbackSymbol: "dog.fill", theme: .mint
+            ))
+            XCTAssertEqual(image.size.width, 1_080)
+            heights.append(image.size.height)
+        }
+        XCTAssertGreaterThan(heights[4], heights[0] + 900)
+        XCTAssertEqual(heights[4], 3_941, accuracy: 80)
+    }
+
+    private func makeCard(name: String) -> RecapCard {
+        let id = UUID()
+        let calendar = Calendar.recap()
+        func date(_ month: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: month, day: 9, hour: 12))! }
+        let kinds: [RecordKind] = [.vaccine, .internalDeworming, .bathGrooming, .medicalVisit]
+        return RecapCard(summary: RecapSummary(
+            pet: Pet(id: id, name: name, species: .cat, weightEntries: [1, 4, 8, 12].map {
+                WeightEntry(measuredAt: date($0), kilograms: 4 + Double($0) * 0.05)
+            }),
+            records: kinds.map { HealthRecord(id: UUID(), petID: id, kind: $0, title: "测试", occurredAt: date(2)) }
+        ))
+    }
+
+    private func pixel(in image: UIImage, x: Int, y: Int) throws -> UIColor {
+        let cgImage = try XCTUnwrap(image.cgImage?.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)))
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(
+            data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return UIColor(
+            red: CGFloat(bytes[0]) / 255, green: CGFloat(bytes[1]) / 255, blue: CGFloat(bytes[2]) / 255, alpha: 1
+        )
+    }
+
+    private func luminance(_ color: UIColor) -> CGFloat {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        func linear(_ value: CGFloat) -> CGFloat {
+            value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+}
