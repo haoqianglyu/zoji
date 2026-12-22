@@ -169,6 +169,7 @@ struct HomeView: View {
                                     .transition(.move(edge: .top).combined(with: .opacity))
                             }
                             combinedPetSwitcher
+                            RecapHomeCard(selection: selectedPet, pets: selectablePets)
                             if selectablePets.count > 1 {
                                 crossPetReminderCard
                             }

@@ -42,6 +42,16 @@
 		B10000000000000000000029 /* AvatarCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000029 /* AvatarCropView.swift */; };
 		B1000000000000000000002A /* AvatarCropTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002A /* AvatarCropTests.swift */; };
 		B683FAB085992DFF561438E0 /* Pods_ZojiTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D9C8A869DEDF052FDBAA562 /* Pods_ZojiTests.framework */; };
+		B20260000000000000000001 /* RecapRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000001 /* RecapRules.swift */; };
+		B20260000000000000000002 /* RecapSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000002 /* RecapSummary.swift */; };
+		B20260000000000000000003 /* RecapCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000003 /* RecapCard.swift */; };
+		B20260000000000000000004 /* RecapText.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000004 /* RecapText.swift */; };
+		B20260000000000000000005 /* RecapPhotoLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000005 /* RecapPhotoLoader.swift */; };
+		B20260000000000000000006 /* RecapImageViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000006 /* RecapImageViews.swift */; };
+		B20260000000000000000007 /* RecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000007 /* RecapView.swift */; };
+		B20260000000000000000008 /* RecapEntryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000008 /* RecapEntryViews.swift */; };
+		B20260000000000000000009 /* RecapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000009 /* RecapTests.swift */; };
+		B2026000000000000000000A /* RecapImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2026000000000000000000A /* RecapImageTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -100,6 +110,16 @@
 		F20000000000000000000001 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		F20000000000000000000002 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		F20000000000000000000003 /* Secrets.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig.example; sourceTree = "<group>"; };
+		F20260000000000000000001 /* RecapRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapRules.swift; sourceTree = "<group>"; };
+		F20260000000000000000002 /* RecapSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapSummary.swift; sourceTree = "<group>"; };
+		F20260000000000000000003 /* RecapCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapCard.swift; sourceTree = "<group>"; };
+		F20260000000000000000004 /* RecapText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapText.swift; sourceTree = "<group>"; };
+		F20260000000000000000005 /* RecapPhotoLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapPhotoLoader.swift; sourceTree = "<group>"; };
+		F20260000000000000000006 /* RecapImageViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapImageViews.swift; sourceTree = "<group>"; };
+		F20260000000000000000007 /* RecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapView.swift; sourceTree = "<group>"; };
+		F20260000000000000000008 /* RecapEntryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapEntryViews.swift; sourceTree = "<group>"; };
+		F20260000000000000000009 /* RecapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapTests.swift; sourceTree = "<group>"; };
+		F2026000000000000000000A /* RecapImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapImageTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -240,6 +260,7 @@
 				G1000000000000000000000C /* Hospitals */,
 				G1000000000000000000000F /* Profile */,
 				G10000000000000000000010 /* Pets */,
+				G20260000000000000000001 /* Recap */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -276,6 +297,8 @@
 				F10000000000000000000010 /* ReminderCalculatorTests.swift */,
 				F1000000000000000000001F /* PersistenceRepositoryTests.swift */,
 				F1000000000000000000002A /* AvatarCropTests.swift */,
+				F20260000000000000000009 /* RecapTests.swift */,
+				F2026000000000000000000A /* RecapImageTests.swift */,
 			);
 			path = ZojiTests;
 			sourceTree = "<group>";
@@ -315,6 +338,21 @@
 				F20000000000000000000003 /* Secrets.xcconfig.example */,
 			);
 			path = Config;
+			sourceTree = "<group>";
+		};
+		G20260000000000000000001 /* Recap */ = {
+			isa = PBXGroup;
+			children = (
+				F20260000000000000000001 /* RecapRules.swift */,
+				F20260000000000000000002 /* RecapSummary.swift */,
+				F20260000000000000000003 /* RecapCard.swift */,
+				F20260000000000000000004 /* RecapText.swift */,
+				F20260000000000000000005 /* RecapPhotoLoader.swift */,
+				F20260000000000000000006 /* RecapImageViews.swift */,
+				F20260000000000000000007 /* RecapView.swift */,
+				F20260000000000000000008 /* RecapEntryViews.swift */,
+			);
+			path = Recap;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -495,6 +533,14 @@
 				B1000000000000000000001D /* FamilySharingView.swift in Sources */,
 				B10000000000000000000011 /* AddPetView.swift in Sources */,
 				B10000000000000000000029 /* AvatarCropView.swift in Sources */,
+				B20260000000000000000001 /* RecapRules.swift in Sources */,
+				B20260000000000000000002 /* RecapSummary.swift in Sources */,
+				B20260000000000000000003 /* RecapCard.swift in Sources */,
+				B20260000000000000000004 /* RecapText.swift in Sources */,
+				B20260000000000000000005 /* RecapPhotoLoader.swift in Sources */,
+				B20260000000000000000006 /* RecapImageViews.swift in Sources */,
+				B20260000000000000000007 /* RecapView.swift in Sources */,
+				B20260000000000000000008 /* RecapEntryViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -505,6 +551,8 @@
 				B10000000000000000000010 /* ReminderCalculatorTests.swift in Sources */,
 				B1000000000000000000001F /* PersistenceRepositoryTests.swift in Sources */,
 				B1000000000000000000002A /* AvatarCropTests.swift in Sources */,
+				B20260000000000000000009 /* RecapTests.swift in Sources */,
+				B2026000000000000000000A /* RecapImageTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
