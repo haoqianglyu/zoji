@@ -684,6 +684,9 @@ struct LifeRecordEditorView: View {
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(theme.background)
+            .onChange(of: errorMessage) { _, message in
+                if message != nil { ReviewPromptCenter.shared.noteError() }
+            }
             .navigationTitle(record == nil ? "记录生活" : "编辑生活记录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -944,6 +947,11 @@ struct LifeRecordEditorView: View {
                     )
                 }
                 if sharedPet == nil { familyStore.selectPrivatePet() }
+                if record == nil {
+                    ReviewPromptCenter.shared.noteSuccess(
+                        with: sharedPet?.pet ?? store.pets.first { $0.id == petID }
+                    )
+                }
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription
@@ -1093,6 +1101,9 @@ struct HealthRecordEditorView: View {
                 KeyboardDismissTapBridge {
                     focusedField = nil
                 }
+            }
+            .onChange(of: errorMessage) { _, message in
+                if message != nil { ReviewPromptCenter.shared.noteError() }
             }
             .navigationTitle(record == nil ? "添加健康记录" : "编辑健康记录")
             .navigationBarTitleDisplayMode(.inline)
@@ -1632,6 +1643,11 @@ struct HealthRecordEditorView: View {
                 )
                 if sharedPet == nil {
                     familyStore.selectPrivatePet()
+                }
+                if record == nil {
+                    ReviewPromptCenter.shared.noteSuccess(
+                        with: sharedPet?.pet ?? store.pets.first { $0.id == petID }
+                    )
                 }
                 dismiss()
             } catch {

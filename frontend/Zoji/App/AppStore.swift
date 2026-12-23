@@ -205,6 +205,7 @@ final class AppStore {
     }
 
     func importBackupArchive(_ archive: ZojiBackupArchive) async throws {
+        ReviewPromptCenter.shared.clear()
         try archive.validate()
         await familyReloadTask?.value
         let restoredIDs = Dictionary(archive.pets.map { pet in
@@ -582,6 +583,7 @@ final class AppStore {
     }
 
     func setPetProfileStatus(id: UUID, status: PetProfileStatus) async throws {
+        ReviewPromptCenter.shared.clear()
         guard let index = pets.firstIndex(where: { $0.id == id }) else {
             throw WeightEntryValidationError.petNotFound
         }

@@ -1380,6 +1380,10 @@ struct FamilySharedPetDetailView: View {
             Text(operationMessage ?? "操作已完成。")
         }
         .reminderCompletionFlow(completionFlow)
+        .onAppear {
+            // A page of its own, so the pet selected on Home says nothing here.
+            if !sharedPet.canEdit || !sharedPet.pet.isActiveProfile { ReviewPromptCenter.shared.clear() }
+        }
     }
 
     private func leaveShare(_ sharedPet: FamilySharedPet) {
