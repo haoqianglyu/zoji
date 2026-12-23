@@ -115,6 +115,102 @@ final class ReminderMoveTests: XCTestCase {
         XCTAssertEqual(undone?.dueAt, day(50))
     }
 
+    /// Notes added to the record still count as an edit after the day was changed.
+    func testUndoAfterAMoveStillAsksAboutAnEditedRecord() throws {
+        let case_ = makeCase()
+        for edits in [true, false] {
+            var record = case_.record
+            if edits { record.notes = "加了备注" }
+            let plan = try XCTUnwrap(ReminderUndoPlan(
+                reminder: case_.completed, records: [record], reminders: [case_.completed], snapshot: case_.snapshot
+            ))
+            // Renamed in between: that is no edit of the record.
+            var renamed = case_.completed
+            renamed.title = "新名字"
+            let move = try plan.moving(renamed, to: case_.moved.lastCompletedAt!)
+            XCTAssertEqual(move.reminder.title, "新名字")
+            record.occurredAt = case_.moved.lastCompletedAt!
+            let again = try XCTUnwrap(ReminderUndoPlan(
+                reminder: move.reminder, records: [record], reminders: [move.reminder], snapshot: move.snapshot
+            ))
+            XCTAssertEqual(again.recordWasEdited, edits)
+            XCTAssertEqual(again.record?.id, record.id)
+        }
+    }
+
+    func testAPickedMonthlyDateSurvivesTwoMovesAndUndo() throws {
+        let due = day(0)
+        let before = ReminderItem(
+            id: UUID(), petID: petID, title: "驱虫", kind: .internalDeworming, dueAt: due,
+            scheduleType: .calendarMonths, intervalValue: 1
+        )
+        let done = ReminderCompletionRule.complete(before, at: now)
+        var current = done.reminder
+        let picked = calendar.date(byAdding: .day, value: 5, to: done.reminder.dueAt)!
+        current.dueAt = picked
+        var snapshot = ReminderCompletionSnapshot(before: before, completed: done.reminder, record: done.record)
+        for back in [1, 2] {
+            let plan = try XCTUnwrap(ReminderUndoPlan(
+                reminder: current, records: [done.record], reminders: [current], snapshot: snapshot
+            ))
+            let move = try plan.moving(current, to: calendar.date(byAdding: .day, value: -back, to: now)!)
+            current = move.reminder
+            snapshot = move.snapshot
+            XCTAssertEqual(current.dueAt, picked)
+        }
+        let undone = ReminderUndo.restoring(current, completed: snapshot.completed, before: snapshot.before)
+        XCTAssertEqual(undone?.dueAt, picked)
+    }
+
+    /// Made on another device: the old date is worked out, and stays marked so.
+    func testAWorkedOutDateIsNeverTakenForCertain() throws {
+        let case_ = makeCase()
+        let plan = try XCTUnwrap(ReminderUndoPlan(
+            reminder: case_.completed, records: [case_.record], reminders: [case_.completed], snapshot: nil
+        ))
+        XCTAssertNotEqual(plan.dateSource, .known)
+        let move = try plan.moving(case_.completed, to: case_.moved.lastCompletedAt!)
+        let again = ReminderUndoPlan(
+            reminder: move.reminder, records: [case_.movedRecord], reminders: [move.reminder], snapshot: move.snapshot
+        )
+        XCTAssertNotEqual(again?.dateSource, .known)
+    }
+
+    func testAFinishedOneOffGivenANewDateStaysOpenWhenMoved() throws {
+        let before = ReminderItem(id: UUID(), petID: petID, title: "复诊", kind: .medicalVisit, dueAt: day(0))
+        let done = ReminderCompletionRule.complete(before, at: now)
+        XCTAssertTrue(done.reminder.staysFinished(as: .oneOff, dueAt: done.reminder.dueAt))
+        XCTAssertFalse(done.reminder.staysFinished(as: .oneOff, dueAt: day(7)))
+        var current = done.reminder
+        current.dueAt = day(7)
+        current.isEnabled = true
+        let plan = try XCTUnwrap(ReminderUndoPlan(
+            reminder: current, records: [done.record], reminders: [current],
+            snapshot: ReminderCompletionSnapshot(before: before, completed: done.reminder, record: done.record)
+        ))
+        let moved = try plan.moving(current, to: calendar.date(byAdding: .day, value: -1, to: now)!).reminder
+        XCTAssertTrue(moved.isEnabled)
+        XCTAssertEqual(moved.dueAt, day(7))
+    }
+
+    func testRecordEditsKeepTheirPlaceAroundAMove() async throws {
+        let case_ = makeCase()
+        let queue = FamilySharingLocalStore(directory: directory)
+        func edit(_ notes: String) -> FamilyPendingChange {
+            var record = case_.record
+            record.notes = notes
+            return .save(record, replacing: case_.record, at: location)
+        }
+        try await queue.enqueue(edit("一"))
+        try await queue.enqueue(edit("二"))
+        try await queue.enqueue(case_.move)
+        try await queue.enqueue(edit("三"))
+        try await queue.enqueue(edit("四"))
+        let changes = try await queue.allPendingChanges()
+        XCTAssertEqual(changes.map(\.kind), [.saveHealthRecord, .moveReminderCompletion, .saveHealthRecord])
+        XCTAssertEqual(changes.map { $0.healthRecord?.notes }, ["二", case_.movedRecord.notes, "四"])
+    }
+
     // MARK: Helpers
 
     private struct Case {

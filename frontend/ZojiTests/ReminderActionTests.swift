@@ -51,6 +51,24 @@ final class ReminderActionTests: XCTestCase {
         XCTAssertEqual(moved.failures.count, 0)
     }
 
+    /// Yesterday's widget tick is recorded first. Then "Done" counts for today
+    /// only if the reminder really is due again today.
+    func testATickBeforeTheButton() async {
+        for (interval, records) in [(1, 2), (7, 1)] {
+            let env = makeEnvironment(at(-1, 8), every: interval)
+            let id = env.store.reminders[0].id
+            var handler = env.handler
+            handler.completeEarlierTicks = {
+                _ = try? await env.store.completeReminder(id: id, at: self.at(-1, 9))
+                return [id]
+            }
+            _ = await handler.handle(action: Action.done, userInfo: env.userInfo)
+            XCTAssertEqual(env.store.records.count, records, "every \(interval) days")
+            XCTAssertEqual(env.store.reminders[0].dueAt, interval == 1 ? at(1, 8) : at(6, 8))
+            XCTAssertEqual(env.failures.count, 0)
+        }
+    }
+
     func testAFailureIsReported() async {
         let env = makeEnvironment(at(0, 8), records: BrokenRecordRepository())
         _ = await env.handler.handle(action: Action.done, userInfo: env.userInfo)
@@ -94,7 +112,7 @@ final class ReminderActionTests: XCTestCase {
         let reminders = SlowReminderRepository(reminder)
         let store = AppStore(
             selectedPetID: pet.id, pets: [pet], reminders: [reminder], records: [], hospitals: [],
-            reminderRepository: reminders, completionHistory: ReminderCompletionHistory(directory: directory)
+            healthRecordRepository: SlowRecordRepository(), reminderRepository: reminders, completionHistory: ReminderCompletionHistory(directory: directory)
         )
         async let load: Void = store.loadPersistedRemindersIfNeeded()
         try await Task.sleep(for: .milliseconds(30))
@@ -176,9 +194,9 @@ final class ReminderActionTests: XCTestCase {
     }
 
     private func makeEnvironment(
-        _ dueAt: Date, records: (any HealthRecordRepository)? = nil
+        _ dueAt: Date, every days: Int = 1, records: (any HealthRecordRepository)? = nil
     ) -> Environment {
-        let reminder = makeReminder(dueAt)
+        let reminder = makeReminder(dueAt, every: days)
         let store = AppStore(
             selectedPetID: pet.id, pets: [pet], reminders: [reminder], records: [], hospitals: [],
             healthRecordRepository: records,
@@ -201,10 +219,10 @@ final class ReminderActionTests: XCTestCase {
         )
     }
 
-    private func makeReminder(_ dueAt: Date) -> ReminderItem {
+    private func makeReminder(_ dueAt: Date, every days: Int = 1) -> ReminderItem {
         ReminderItem(
             id: UUID(), petID: pet.id, title: "喂食", kind: .feeding, dueAt: dueAt,
-            scheduleType: .intervalDays, intervalValue: 1, advanceDays: [0]
+            scheduleType: .intervalDays, intervalValue: days, advanceDays: [0]
         )
     }
 
@@ -235,6 +253,15 @@ private actor SlowReminderRepository: ReminderRepository {
     }
     func save(_ reminder: ReminderItem) async throws { item = reminder }
     func delete(reminderID: UUID) async throws { }
+    func deleteAll(petID: UUID) async throws { }
+    func purgeLegacySoftDeletedEntities() async throws { }
+}
+
+private struct SlowRecordRepository: HealthRecordRepository {
+    func listRecords(petID: UUID, includingAttachmentData: Bool) async throws -> [HealthRecord] { [] }
+    func record(id: UUID) async throws -> HealthRecord? { nil }
+    func save(_ record: HealthRecord) async throws { try await Task.sleep(for: .milliseconds(300)) }
+    func delete(recordID: UUID) async throws { }
     func deleteAll(petID: UUID) async throws { }
     func purgeLegacySoftDeletedEntities() async throws { }
 }

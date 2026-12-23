@@ -3,6 +3,7 @@ import SwiftUI
 struct TodayView: View {
     @Environment(\.appColorTheme) private var theme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
     @Environment(AppNavigation.self) private var navigation
@@ -54,7 +55,7 @@ struct TodayView: View {
             .reminderCompletionFlow(flow, showsBanner: false)
         }
         .tracksToday(today)
-        .task {
+        .task(id: scenePhase) {
             await familyNotices.refreshPermission()
             hasReadPermission = true
         }

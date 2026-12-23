@@ -89,6 +89,7 @@ struct FamilyNoticeCard: View {
 
 /// The switch on a shared pet's page.
 struct FamilyNoticeSection: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appColorTheme) private var theme
     @Environment(\.openURL) private var openURL
     let pet: FamilySharedPet
@@ -125,6 +126,6 @@ struct FamilyNoticeSection: View {
                  ? "\(pet.pet.name)的提醒到点时，这台设备会收到通知。只对这台设备生效，不影响其他家人。"
                  : "\(pet.pet.name)的提醒到点时，这台设备会收到通知，但不能在通知上打勾。只对这台设备生效。")
         }
-        .task { await notices.refreshPermission() }
+        .task(id: scenePhase) { await notices.refreshPermission() }
     }
 }

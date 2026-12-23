@@ -181,13 +181,21 @@ struct ReminderUndoPlan: Hashable, Sendable {
         // Counted from the date it really had, not from one picked since.
         var original = restored
         original.dueAt = before.dueAt
+        // Under the name it had when it was completed, like the record.
+        original.title = completed.title
+        original.kind = completed.kind
         // The record as a completion writes it: whatever was added to the real
         // one since then still counts as an edit when this is undone.
         let outcome = ReminderCompletionRule.complete(original, at: completedAt, recordID: record?.id ?? UUID())
         var moved = outcome.reminder
+        moved.title = current.title
+        moved.kind = current.kind
         // A date picked after completing belongs to the user and stays. The
         // snapshot keeps the rule's own date, which is how undo tells them apart.
-        if !Date.isSameMoment(current.dueAt, completed.dueAt) { moved.dueAt = current.dueAt }
+        if !Date.isSameMoment(current.dueAt, completed.dueAt) {
+            moved.dueAt = current.dueAt
+            moved.isEnabled = current.isEnabled
+        }
         var snapshot = ReminderCompletionSnapshot(
             before: before, completed: outcome.reminder, record: outcome.record
         )

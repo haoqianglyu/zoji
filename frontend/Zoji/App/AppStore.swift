@@ -884,10 +884,10 @@ final class AppStore {
         reminders[index] = reminder
         var didPersistCompletionRecord = false
         do {
-            defer { writesInProgress -= 1 }
             try await healthRecordRepository?.save(completionRecord)
             didPersistCompletionRecord = healthRecordRepository != nil
             try await reminderRepository?.save(reminder)
+            writesInProgress -= 1
         } catch {
             if didPersistCompletionRecord {
                 try? await healthRecordRepository?.delete(recordID: completionRecord.id)
@@ -895,6 +895,8 @@ final class AppStore {
             if let rollbackIndex = reminders.firstIndex(where: { $0.id == id }) {
                 reminders[rollbackIndex] = originalReminder
             }
+            // Only now is what others may read true again.
+            writesInProgress -= 1
             throw error
         }
         if !records.contains(where: { $0.id == completionRecord.id }) { records.append(completionRecord) }
@@ -933,7 +935,6 @@ final class AppStore {
 
         var movedRecord: HealthRecord?
         do {
-            defer { writesInProgress -= 1 }
             try await reminderRepository?.save(changed)
             if let record = plan.record, var complete = try await healthRecordWithAttachments(id: record.id) {
                 complete.occurredAt = completedAt
@@ -941,11 +942,14 @@ final class AppStore {
                 try await healthRecordRepository?.save(complete)
                 movedRecord = Self.withoutAttachmentData(complete)
             }
+            writesInProgress -= 1
         } catch {
             try? await reminderRepository?.save(original)
             if let rollbackIndex = reminders.firstIndex(where: { $0.id == original.id }) {
                 reminders[rollbackIndex] = original
             }
+            // Only now is what others may read true again.
+            writesInProgress -= 1
             throw error
         }
         if let movedRecord, let index = records.firstIndex(where: { $0.id == movedRecord.id }) {
@@ -999,7 +1003,6 @@ final class AppStore {
         reminders[index] = restored
         var keptRecord: (original: HealthRecord, detached: HealthRecord)?
         do {
-            defer { writesInProgress -= 1 }
             try await reminderRepository?.save(restored)
             if let deletedRecord {
                 try await healthRecordRepository?.delete(recordID: deletedRecord.id)
@@ -1009,11 +1012,14 @@ final class AppStore {
                 try await healthRecordRepository?.save(detached)
                 keptRecord = (complete, detached)
             }
+            writesInProgress -= 1
         } catch {
             try? await reminderRepository?.save(original)
             if let rollbackIndex = reminders.firstIndex(where: { $0.id == original.id }) {
                 reminders[rollbackIndex] = original
             }
+            // Only now is what others may read true again.
+            writesInProgress -= 1
             throw error
         }
         if let deletedRecord {

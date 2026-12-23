@@ -3305,6 +3305,7 @@ final class FamilySharingStore {
         var reminder = reminder
         if let baseReminder { reminder.lastCompletedAt = baseReminder.lastCompletedAt }
         reminder.dueAt = MonthlyAnchor.picked(reminder.dueAt, replacing: baseReminder?.dueAt)
+        reminder.isEnabled = baseReminder?.staysFinished(as: reminder.scheduleType, dueAt: reminder.dueAt) != true
         updated.payload.reminders.removeAll { $0.id == reminder.id }
         updated.payload.reminders.append(reminder)
         try await applyOptimistic(

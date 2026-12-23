@@ -84,6 +84,8 @@ final class QuickLogForm: Identifiable {
             suggestedTitle = newRecordKind.suggestedTitle
         }
         kind = newKind
+        // A moment always shows its words and photos, so they count again.
+        if newKind == .photo { removedDetails.subtract([.notes, .attachments]) }
         revealFilledDetails()
     }
 

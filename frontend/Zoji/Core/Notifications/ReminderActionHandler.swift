@@ -52,6 +52,13 @@ struct RemoteReminderCompletion {
         return store.hasLoadedEverything ? .alreadyHandled : .failed
     }
 
+    /// Due today or overdue, as far as this device knows.
+    func isDue(_ reminderID: UUID, by now: Date, calendar: Calendar = .current) -> Bool {
+        let reminders = store.reminders + familyStore.sharedPets.flatMap(\.reminders)
+        guard let reminder = reminders.first(where: { $0.id == reminderID }), reminder.isEnabled else { return false }
+        return calendar.startOfDay(for: reminder.dueAt) <= calendar.startOfDay(for: now)
+    }
+
     private func isOpen(_ reminder: ReminderItem, dueAt: Date?, at completedAt: Date) -> Bool {
         reminder.isEnabled && !reminder.isCompletionLocked(at: completedAt)
             && (dueAt.map { Date.isSameMoment($0, reminder.dueAt) } ?? true)
@@ -93,8 +100,9 @@ struct ReminderActionHandler {
             // Yesterday's tick moves the reminder on to today, which is the day
             // this button is about.
             let ticked = await completeEarlierTicks()
+            let isDueAgain = ticked.contains(reminderID) && completion.isDue(reminderID, by: now, calendar: calendar)
             let outcome = await completion.complete(
-                reminderID: reminderID, dueAt: ticked.contains(reminderID) ? nil : dueAt
+                reminderID: reminderID, dueAt: isDueAgain ? nil : dueAt
             )
             onSettled()
             if outcome == .failed || outcome == .notAllowed {
