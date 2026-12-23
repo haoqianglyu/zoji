@@ -1,3 +1,4 @@
+import CloudKit
 import XCTest
 import UIKit
 import Vision
@@ -90,67 +91,146 @@ final class ReminderCalculatorTests: XCTestCase {
         ))
     }
 
-    func testLongOverdueReminderRollsNotificationsForwardFromNow() throws {
+    private var utc: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let dueAt = try XCTUnwrap(calendar.date(
-            from: DateComponents(year: 2026, month: 8, day: 1, hour: 9)
-        ))
-        let now = try XCTUnwrap(calendar.date(
-            from: DateComponents(year: 2026, month: 8, day: 12, hour: 12)
-        ))
-        let reminder = ReminderItem(
-            id: UUID(),
-            petID: UUID(),
-            title: "复诊",
-            kind: .medicalVisit,
-            dueAt: dueAt,
-            advanceDays: [0, 1, 3]
-        )
-
-        let candidates = LocalReminderNotificationScheduler.notificationCandidates(
-            for: reminder,
-            now: now,
-            calendar: calendar
-        )
-
-        XCTAssertEqual(candidates.count, 7)
-        XCTAssertTrue(candidates.allSatisfy { $0.alertAt > now })
-        XCTAssertEqual(candidates.first?.advanceDay, -12)
-        XCTAssertEqual(candidates.last?.advanceDay, -18)
-        XCTAssertEqual(
-            candidates.first?.alertAt,
-            calendar.date(from: DateComponents(year: 2026, month: 8, day: 13, hour: 9))
-        )
+        return calendar
     }
 
-    func testFutureReminderIncludesAdvanceAndSevenOverdueDates() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let dueAt = try XCTUnwrap(calendar.date(
-            from: DateComponents(year: 2026, month: 8, day: 20, hour: 9)
-        ))
-        let now = try XCTUnwrap(calendar.date(
-            from: DateComponents(year: 2026, month: 8, day: 12, hour: 12)
-        ))
+    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int) throws -> Date {
+        try XCTUnwrap(utc.date(from: DateComponents(year: year, month: month, day: day, hour: hour)))
+    }
+
+    private func alertDays(dueAt: Date, now: Date) -> [Int] {
+        let pet = UUID()
         let reminder = ReminderItem(
-            id: UUID(),
-            petID: UUID(),
-            title: "疫苗",
-            kind: .vaccine,
-            dueAt: dueAt,
-            advanceDays: [0, 1, 3]
+            id: UUID(), petID: pet, title: "复诊", kind: .medicalVisit, dueAt: dueAt, advanceDays: [0, 1, 3]
         )
-
-        let candidates = LocalReminderNotificationScheduler.notificationCandidates(
-            for: reminder,
-            now: now,
-            calendar: calendar
+        let plan = ReminderNotificationPlanner.plan(
+            for: [reminder], petNames: [pet: "布布"], now: now, calendar: utc
         )
+        for notification in plan.notifications {
+            XCTAssertGreaterThan(notification.alertAt, now)
+            XCTAssertEqual(
+                notification.alertAt,
+                utc.date(byAdding: .day, value: -notification.advanceDay, to: dueAt)
+            )
+        }
+        return plan.notifications.map(\.advanceDay)
+    }
 
-        XCTAssertEqual(candidates.count, 10)
-        XCTAssertEqual(Set(candidates.prefix(3).map(\.advanceDay)), Set([3, 1, 0]))
-        XCTAssertEqual(Array(candidates.suffix(7).map(\.advanceDay)), [-1, -2, -3, -4, -5, -6, -7])
+    private func weekly(from day: Int, count: Int) -> [Int] {
+        (0 ..< count).map { -(day + $0 * 7) }
+    }
+
+    func testReminderAlertsBeforeAndAfterItsDueDate() throws {
+        let dueAt = try date(2026, 8, 20, 9)
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 12, 12)), [3, 1, 0, -1, -3] + weekly(from: 7, count: 8))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 20, 12)), [-1, -3] + weekly(from: 7, count: 8))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 21, 8)), [-1, -3] + weekly(from: 7, count: 8))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 21, 10)), [-3] + weekly(from: 7, count: 9))
+    }
+
+    func testLongOverdueReminderKeepsAlertingOnceAWeek() throws {
+        let dueAt = try date(2026, 8, 1, 9)
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 12, 12)), weekly(from: 14, count: 10))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2027, 8, 1, 12)), weekly(from: 371, count: 10))
+    }
+
+    /// Two care plans of the first pet used to take every slot.
+    func testRemindersThatAreDueFirstGetTheSlots() throws {
+        let now = try date(2026, 12, 22, 12)
+        let start = try date(2026, 12, 23, 9)
+        let cat = UUID()
+        let dog = UUID()
+        let plans = CarePlanTemplateCatalog.templates.filter { $0.species == .cat }.flatMap(\.steps).map { step in
+            ReminderItem(
+                id: UUID(), petID: cat, title: step.title, kind: step.kind,
+                dueAt: step.dueDate(from: start, calendar: utc),
+                scheduleType: step.scheduleType, intervalValue: step.intervalValue, advanceDays: step.advanceDays
+            )
+        }
+        let dueTomorrow = ReminderItem(
+            id: UUID(), petID: dog, title: "体内驱虫", kind: .internalDeworming,
+            dueAt: start.addingTimeInterval(3_600), advanceDays: [0]
+        )
+        let plan = ReminderNotificationPlanner.plan(
+            for: plans + [dueTomorrow], petNames: [cat: "猫", dog: "狗"], now: now, calendar: utc
+        ).notifications
+        XCTAssertTrue(plan.contains { $0.reminderID == dueTomorrow.id && $0.advanceDay == 0 })
+        XCTAssertLessThanOrEqual(plan.count, 60)
+    }
+
+    func testManyRemindersStayWithinTheLimitAndTheEarliestAlertsWin() throws {
+        let now = try date(2026, 12, 22, 12)
+        let pets = (0 ..< 10).map { _ in UUID() }
+        let reminders = pets.enumerated().flatMap { petIndex, pet in
+            (0 ..< 10).map { index in
+                ReminderItem(
+                    id: UUID(), petID: pet, title: "疫苗", kind: .vaccine,
+                    dueAt: now.addingTimeInterval(Double(100 - petIndex * 10 - index) * 86_400), advanceDays: [0]
+                )
+            }
+        }
+        let names = Dictionary(uniqueKeysWithValues: pets.map { ($0, "a") })
+        let result = ReminderNotificationPlanner.plan(for: reminders, petNames: names, now: now, calendar: utc)
+        XCTAssertTrue(result.leavesOutAlerts)
+        // Only repeats for overdue reminders are left out here.
+        XCTAssertFalse(ReminderNotificationPlanner.plan(
+            for: Array(reminders.suffix(10)), petNames: names, now: now, calendar: utc
+        ).leavesOutAlerts)
+        let plan = result.notifications
+
+        XCTAssertEqual(plan.count, 60)
+        XCTAssertEqual(plan.map(\.alertAt), plan.map(\.alertAt).sorted())
+        XCTAssertEqual(plan.first?.reminderID, reminders.last?.id)
+        // Whatever got no slot comes later than everything that did.
+        let last = try XCTUnwrap(plan.last?.alertAt)
+        let planned = Set(plan.filter { $0.advanceDay == 0 }.map(\.reminderID))
+        XCTAssertTrue(reminders.filter { $0.dueAt < last }.allSatisfy { planned.contains($0.id) })
+    }
+
+    func testOnlyEnabledRemindersOfTheGivenPetsAreScheduled() throws {
+        let now = try date(2026, 12, 22, 12)
+        let pet = UUID()
+        var disabled = ReminderItem(
+            id: UUID(), petID: pet, title: "a", kind: .vaccine, dueAt: now.addingTimeInterval(86_400)
+        )
+        disabled.isEnabled = false
+        let inactive = ReminderItem(
+            id: UUID(), petID: UUID(), title: "b", kind: .vaccine, dueAt: now.addingTimeInterval(86_400)
+        )
+        let plan = ReminderNotificationPlanner.plan(
+            for: [disabled, inactive], petNames: [pet: "a"], now: now, calendar: utc
+        )
+        XCTAssertTrue(plan.notifications.isEmpty)
+    }
+}
+
+final class EnglishTextTests: XCTestCase {
+    func testMessagesThatUsedToStayChineseHaveEnglishTexts() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "en", ofType: "lproj"))
+        let english = try XCTUnwrap(Bundle(path: path))
+        for key in [
+            "完整备份已导出。", "导出失败：%@", "无法选择备份：%@", "恢复失败：%@",
+            "已合并恢复 %lld 只宠物、%lld 条记录和 %lld 个提醒。", "计划已创建", "无法创建计划",
+            "收藏常去的医院后，会在这里快速找到。", "移动地图或更换关键词后重新搜索。",
+            "另有 %lld 个文件超出 9 个附件上限。", "%@的宠物档案", "邀请待接受", "已离开的家庭成员",
+            "家庭成员（一位）", "以下宠物暂时撤回失败：%@。请刷新后重试。", "病例图片.jpg", "病例附件.pdf",
+        ] {
+            let text = english.localizedString(forKey: key, value: nil, table: nil)
+            XCTAssertNil(text.range(of: "\\p{Han}", options: .regularExpression), "\(key) → \(text)")
+        }
+    }
+
+    func testOnlyDefaultAttachmentNamesAreTranslated() {
+        XCTAssertEqual(
+            HealthRecordAttachment(data: Data(), originalName: "报告 100%.pdf").displayName,
+            "报告 100%.pdf"
+        )
+        let photo = HealthRecordAttachment(data: Data())
+        XCTAssertEqual(photo.originalName, "病例图片.jpg")
+        XCTAssertEqual(photo.displayName, L10n.dynamic("病例图片.jpg"))
     }
 }
 
@@ -190,6 +270,22 @@ final class ZojiBackupTests: XCTestCase {
         XCTAssertEqual(decoded.records.first?.attachments.first?.data, Data([1, 2, 3]))
         XCTAssertEqual(decoded.records.first?.costCents, 9_999)
         XCTAssertEqual(decoded.records.first?.currencyCode, "USD")
+    }
+
+    func testBackupAcceptsARecordHoldingTheAttachmentsOfBothSides() throws {
+        let pet = Pet(id: UUID(), name: "a", species: .cat)
+        func archive(count: Int) -> ZojiBackupArchive {
+            ZojiBackupArchive(
+                selectedPetID: nil, pets: [pet],
+                records: [HealthRecord(
+                    id: UUID(), petID: pet.id, kind: .custom, title: "a", occurredAt: Date(),
+                    attachments: (0 ..< count).map { _ in HealthRecordAttachment(data: Data([1])) }
+                )],
+                reminders: []
+            )
+        }
+        XCTAssertNoThrow(try archive(count: 18).validate())
+        XCTAssertThrowsError(try archive(count: 19).validate())
     }
 
     func testBackupRejectsRecordWithoutPet() {
@@ -496,6 +592,121 @@ final class FamilyPetMergeTests: XCTestCase {
 }
 
 final class FamilyPendingQueueStorageTests: XCTestCase {
+    /// Runs the queue with uploads that fail as given, and returns what was tried.
+    private func synchronize(
+        _ changes: [FamilyPendingChange],
+        failing errors: [UUID: any Error & Sendable]
+    ) async throws -> (attempt: FamilySyncAttempt, tried: [UUID], uploadedEntities: [UUID], remaining: [UUID]) {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ZojiFamilyQueueTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FamilySharingLocalStore(directory: directory)
+        for change in changes { try await store.enqueue(change) }
+        let log = UploadLog()
+        let coordinator = FamilySharingUploadCoordinator(store: store) { change in
+            await log.tried(change.id)
+            if let error = errors[change.id] { throw error }
+            await log.uploaded(change.entityID)
+            return nil
+        }
+        let attempt = await coordinator.synchronize()
+        return (attempt, await log.ids, await log.entities, try await store.allPendingChanges().map(\.id))
+    }
+
+    private actor UploadLog {
+        private(set) var ids: [UUID] = []
+        private(set) var entities: [UUID] = []
+        func tried(_ id: UUID) { ids.append(id) }
+        func uploaded(_ id: UUID) { entities.append(id) }
+    }
+
+    private func location(_ name: String) -> FamilyShareLocation {
+        FamilyShareLocation(zoneName: name, zoneOwnerName: "owner", databaseScope: .ownerPrivate)
+    }
+
+    private func makeReminder() -> ReminderItem {
+        ReminderItem(id: UUID(), petID: UUID(), title: "疫苗", kind: .vaccine, dueAt: Date())
+    }
+
+    func testChangeOfAnUnsharedPetDoesNotBlockOtherPets() async throws {
+        let unshared = FamilyPendingChange.save(Pet(id: UUID(), name: "a", species: .cat), at: location("a"))
+        let shared = FamilyPendingChange.save(Pet(id: UUID(), name: "b", species: .cat), at: location("b"))
+        let result = try await synchronize(
+            [unshared, shared], failing: [unshared.id: FamilySharingError.sharedPetNotFound]
+        )
+        XCTAssertEqual(result.tried, [unshared.id, shared.id])
+        XCTAssertTrue(result.remaining.isEmpty)
+        XCTAssertNil(result.attempt.errorDescription)
+        XCTAssertEqual(result.attempt.recoveries, [.shareUnavailable(location("a"))])
+    }
+
+    /// As in 1.0.3, a member who is invited again still has everything queued
+    /// after the first change that found no pet.
+    func testChangesOfARemovedMemberStayQueuedAndDoNotBlockOtherPets() async throws {
+        let gone = FamilyShareLocation(zoneName: "gone", zoneOwnerName: "owner", databaseScope: .shared)
+        let pet = FamilyPendingChange.save(Pet(id: UUID(), name: "a", species: .cat), at: gone)
+        let record = FamilyPendingChange.save(makeRecord(attachmentData: Data([1])), at: gone)
+        let other = FamilyPendingChange.save(makeReminder(), at: location("b"))
+        let result = try await synchronize([pet, record, other], failing: [
+            pet.id: FamilySharingError.sharedPetNotFound,
+            record.id: CKError(.zoneNotFound),
+        ])
+        XCTAssertEqual(result.tried, [pet.id, other.id])
+        XCTAssertEqual(result.remaining, [pet.id, record.id])
+        XCTAssertTrue(result.attempt.recoveries.isEmpty)
+    }
+
+    func testCompletionOfADeletedReminderStillUploadsItsRecord() async throws {
+        let reminder = makeReminder()
+        let record = makeRecord(attachmentData: Data([1]))
+        let completion = FamilyPendingChange.complete(
+            reminder, replacing: reminder, record: record, at: location("a")
+        )
+        let other = FamilyPendingChange.save(makeReminder(), at: location("a"))
+        let result = try await synchronize(
+            [completion, other], failing: [completion.id: FamilySharingError.sharedReminderNotFound]
+        )
+        XCTAssertEqual(result.uploadedEntities, [record.id, other.entityID])
+        XCTAssertTrue(result.remaining.isEmpty)
+        XCTAssertTrue(result.attempt.recoveries.isEmpty)
+        XCTAssertNil(result.attempt.errorDescription)
+
+        // Deleted since: the record must not come back.
+        let deletion = FamilyPendingChange.delete(record, at: location("a"))
+        let deleted = try await synchronize(
+            [completion, deletion], failing: [completion.id: FamilySharingError.sharedReminderNotFound]
+        )
+        XCTAssertEqual(deleted.tried, [completion.id, deletion.id])
+        XCTAssertTrue(deleted.remaining.isEmpty)
+    }
+
+    func testFailingChangeStaysQueuedAndHoldsBackOnlyItsOwnEntry() async throws {
+        let reminder = makeReminder()
+        let completion = FamilyPendingChange.complete(
+            reminder, replacing: reminder, record: makeRecord(attachmentData: Data([1])), at: location("a")
+        )
+        let unsaved = FamilyPendingChange.save(reminder, at: location("a"))
+        let laterEdit = FamilyPendingChange.save(try XCTUnwrap(completion.healthRecord), at: location("a"))
+        let other = FamilyPendingChange.save(makeReminder(), at: location("a"))
+        let result = try await synchronize(
+            // `laterEdit` shares no entry with `unsaved`, only with the completion.
+            [unsaved, completion, laterEdit, other], failing: [unsaved.id: FamilySharingError.invalidPayload]
+        )
+        XCTAssertEqual(result.tried, [unsaved.id, other.id])
+        XCTAssertEqual(result.remaining, [unsaved.id, completion.id, laterEdit.id])
+        XCTAssertEqual(result.attempt.remainingCount, 3)
+        XCTAssertNotNil(result.attempt.errorDescription)
+    }
+
+    func testBeingOfflineStopsAtTheFirstChange() async throws {
+        let first = FamilyPendingChange.save(makeReminder(), at: location("a"))
+        let second = FamilyPendingChange.save(makeReminder(), at: location("b"))
+        let result = try await synchronize([first, second], failing: [first.id: CKError(.networkUnavailable)])
+        XCTAssertEqual(result.tried, [first.id])
+        XCTAssertEqual(result.remaining, [first.id, second.id])
+        XCTAssertNotNil(result.attempt.errorDescription)
+    }
+
     func testQueueExternalizesAttachmentBytesAndRestoresThem() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("zoji-family-queue-\(UUID().uuidString)", isDirectory: true)
@@ -671,5 +882,13 @@ final class HealthRecordAttachmentPolicyTests: XCTestCase {
     func testByteCountFormattingIsUserReadable() {
         let formatted = HealthRecordAttachmentPolicy.formattedByteCount(2_500_000)
         XCTAssertTrue(formatted.contains("MB") || formatted.contains("兆"))
+    }
+
+    /// Titles of care plans are stored in Chinese and shown translated.
+    func testSavingAnUntouchedTitleKeepsTheStoredOne() {
+        let original = "体内驱虫"
+        XCTAssertEqual(L10n.stored(L10n.dynamic(original), original: original), original)
+        XCTAssertEqual(L10n.stored("Milo's pill", original: original), "Milo's pill")
+        XCTAssertEqual(L10n.stored("Milo's pill", original: nil), "Milo's pill")
     }
 }

@@ -99,7 +99,7 @@ struct TodayWidgetView: View {
             HStack {
                 Text(open.isEmpty ? "今天的都做完了" : "今天要做的事").lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
-                if family != .systemSmall, !open.isEmpty { remaining(open.count) }
+                if family != .systemSmall, rest > 0 { remaining(rest) }
             }
             .font(.footnote.weight(.semibold))
             .foregroundStyle(theme.accentText)

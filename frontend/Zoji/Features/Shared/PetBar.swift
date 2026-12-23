@@ -14,19 +14,8 @@ struct PetBar<Actions: View>: View {
         let pets = store.selectablePets(using: familyStore)
         let selectedID = store.selectedPet(using: familyStore)?.id
         HStack(spacing: 8) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(pets) { pet in
-                            petButton(pet, isSelected: pet.id == selectedID).id(pet.id)
-                        }
-                    }
-                    .padding(.horizontal, 2)
-                    .padding(.vertical, 4)
-                }
-                .onChange(of: selectedID) { _, id in
-                    withAnimation(.snappy(duration: 0.28)) { proxy.scrollTo(id) }
-                }
+            PetSwitcherRow(pets: pets, selectedID: selectedID) { pet in
+                withAnimation(.snappy(duration: 0.28)) { store.select(pet, using: familyStore) }
             }
             actions
             Button {
@@ -50,10 +39,39 @@ struct PetBar<Actions: View>: View {
     }
 
     private var isCentered: Bool { horizontalSizeClass == .regular && width > 0 && width < TwoColumn.minimumWidth }
+}
+
+extension PetBar where Actions == EmptyView {
+    init() { self.init { EmptyView() } }
+}
+
+/// The pets as a row of portraits, the chosen one with its name.
+struct PetSwitcherRow: View {
+    @Environment(\.appColorTheme) private var theme
+    let pets: [SelectedPet]
+    let selectedID: SelectedPet.ID?
+    let onSelect: (SelectedPet) -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(pets) { pet in
+                        petButton(pet, isSelected: pet.id == selectedID).id(pet.id)
+                    }
+                }
+                .padding(.horizontal, 2)
+                .padding(.vertical, 4)
+            }
+            .onChange(of: selectedID) { _, id in
+                withAnimation(.snappy(duration: 0.28)) { proxy.scrollTo(id) }
+            }
+        }
+    }
 
     private func petButton(_ pet: SelectedPet, isSelected: Bool) -> some View {
         Button {
-            withAnimation(.snappy(duration: 0.28)) { store.select(pet, using: familyStore) }
+            onSelect(pet)
         } label: {
             HStack(spacing: 8) {
                 PetAvatarView(
@@ -95,10 +113,6 @@ struct PetBar<Actions: View>: View {
             .overlay { Circle().stroke(theme.background, lineWidth: 2) }
             .offset(x: 3, y: 2)
     }
-}
-
-extension PetBar where Actions == EmptyView {
-    init() { self.init { EmptyView() } }
 }
 
 struct PetNameTag: View {

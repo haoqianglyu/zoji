@@ -33,6 +33,9 @@ struct TodayView: View {
                             .padding(.bottom, 24)
                         }
                         .refreshable { await refresh() }
+                        #if DEBUG
+                        .defaultScrollAnchor(MarketingDemoData.scene == "recap-card" ? .bottom : .top)
+                        #endif
                     } trailing: {
                         ScrollView {
                             VStack(spacing: 22) { about(pet) }
@@ -134,7 +137,8 @@ struct TodayView: View {
                 allRemindersLink(nextWeek: TodayItem.countInNextWeek(all, now: today.now))
             }
             .groupSurface()
-            .animation(.snappy(duration: 0.28), value: items.map(\.id))
+            // Not while the page is filled for the first time.
+            .animation(store.isLoaded ? .snappy(duration: 0.28) : nil, value: items.map(\.id))
         }
         if pet.canEdit {
             QuickLogRow(pet: pet) { navigation.quickLog = QuickLogForm(pet: pet, kind: $0) }
@@ -163,10 +167,10 @@ struct TodayView: View {
             layout {
                 if L10n.usesEnglish {
                     Text(today.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().locale(L10n.locale)))
-                        .font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 } else {
                     Text(today.now.formatted(.dateTime.month().day().locale(L10n.locale)))
-                        .font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
                     Text(today.now.formatted(.dateTime.weekday(.abbreviated).locale(L10n.locale)))
                         .font(.headline)
                         .foregroundStyle(theme.secondaryText)
@@ -225,6 +229,7 @@ struct TodayView: View {
             GroupLabel(text: pet.pet.name)
             PetFactsView(pet: pet, now: today.now) { navigation.openRecords(.weight) }
         }
+        RecapHomeCard(selection: pet, pets: store.selectablePets(using: familyStore))
         recent(pet)
     }
 

@@ -70,9 +70,13 @@ final class QuickLogForm: Identifiable {
 
     func select(_ newPet: SelectedPet) {
         guard newPet.id != pet.id, savedRecord == nil, !isSaving else { return }
+        // A number typed before noticing the wrong pet stays, unless it was in
+        // the other unit.
+        let keepsWeight = weight != lastWeightText
+            && (newPet.pet.species == .bird) == (pet.pet.species == .bird)
         pet = newPet
         if let kind, !kinds.contains(kind) { self.kind = nil }
-        fillLastWeight()
+        if !keepsWeight { fillLastWeight() }
         revealFilledDetails()
     }
 
@@ -122,10 +126,13 @@ final class QuickLogForm: Identifiable {
 
     /// Something filled in earlier has no place in the chosen kind.
     var leavesSomethingBehind: Bool {
-        switch kind {
-        case .weight: Detail.allCases.contains(where: isKept)
-        case .photo: isKept(.cost) || isKept(.reminder)
-        case nil, .record: false
+        let hasTypedTitle = !title.trimmed.isEmpty && title != suggestedTitle
+        let hasTypedWeight = weight != lastWeightText
+        return switch kind {
+        case .weight: hasTypedTitle || Detail.allCases.contains(where: isKept)
+        case .photo: hasTypedTitle || hasTypedWeight || isKept(.cost) || isKept(.reminder)
+        case .record: hasTypedWeight
+        case nil: false
         }
     }
 

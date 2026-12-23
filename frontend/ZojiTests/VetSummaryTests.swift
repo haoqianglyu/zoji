@@ -15,8 +15,8 @@ final class VetSummaryTests: XCTestCase {
             record(cat, .medicalVisit, months: -1), record(cat, .medication, months: -14),
             record(cat, .life, months: -1), record(cat, .bathGrooming, months: -1), record(cat, .custom, months: -1)
         ], now: now)
-        XCTAssertEqual(summary.sections.map(\.kind), [.vaccines, .deworming, .weight, .visits])
-        XCTAssertEqual(counts(summary), [.vaccines: 2, .deworming: 1, .weight: 0, .visits: 1])
+        XCTAssertEqual(summary.sections.map(\.kind), [.vaccines, .deworming, .weight, .visits, .other])
+        XCTAssertEqual(counts(summary), [.vaccines: 2, .deworming: 1, .weight: 0, .visits: 1, .other: 1])
         let all = VetSummary(pet: cat, records: [
             record(cat, .externalDeworming, months: -13), record(cat, .medication, months: -14)
         ], range: .all, now: now)
@@ -63,6 +63,35 @@ final class VetSummaryTests: XCTestCase {
         XCTAssertEqual(year.weightCurve.count, 15)
         XCTAssertNotNil(year.weightNote)
         XCTAssertEqual(VetSummary(pet: cat, records: [], range: .all, now: now).weights.count, 20)
+    }
+
+    func testTickedChoresDoNotFillTheSummary() {
+        let cat = makePet(.cat)
+        func ticked(_ title: String, _ day: Double) -> HealthRecord {
+            HealthRecord(
+                id: UUID(), petID: cat.id, kind: .custom, title: title, occurredAt: now.addingTimeInterval(-60 - day * 86_400),
+                notes: HealthRecord.reminderCompletionNoteMarker
+            )
+        }
+        let written = HealthRecord(
+            id: UUID(), petID: cat.id, kind: .custom, title: "刷牙", occurredAt: now.addingTimeInterval(-9 * 86_400), notes: "牙龈红"
+        )
+        let brushing = (0 ..< 5).map { ticked("刷牙", Double($0)) }
+        let summary = VetSummary(pet: cat, records: brushing + [ticked("拆线", 3), written], now: now)
+        let other = summary.sections.first { $0.kind == .other }
+        XCTAssertEqual(other?.lines.map(\.title), ["刷牙", "拆线", "刷牙"])
+        XCTAssertEqual(other?.lines.first?.id, brushing[0].id)
+        XCTAssertEqual(other?.lines.first?.detail?.contains("5"), true)
+        XCTAssertNil(other?.lines[1].detail)
+        XCTAssertEqual(other?.lines.last?.id, written.id)
+    }
+
+    func testAChangedDateIsReadInTheZoneItWasPickedIn() {
+        let old = HealthRecord(
+            id: UUID(), petID: UUID(), kind: .vaccine, title: "疫苗", occurredAt: now, timeZoneIdentifier: "Pacific/Kiritimati"
+        )
+        XCTAssertEqual(old.timeZone(afterMovingTo: now), "Pacific/Kiritimati")
+        XCTAssertEqual(old.timeZone(afterMovingTo: now.addingTimeInterval(-86_400)), TimeZone.autoupdatingCurrent.identifier)
     }
 
     func testDaysKeepTheTimeZoneTheyWereWrittenIn() {

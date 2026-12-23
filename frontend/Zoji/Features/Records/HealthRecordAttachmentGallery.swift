@@ -60,7 +60,7 @@ struct HealthRecordAttachmentGallery: View {
             .safeAreaInset(edge: .bottom) {
                 if !attachments.isEmpty {
                     VStack(spacing: 4) {
-                        Text(attachments[selectedIndex].originalName)
+                        Text(attachments[selectedIndex].displayName)
                             .font(.footnote.weight(.semibold))
                             .lineLimit(1)
                         Text(HealthRecordAttachmentPolicy.formattedByteCount(attachments[selectedIndex].data.count))
@@ -105,7 +105,7 @@ struct HealthRecordPDFPreview: View {
         NavigationStack {
             PDFKitDocumentView(data: attachment.data)
                 .background(theme.background)
-                .navigationTitle(attachment.originalName)
+                .navigationTitle(attachment.displayName)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -130,7 +130,7 @@ struct HealthRecordImagePreview: View {
                 }
             }
             .background(Color.black)
-            .navigationTitle(attachment.originalName)
+            .navigationTitle(attachment.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbarBackground(Color.black, for: .navigationBar)

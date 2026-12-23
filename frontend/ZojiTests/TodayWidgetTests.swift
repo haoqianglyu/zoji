@@ -130,6 +130,39 @@ final class TodayWidgetTests: XCTestCase {
         XCTAssertTrue(files.pending().isEmpty)
     }
 
+    /// The app was stopped after storing the record, before the reminder.
+    func testATickTriedAgainNeverAddsASecondRecord() async throws {
+        let item = reminder(.feeding, "喂食", due: at(-1, 8))
+        try files.save(TodayWidgetSync.checklist(for: [pet([item])], theme: "mint", now: at(-1, 9)))
+        try files.toggle(id(item), now: at(-1, 9))
+        let check = try XCTUnwrap(files.pending().first)
+        XCTAssertEqual(files.claim(check), check)
+        let store = makeStore([item])
+        store.records = [ReminderCompletionRule.complete(item, at: at(-1, 9), recordID: check.id).record]
+        await sync(store).completePendingChecks()
+        XCTAssertEqual(store.records.map(\.id), [check.id])
+        XCTAssertEqual(store.reminders[0].dueAt, at(0, 8))
+        XCTAssertTrue(files.pending().isEmpty)
+    }
+
+    func testATickCannotBeTakenBackOnceTheAppRecordsIt() throws {
+        let item = reminder(.feeding, "喂食", due: at(0, 8))
+        try files.save(TodayWidgetSync.checklist(for: [pet([item])], theme: "mint", now: at(0, 9)))
+        try files.toggle(id(item), now: at(0, 9))
+        let check = try XCTUnwrap(files.pending().first)
+        try files.toggle(id(item), now: at(0, 9))
+        XCTAssertNil(files.claim(check), "taken back in time")
+
+        try files.toggle(id(item), now: at(0, 9))
+        let second = try XCTUnwrap(files.pending().first)
+        // Read before it was taken back and ticked again: the new one counts.
+        XCTAssertEqual(files.claim(check), second)
+        try files.toggle(id(item), now: at(0, 9))
+        XCTAssertEqual(files.pending(), [second])
+        files.remove(second)
+        XCTAssertTrue(files.pending().isEmpty)
+    }
+
     // MARK: Helpers
 
     private func id(_ reminder: ReminderItem) -> String {

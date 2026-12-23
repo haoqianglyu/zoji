@@ -60,12 +60,20 @@ struct ReminderBanner: Identifiable {
         switch refusal {
         case .reminderChanged: .plain(L10n.string("undo.banner.reminderChanged"), isSuccess: false)
         case .dayNotChanged: .plain(L10n.string("家人刚改过这次完成，没有改日期"), isSuccess: false)
+        case .recordKept: .plain(L10n.string("undo.banner.recordKept"))
         case .recordChanged: .plain(L10n.string("undo.banner.recordChanged"), isSuccess: false)
         }
     }
 
     static func saved(_ pet: Pet) -> Self {
         .plain(String(localized: "已记下 · \(pet.name)", locale: L10n.locale))
+    }
+
+    /// A circle ticked on the widget that could not be recorded.
+    static func widgetTickDropped(isViewer: Bool) -> Self {
+        plain(isViewer
+              ? L10n.string("桌面上勾的一件没记上：你现在只能查看这只宠物")
+              : L10n.string("桌面上勾的一件没记上：它的时间改过了，请再看一眼"), isSuccess: false)
     }
 
     private static func plain(_ message: String, isSuccess: Bool = true) -> Self {

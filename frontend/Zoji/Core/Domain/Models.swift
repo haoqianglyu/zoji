@@ -352,6 +352,17 @@ struct Pet: Identifiable, Hashable, Codable, Sendable {
         (weightEntries ?? []).sorted { $0.measuredAt < $1.measuredAt }
     }
 
+    /// Whether everything but the weights is the same.
+    func hasSameProfile(as other: Pet) -> Bool {
+        var first = self
+        var second = other
+        first.weightEntries = nil
+        first.weightKilograms = nil
+        second.weightEntries = nil
+        second.weightKilograms = nil
+        return first == second
+    }
+
     var localizedBreed: String? {
         breed.map(PetBreedCatalog.localizedName)
     }
@@ -486,6 +497,12 @@ struct HealthRecord: Identifiable, Hashable, Codable, Sendable {
         return RegionalFormat.validatedCurrencyCode(currencyCode) ?? "XXX"
     }
 
+    /// A new date is picked in the zone the user is in now; an untouched one
+    /// keeps the zone it was written in.
+    func timeZone(afterMovingTo date: Date) -> String? {
+        date == occurredAt ? timeZoneIdentifier : TimeZone.autoupdatingCurrent.identifier
+    }
+
     /// Written by completing a reminder, in this version's words or an older one's.
     var hasGeneratedNotes: Bool {
         [Self.reminderCompletionNoteMarker, "由健康提醒完成后自动生成。", "由家庭共享提醒完成后自动生成。"]
@@ -523,8 +540,18 @@ struct HealthRecordAttachment: Identifiable, Hashable, Codable, Sendable {
         self.id = id
         self.kind = kind
         self.data = data
-        self.originalName = originalName ?? (kind == .pdf ? "病例附件.pdf" : "病例图片.jpg")
+        self.originalName = originalName ?? Self.defaultName(for: kind)
         self.createdAt = createdAt
+    }
+
+    /// Stored in Chinese for every user, so it is translated when shown.
+    private static func defaultName(for kind: HealthRecordAttachmentKind) -> String {
+        kind == .pdf ? "病例附件.pdf" : "病例图片.jpg"
+    }
+
+    /// The user's own file names are never translated.
+    var displayName: String {
+        originalName == Self.defaultName(for: kind) ? L10n.dynamic(originalName) : originalName
     }
 }
 

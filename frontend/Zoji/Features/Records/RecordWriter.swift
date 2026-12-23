@@ -109,7 +109,8 @@ struct RecordWriter {
                 providerName: provider.isEmpty ? nil : provider,
                 costCents: costCents,
                 currencyCode: draft.kind == .life ? nil : draft.currencyCode,
-                timeZoneIdentifier: record?.timeZoneIdentifier ?? TimeZone.autoupdatingCurrent.identifier,
+                timeZoneIdentifier: record.map { $0.timeZone(afterMovingTo: draft.occurredAt) }
+                            ?? TimeZone.autoupdatingCurrent.identifier,
                 notes: notes.isEmpty ? nil : notes,
                 attachments: attachments
             )

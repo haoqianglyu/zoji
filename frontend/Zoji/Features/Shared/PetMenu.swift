@@ -8,20 +8,29 @@ struct PetMenu: View {
     let pet: SelectedPet
     let onVetSummary: () -> Void
 
-    private enum Page: String, Identifiable {
-        case sharing, sharedPet
-        var id: Self { self }
+    private enum Page: Identifiable {
+        case sharing
+        /// The pet it was opened for, whichever is selected later.
+        case sharedPet(FamilySharedPet)
+
+        var id: String {
+            switch self {
+            case .sharing: "sharing"
+            case .sharedPet(let pet): pet.id
+            }
+        }
     }
 
     @State private var editor: PetEditorPresentation?
     @State private var page: Page?
     @State private var statusChange: PetStatusChange?
     @State private var pendingDeletion: Pet?
+    @State private var recap: RecapPresentation?
 
     var body: some View {
         Menu {
             if let sharedPet = pet.sharedPet {
-                Button { page = .sharedPet } label: {
+                Button { page = .sharedPet(sharedPet) } label: {
                     Label(sharedPet.canEdit ? "资料和共享" : "查看资料和共享", systemImage: "person.2")
                 }
             } else {
@@ -33,6 +42,15 @@ struct PetMenu: View {
                 }
             }
             Button(action: onVetSummary) { Label("给医生看", systemImage: "stethoscope") }
+            if let recap = RecapPresentation.available(for: pet, among: store.selectablePets(using: familyStore)) {
+                Button { self.recap = recap } label: {
+                    Label {
+                        Text(verbatim: L10n.string("recap.navigation.title"))
+                    } icon: {
+                        Image(systemName: "photo.on.rectangle.angled")
+                    }
+                }
+            }
             Section {
                 Button { editor = PetEditorPresentation(pet: nil) } label: {
                     Label("添加宠物", systemImage: "plus")
@@ -62,13 +80,19 @@ struct PetMenu: View {
         .buttonStyle(.plain)
         .accessibilityLabel("管理 \(pet.pet.name) 的资料")
         .sheet(item: $editor) { PetEditorView(pet: $0.pet) }
+        .recapSheet($recap, store: store)
+        #if DEBUG
+        .onAppear {
+            guard MarketingDemoData.isTodayScene, MarketingDemoData.scene == "recap" else { return }
+            recap = .available(for: pet, among: store.selectablePets(using: familyStore))
+        }
+        #endif
         .sheet(item: $page) { page in
             NavigationStack {
                 Group {
                     switch page {
                     case .sharing: FamilySharingView()
-                    case .sharedPet:
-                        if let sharedPet = pet.sharedPet { FamilySharedPetDetailView(sharedPet: sharedPet) }
+                    case .sharedPet(let sharedPet): FamilySharedPetDetailView(sharedPet: sharedPet)
                     }
                 }
                 .toolbar {

@@ -114,7 +114,7 @@ private struct CurrencyCosts: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(RegionalFormat.shortCurrencyString(minorUnits: group.totalMinorUnits, code: group.code))
-                .font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                .font(.system(.largeTitle, design: .rounded, weight: .bold))
                 .minimumScaleFactor(0.6)
             ForEach(group.kindAmounts) { item in
                 VStack(spacing: 6) {

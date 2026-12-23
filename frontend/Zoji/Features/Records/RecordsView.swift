@@ -97,8 +97,13 @@ struct RecordsView: View {
                 }
             }
         }
+        .id(navigation.recordsVisit)
         .modifier(sheets)
         .modifier(alerts)
+        .onChange(of: navigation.recordsVisit) { _, _ in
+            query = ""
+            timelineScope = .all
+        }
         .onChange(of: pet?.id) { _, _ in
             query = ""
             expandedDays = []
@@ -407,6 +412,10 @@ private extension View {
             .scrollContentBackground(.hidden)
             .contentMargins(.top, 0, for: .scrollContent)
             .scrollDismissesKeyboard(.interactively)
+            // The same on both sides. Kept a point off the edges, so the list does
+            // not reach below the foldable's status column and lose its corners.
+            .contentMargins(.horizontal, 15, for: .scrollContent)
+            .padding(.horizontal, 1)
     }
 
     func timelineRowInsets() -> some View {

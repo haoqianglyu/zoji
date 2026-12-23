@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import UserNotifications
 
 /// Whether this device also alerts for pets that someone else shares with it.
@@ -79,6 +80,12 @@ final class FamilyNotices {
         pet.pet.isActiveProfile && (choices[pet.id] ?? (pet.canEdit && announced.contains(pet.id)))
     }
 
+    func alertSources(among pets: [FamilySharedPet]) -> [FamilyAlertSource] {
+        pets.filter(alerts).map {
+            FamilyAlertSource(petName: $0.pet.name, canComplete: $0.canEdit, reminders: $0.reminders)
+        }
+    }
+
     // MARK: Telling people first
 
     /// Pets whose alerts are about to start on this device for the first time.
@@ -115,5 +122,27 @@ final class FamilyNotices {
         defaults.set(choices, forKey: Self.choicesKey)
         defaults.set(announced.sorted(), forKey: Self.announcedKey)
         defaults.set(closed.sorted(), forKey: Self.closedKey)
+    }
+}
+
+extension View {
+    /// Plans the notifications again whenever the family's reminders, or whether
+    /// they ring here, have changed.
+    func plansFamilyAlerts() -> some View { modifier(FamilyAlertPlanning()) }
+}
+
+private struct FamilyAlertPlanning: ViewModifier {
+    @Environment(AppStore.self) private var store
+    @Environment(FamilySharingStore.self) private var familyStore
+    private let notices = FamilyNotices.shared
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: notices.alertSources(among: familyStore.sharedPets)) { plan() }
+            .onChange(of: notices.permission) { plan() }
+    }
+
+    private func plan() {
+        Task { await store.rescheduleNotificationsForCurrentLanguage() }
     }
 }

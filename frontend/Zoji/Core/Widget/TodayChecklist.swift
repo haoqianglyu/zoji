@@ -92,6 +92,8 @@ struct PendingCheck: Codable, Equatable, Sendable {
     let reminderID: UUID
     let dueAt: Date
     let tappedAt: Date
+    /// Becomes the ID of the record, so trying again never adds a second one.
+    var id = UUID()
 }
 
 /// The folder app and widget share. The app alone writes the list, and every
@@ -141,14 +143,33 @@ struct TodayChecklistStore: Sendable {
               item.canComplete else { return }
         let url = pendingURL(item.reminderID, item.dueAt)
         if item.isPending {
-            try FileManager.default.removeItem(at: url)
+            // Gone already if the app has begun to record it.
+            try? FileManager.default.removeItem(at: url)
         } else if !item.isDone {
             try write(PendingCheck(reminderID: item.reminderID, dueAt: item.dueAt, tappedAt: now), to: url)
         }
     }
 
+    /// Moved aside in one step before the app records it: from then on the
+    /// widget can no longer take the tick back.
+    ///
+    /// - Returns: the tick as it is now, which may be a newer one for the same
+    ///   circle, or `nil` when it has just been taken back.
+    func claim(_ check: PendingCheck) -> PendingCheck? {
+        let claimed = claimedURL(check)
+        if !FileManager.default.fileExists(atPath: claimed.path) {
+            try? FileManager.default.moveItem(at: pendingURL(check.reminderID, check.dueAt), to: claimed)
+        }
+        return (try? Data(contentsOf: claimed)).flatMap { try? JSONDecoder().decode(PendingCheck.self, from: $0) }
+    }
+
+    private func claimedURL(_ check: PendingCheck) -> URL {
+        pendingURL(check.reminderID, check.dueAt).appendingPathExtension("claimed")
+    }
+
     func remove(_ check: PendingCheck) {
         try? FileManager.default.removeItem(at: pendingURL(check.reminderID, check.dueAt))
+        try? FileManager.default.removeItem(at: claimedURL(check))
     }
 
     private func write(_ value: some Encodable, to url: URL) throws {

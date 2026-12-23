@@ -41,7 +41,10 @@ struct QuickLogSheet: View {
         .presentationDetents(detents)
         .presentationDragIndicator(.visible)
         .presentationBackground(theme.background)
-        .interactiveDismissDisabled(form.isSaving || form.attachments.isLoadingAttachments)
+        .interactiveDismissDisabled(form.isSaving || form.attachments.isLoadingAttachments || form.hasContent)
+        .onChange(of: form.errorMessage) { _, message in
+            if message != nil { ReviewPromptCenter.shared.noteError() }
+        }
         .recordAttachmentPresentations(form.attachments)
         .sheet(isPresented: $showsCurrencies) {
             HealthRecordCurrencySelectionView(selection: $form.currencyCode)
@@ -94,7 +97,7 @@ struct QuickLogSheet: View {
     private var header: some View {
         HStack {
             Text("记一笔")
-                .font(.system(.title2, design: .rounded, weight: .heavy))
+                .font(.system(.title2, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button { dismiss() } label: {
@@ -216,7 +219,7 @@ struct QuickLogSheet: View {
             HStack(spacing: 14) {
                 stepButton(up: false)
                 TextField("0", text: $form.weight)
-                    .font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .fixedSize()
@@ -487,6 +490,7 @@ extension QuickLogSheet {
             let pet = form.pet
             guard await form.save(using: RecordWriter(store: store, familyStore: familyStore)) else { return }
             store.select(pet, using: familyStore)
+            ReviewPromptCenter.shared.noteSuccess(with: pet.pet)
             onSaved(pet)
             dismiss()
         }

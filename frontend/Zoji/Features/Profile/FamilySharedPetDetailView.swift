@@ -279,7 +279,7 @@ struct FamilySharedPetDetailView: View {
             )
         }
         .alert(
-            "删除“\(recordPendingDeletion?.title ?? "这条记录")”？",
+            "删除“\(recordPendingDeletion.map { L10n.dynamic($0.title) } ?? L10n.string("这条记录"))”？",
             isPresented: Binding(
                 get: { recordPendingDeletion != nil },
                 set: { if !$0 { recordPendingDeletion = nil } }
@@ -340,6 +340,10 @@ struct FamilySharedPetDetailView: View {
             Text(operationMessage ?? "操作已完成。")
         }
         .reminderCompletionFlow(completionFlow)
+        .onAppear {
+            // A page of its own, so the pet selected on Today says nothing here.
+            if !sharedPet.canEdit || !sharedPet.pet.isActiveProfile { ReviewPromptCenter.shared.clear() }
+        }
     }
 
     private func leaveShare(_ sharedPet: FamilySharedPet) {

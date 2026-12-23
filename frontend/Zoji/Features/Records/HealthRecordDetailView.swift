@@ -12,12 +12,19 @@ struct HealthRecordDetailView: View {
     @State private var attachmentGallery: HealthRecordAttachmentGalleryPresentation?
     @State private var isConfirmingDeletion = false
     @State private var loadedRecord: HealthRecord?
+    /// The entry in the store that `loadedRecord` was read for.
+    @State private var loadedEntry: HealthRecord?
     @State private var hasLoadedAttachmentData = false
     @State private var completionFlow = ReminderCompletionFlow()
     @State private var completedReminder: ReminderItem?
 
     private var record: HealthRecord? {
-        loadedRecord ?? store.records.first { $0.id == recordID }
+        loadedRecord ?? storedEntry
+    }
+
+    /// Without attachment data. It changes with every edit.
+    private var storedEntry: HealthRecord? {
+        store.records.first { $0.id == recordID }
     }
 
     var body: some View {
@@ -119,7 +126,8 @@ struct HealthRecordDetailView: View {
                                 editor = presentation
                             }
                         }
-                        .disabled(!hasLoadedAttachmentData)
+                        // Editing outdated content would save it over the last edit.
+                        .disabled(!hasLoadedAttachmentData || storedEntry == nil || loadedEntry != storedEntry)
                     }
                 }
                 .sheet(item: $editor) { presentation in
@@ -136,7 +144,7 @@ struct HealthRecordDetailView: View {
                         initialAttachmentID: presentation.initialAttachmentID
                     )
                 }
-                .alert("删除“\(record.title)”？", isPresented: $isConfirmingDeletion) {
+                .alert("删除“\(L10n.dynamic(record.title))”？", isPresented: $isConfirmingDeletion) {
                     Button("取消", role: .cancel) { }
                     Button("删除记录", role: .destructive) { deleteRecord(record) }
                 } message: {
@@ -146,9 +154,14 @@ struct HealthRecordDetailView: View {
                 ContentUnavailableView("记录不存在", systemImage: "exclamationmark.triangle")
             }
         }
-        .task(id: recordID) {
+        .task(id: storedEntry) {
+            let entry = storedEntry
             do {
-                loadedRecord = try await store.healthRecordWithAttachments(id: recordID)
+                // Keeps showing a record that was just deleted while the page closes.
+                let latest = try await store.healthRecordWithAttachments(id: recordID) ?? loadedRecord
+                guard !Task.isCancelled else { return }
+                loadedRecord = latest
+                loadedEntry = entry
                 hasLoadedAttachmentData = true
             } catch {
                 store.recordPersistenceMessage = String(localized: "读取健康记录附件失败：\(error.localizedDescription)", locale: L10n.locale)
@@ -222,8 +235,8 @@ struct HealthRecordDetailView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(
             attachment.kind == .pdf
-                ? "查看 PDF \(attachment.originalName)"
-                : "放大查看 \(attachment.originalName)"
+                ? "查看 PDF \(attachment.displayName)"
+                : "放大查看 \(attachment.displayName)"
         )
     }
 }

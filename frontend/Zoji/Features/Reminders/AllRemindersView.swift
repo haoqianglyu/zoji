@@ -30,12 +30,19 @@ struct AllRemindersView: View {
                 }
                 section(L10n.string("已逾期"), items: overdue, isWarning: true)
                 section(L10n.string("接下来"), items: upcoming)
+                if store.hasUnscheduledAlerts {
+                    Section { } footer: {
+                        Text("提醒较多，较远的会在临近时再安排通知。记得偶尔打开爪记。").foregroundStyle(theme.secondaryText)
+                    }
+                }
                 if items.isEmpty {
                     ContentUnavailableView {
                         Label("暂无提醒", systemImage: "bell.badge")
                     } description: {
                         Text(pet?.pet.species == .bird
-                             ? "添加喂食、换水、笼舍清洁或复诊提醒，Zoji 会按时通知你。"
+                             ? (pet?.sharedPet?.notifiesHere == false
+                                 ? "添加喂食、换水、笼舍清洁或复诊提醒。"
+                                 : "添加喂食、换水、笼舍清洁或复诊提醒，Zoji 会按时通知你。")
                              : "添加疫苗、驱虫、复诊或日常护理提醒。")
                     } actions: {
                         Button("添加提醒") { addReminder() }
@@ -48,6 +55,8 @@ struct AllRemindersView: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .contentMargins(.top, 12, for: .scrollContent)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
             .task(id: "\(navigation.highlightedReminderID?.uuidString ?? "")\(items.count)\(navigation.quickLog == nil)") {
                 await showHighlighted(in: items, proxy: proxy)
             }

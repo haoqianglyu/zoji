@@ -120,6 +120,10 @@ struct PetEditorView: View {
                             }
                         }
                     }
+
+                    if let pet, sharedPet == nil {
+                        RecapMemorialSection(pet: pet)
+                    }
                 }
 
                 Section {

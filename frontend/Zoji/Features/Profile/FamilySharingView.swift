@@ -459,7 +459,7 @@ struct FamilySharingView: View {
                 VStack(alignment: .leading) {
                     Text(L10n.dynamic(title ?? (role == .editor ? "允许一起编辑" : "仅允许查看")))
                     Text(L10n.dynamic(role == .editor
-                         ? "可修改资料、记录、附件和提醒"
+                         ? "可修改资料，并添加、修改和删除记录、附件和提醒"
                          : "不能修改或删除任何内容"))
                 }
             } icon: {
@@ -474,8 +474,13 @@ struct FamilySharingView: View {
         invitationError = nil
         Task {
             do {
+                // Before the content, so that no entry looks newer than it is.
+                let localDates = try await store.localUpdateDates(petID: pet.id)
                 let sharePayload = try await store.familySharePayload(for: pet)
-                let share = try await FamilySharingService.shared.prepareOrUpdateShare(payload: sharePayload)
+                let share = try await FamilySharingService.shared.prepareOrUpdateShare(
+                    payload: sharePayload,
+                    localDates: localDates
+                )
                 preparedInvitation = PreparedFamilyInvitation(
                     pet: pet,
                     payload: sharePayload,
@@ -514,14 +519,7 @@ struct FamilySharingView: View {
             ownedSharedPetIDs = cachedIDs.intersection(store.pets.map(\.id))
             hasCheckedOwnedShares = true
         }
-        let payloads: [FamilyPetSharePayload]
-        do {
-            payloads = try await store.familySharePayloads()
-        } catch {
-            invitationError = String(localized: "读取共享附件失败：\(error.localizedDescription)", locale: L10n.locale)
-            return
-        }
-        await familyStore.refresh(privatePayloads: payloads)
+        await store.refreshFamily(familyStore)
         ownedSharedPetIDs = Set(familyStore.ownedSharedPets.map(\.pet.id))
             .intersection(store.pets.map(\.id))
         hasCheckedOwnedShares = true
