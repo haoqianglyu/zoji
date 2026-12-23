@@ -1,5 +1,12 @@
 import SwiftUI
 
+enum TwoColumn {
+    /// Two columns narrower than a small phone help nobody: below this, one
+    /// column of a comfortable width is centered instead.
+    static let minimumWidth: CGFloat = 700
+    static let maximumSingleWidth: CGFloat = 560
+}
+
 /// One column on a narrow screen, two on a wide one.
 ///
 /// The leading column keeps its identity when the width changes, so its scroll
@@ -8,19 +15,15 @@ struct TwoColumnLayout<Leading: View, Trailing: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Space between the columns, on top of the margins they bring themselves.
     var gutter: CGFloat = 18
-    /// Two columns narrower than a small phone help nobody: below this, one
-    /// column of a comfortable width is centered instead.
-    private let minimumWidth: CGFloat = 700
-    private let maximumSingleWidth: CGFloat = 560
     @ViewBuilder var leading: (_ isTwoColumn: Bool) -> Leading
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
         GeometryReader { proxy in
-            let isTwoColumn = horizontalSizeClass == .regular && proxy.size.width >= minimumWidth
+            let isTwoColumn = horizontalSizeClass == .regular && proxy.size.width >= TwoColumn.minimumWidth
             HStack(spacing: isTwoColumn ? gutter : 0) {
                 leading(isTwoColumn)
-                    .frame(width: isTwoColumn ? leadingWidth(in: proxy) : min(proxy.size.width, maximumSingleWidth))
+                    .frame(width: isTwoColumn ? leadingWidth(in: proxy) : min(proxy.size.width, TwoColumn.maximumSingleWidth))
                 if isTwoColumn {
                     trailing.frame(maxWidth: .infinity)
                 }

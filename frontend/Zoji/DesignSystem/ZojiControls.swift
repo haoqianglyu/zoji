@@ -102,11 +102,11 @@ struct PrimaryButtonStyle: ButtonStyle {
 }
 
 extension Font {
-    /// Large type for a name. The rounded face lacks many Chinese characters and
-    /// would mix two typefaces within one name, so those use the system's own.
+    /// Large type for a name. Dense Chinese characters clog up in the heaviest
+    /// weight, so Chinese names are set one step lighter.
     static func name(_ name: String, style: Font.TextStyle = .title) -> Font {
         let isLatin = name.unicodeScalars.allSatisfy { $0.value < 0x2E80 }
-        return .system(style, design: isLatin ? .rounded : .default, weight: .heavy)
+        return .system(style, design: isLatin ? .rounded : .default, weight: isLatin ? .heavy : .semibold)
     }
 }
 

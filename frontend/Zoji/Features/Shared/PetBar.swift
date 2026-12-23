@@ -6,6 +6,8 @@ struct PetBar<Actions: View>: View {
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
     @Environment(AppNavigation.self) private var navigation
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var width: CGFloat = 0
     @ViewBuilder var actions: Actions
 
     var body: some View {
@@ -40,8 +42,14 @@ struct PetBar<Actions: View>: View {
             .accessibilityLabel("设置")
         }
         .padding(.horizontal, 16)
+        // Lines up with the single centered column of an upright foldable.
+        .frame(maxWidth: isCentered ? TwoColumn.maximumSingleWidth : .infinity)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background(theme.background)
     }
+
+    private var isCentered: Bool { horizontalSizeClass == .regular && width > 0 && width < TwoColumn.minimumWidth }
 
     private func petButton(_ pet: SelectedPet, isSelected: Bool) -> some View {
         Button {
@@ -57,7 +65,7 @@ struct PetBar<Actions: View>: View {
                 .overlay(alignment: .bottomTrailing) { if pet.isShared { sharedBadge } }
                 if isSelected {
                     Text(pet.pet.name)
-                        .font(.callout.weight(.bold))
+                        .font(.callout.weight(.semibold))
                         .lineLimit(1)
                         .frame(maxWidth: 160)
                         .fixedSize()

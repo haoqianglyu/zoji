@@ -59,7 +59,7 @@ struct TodoRow: View {
                 } else {
                     Circle()
                         .strokeBorder(
-                            item.pet.canEdit ? theme.accentFill.opacity(0.75) : theme.secondaryText.opacity(0.35),
+                            item.pet.canEdit ? theme.accentFill.opacity(0.75) : theme.secondaryText.opacity(0.5),
                             style: StrokeStyle(lineWidth: 2, dash: item.isEarly(now: now) ? [3.5, 3] : [])
                         )
                         .frame(width: 30, height: 30)
@@ -109,8 +109,8 @@ struct TodoRow: View {
 
     private var statusLine: Text {
         let isOverdue = item.isOverdue(now: now)
-        var rest = showsSchedule && !item.isDone ? item.repeats(now: now).map { " · \($0)" } ?? "" : ""
-        if !item.pet.canEdit, !item.isDone { rest += " · \(L10n.string("仅查看"))" }
+        var rest = showsSchedule && !item.isDone ? item.repeats(now: now).map { "\u{00A0}· \($0)" } ?? "" : ""
+        if !item.pet.canEdit, !item.isDone { rest += "\u{00A0}· \(L10n.string("仅查看"))" }
         return Text(item.status(now: now))
             .fontWeight(isOverdue ? .semibold : .regular)
             .foregroundStyle(isOverdue ? theme.warning : theme.secondaryText)

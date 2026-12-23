@@ -90,9 +90,9 @@ struct TodayItem: Identifiable {
                 ? L10n.string("每天") : L10n.string("今天")
             return "\(day) · \(Self.time(dueAt))"
         case 1:
-            return "\(L10n.string("明天")) · \(ReminderText.dayAndTime(dueAt, now: now))"
+            return "\(L10n.string("明天"))\u{00A0}· \(ReminderText.dayAndTime(dueAt, now: now))"
         default:
-            return String(localized: "\(days) 天后", locale: L10n.locale) + " · \(ReminderText.dayAndTime(dueAt, now: now))"
+            return String(localized: "\(days) 天后", locale: L10n.locale) + "\u{00A0}· \(ReminderText.dayAndTime(dueAt, now: now))"
         }
     }
 
