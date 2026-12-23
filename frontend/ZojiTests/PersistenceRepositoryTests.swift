@@ -233,10 +233,16 @@ final class PersistenceRepositoryTests: XCTestCase {
 
         XCTAssertEqual(store.reminders.count, 3)
         XCTAssertEqual(scheduler.scheduledIDs, [try XCTUnwrap(reminderIDs[.active])])
+
+        // Every change plans again, so slots move between reminders at once.
+        let archivedPetID = try XCTUnwrap(store.pets.first { $0.profileStatus == .archived }?.id)
+        try await store.setPetProfileStatus(id: archivedPetID, status: .active)
         XCTAssertEqual(
-            scheduler.removedIDs,
-            [try XCTUnwrap(reminderIDs[.archived]), try XCTUnwrap(reminderIDs[.memorial])]
+            scheduler.scheduledIDs,
+            [try XCTUnwrap(reminderIDs[.active]), try XCTUnwrap(reminderIDs[.archived])]
         )
+        try await store.deleteReminder(id: XCTUnwrap(reminderIDs[.active]))
+        XCTAssertEqual(scheduler.scheduledIDs, [try XCTUnwrap(reminderIDs[.archived])])
     }
 
     @MainActor
@@ -902,16 +908,11 @@ final class PersistenceRepositoryTests: XCTestCase {
 @MainActor
 private final class SpyReminderNotificationScheduler: ReminderNotificationScheduling {
     private(set) var scheduledIDs: Set<UUID> = []
-    private(set) var removedIDs: Set<UUID> = []
 
     func requestAuthorization() async -> Bool { true }
 
-    func replaceNotifications(for reminder: ReminderItem, petName: String) async throws {
-        scheduledIDs.insert(reminder.id)
-    }
-
-    func removeNotifications(reminderID: UUID) async {
-        removedIDs.insert(reminderID)
+    func replaceAllNotifications(with notifications: [PlannedReminderNotification]) async throws {
+        scheduledIDs = Set(notifications.map(\.reminderID))
     }
 }
 

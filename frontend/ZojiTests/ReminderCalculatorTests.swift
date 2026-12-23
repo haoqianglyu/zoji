@@ -90,67 +90,113 @@ final class ReminderCalculatorTests: XCTestCase {
         ))
     }
 
-    func testLongOverdueReminderRollsNotificationsForwardFromNow() throws {
+    private var utc: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let dueAt = try XCTUnwrap(calendar.date(
-            from: DateComponents(year: 2026, month: 8, day: 1, hour: 9)
-        ))
-        let now = try XCTUnwrap(calendar.date(
-            from: DateComponents(year: 2026, month: 8, day: 12, hour: 12)
-        ))
-        let reminder = ReminderItem(
-            id: UUID(),
-            petID: UUID(),
-            title: "复诊",
-            kind: .medicalVisit,
-            dueAt: dueAt,
-            advanceDays: [0, 1, 3]
-        )
-
-        let candidates = LocalReminderNotificationScheduler.notificationCandidates(
-            for: reminder,
-            now: now,
-            calendar: calendar
-        )
-
-        XCTAssertEqual(candidates.count, 7)
-        XCTAssertTrue(candidates.allSatisfy { $0.alertAt > now })
-        XCTAssertEqual(candidates.first?.advanceDay, -12)
-        XCTAssertEqual(candidates.last?.advanceDay, -18)
-        XCTAssertEqual(
-            candidates.first?.alertAt,
-            calendar.date(from: DateComponents(year: 2026, month: 8, day: 13, hour: 9))
-        )
+        return calendar
     }
 
-    func testFutureReminderIncludesAdvanceAndSevenOverdueDates() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let dueAt = try XCTUnwrap(calendar.date(
-            from: DateComponents(year: 2026, month: 8, day: 20, hour: 9)
-        ))
-        let now = try XCTUnwrap(calendar.date(
-            from: DateComponents(year: 2026, month: 8, day: 12, hour: 12)
-        ))
+    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int) throws -> Date {
+        try XCTUnwrap(utc.date(from: DateComponents(year: year, month: month, day: day, hour: hour)))
+    }
+
+    private func alertDays(dueAt: Date, now: Date) -> [Int] {
+        let pet = UUID()
         let reminder = ReminderItem(
-            id: UUID(),
-            petID: UUID(),
-            title: "疫苗",
-            kind: .vaccine,
-            dueAt: dueAt,
-            advanceDays: [0, 1, 3]
+            id: UUID(), petID: pet, title: "复诊", kind: .medicalVisit, dueAt: dueAt, advanceDays: [0, 1, 3]
         )
-
-        let candidates = LocalReminderNotificationScheduler.notificationCandidates(
-            for: reminder,
-            now: now,
-            calendar: calendar
+        let plan = ReminderNotificationPlanner.plan(
+            for: [reminder], petNames: [pet: "布布"], now: now, calendar: utc
         )
+        for notification in plan {
+            XCTAssertGreaterThan(notification.alertAt, now)
+            XCTAssertEqual(
+                notification.alertAt,
+                utc.date(byAdding: .day, value: -notification.advanceDay, to: dueAt)
+            )
+        }
+        return plan.map(\.advanceDay)
+    }
 
-        XCTAssertEqual(candidates.count, 10)
-        XCTAssertEqual(Set(candidates.prefix(3).map(\.advanceDay)), Set([3, 1, 0]))
-        XCTAssertEqual(Array(candidates.suffix(7).map(\.advanceDay)), [-1, -2, -3, -4, -5, -6, -7])
+    private func weekly(from day: Int, count: Int) -> [Int] {
+        (0 ..< count).map { -(day + $0 * 7) }
+    }
+
+    func testReminderAlertsBeforeAndAfterItsDueDate() throws {
+        let dueAt = try date(2026, 8, 20, 9)
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 12, 12)), [3, 1, 0, -1, -3] + weekly(from: 7, count: 8))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 20, 12)), [-1, -3] + weekly(from: 7, count: 8))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 21, 8)), [-1, -3] + weekly(from: 7, count: 8))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 21, 10)), [-3] + weekly(from: 7, count: 9))
+    }
+
+    func testLongOverdueReminderKeepsAlertingOnceAWeek() throws {
+        let dueAt = try date(2026, 8, 1, 9)
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 12, 12)), weekly(from: 14, count: 10))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2027, 8, 1, 12)), weekly(from: 371, count: 10))
+    }
+
+    /// Two care plans of the first pet used to take every slot.
+    func testRemindersThatAreDueFirstGetTheSlots() throws {
+        let now = try date(2026, 12, 22, 12)
+        let start = try date(2026, 12, 23, 9)
+        let cat = UUID()
+        let dog = UUID()
+        let plans = CarePlanTemplateCatalog.templates.filter { $0.species == .cat }.flatMap(\.steps).map { step in
+            ReminderItem(
+                id: UUID(), petID: cat, title: step.title, kind: step.kind,
+                dueAt: step.dueDate(from: start, calendar: utc),
+                scheduleType: step.scheduleType, intervalValue: step.intervalValue, advanceDays: step.advanceDays
+            )
+        }
+        let dueTomorrow = ReminderItem(
+            id: UUID(), petID: dog, title: "体内驱虫", kind: .internalDeworming,
+            dueAt: start.addingTimeInterval(3_600), advanceDays: [0]
+        )
+        let plan = ReminderNotificationPlanner.plan(
+            for: plans + [dueTomorrow], petNames: [cat: "猫", dog: "狗"], now: now, calendar: utc
+        )
+        XCTAssertTrue(plan.contains { $0.reminderID == dueTomorrow.id && $0.advanceDay == 0 })
+        XCTAssertLessThanOrEqual(plan.count, 60)
+    }
+
+    func testManyRemindersStayWithinTheLimitAndTheEarliestAlertsWin() throws {
+        let now = try date(2026, 12, 22, 12)
+        let pets = (0 ..< 10).map { _ in UUID() }
+        let reminders = pets.enumerated().flatMap { petIndex, pet in
+            (0 ..< 10).map { index in
+                ReminderItem(
+                    id: UUID(), petID: pet, title: "疫苗", kind: .vaccine,
+                    dueAt: now.addingTimeInterval(Double(100 - petIndex * 10 - index) * 86_400), advanceDays: [0]
+                )
+            }
+        }
+        let names = Dictionary(uniqueKeysWithValues: pets.map { ($0, "a") })
+        let plan = ReminderNotificationPlanner.plan(for: reminders, petNames: names, now: now, calendar: utc)
+
+        XCTAssertEqual(plan.count, 60)
+        XCTAssertEqual(plan.map(\.alertAt), plan.map(\.alertAt).sorted())
+        XCTAssertEqual(plan.first?.reminderID, reminders.last?.id)
+        // Whatever got no slot comes later than everything that did.
+        let last = try XCTUnwrap(plan.last?.alertAt)
+        let planned = Set(plan.filter { $0.advanceDay == 0 }.map(\.reminderID))
+        XCTAssertTrue(reminders.filter { $0.dueAt < last }.allSatisfy { planned.contains($0.id) })
+    }
+
+    func testOnlyEnabledRemindersOfTheGivenPetsAreScheduled() throws {
+        let now = try date(2026, 12, 22, 12)
+        let pet = UUID()
+        var disabled = ReminderItem(
+            id: UUID(), petID: pet, title: "a", kind: .vaccine, dueAt: now.addingTimeInterval(86_400)
+        )
+        disabled.isEnabled = false
+        let inactive = ReminderItem(
+            id: UUID(), petID: UUID(), title: "b", kind: .vaccine, dueAt: now.addingTimeInterval(86_400)
+        )
+        let plan = ReminderNotificationPlanner.plan(
+            for: [disabled, inactive], petNames: [pet: "a"], now: now, calendar: utc
+        )
+        XCTAssertTrue(plan.isEmpty)
     }
 }
 
