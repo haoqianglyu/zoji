@@ -53,8 +53,9 @@ final class AppStore {
     @ObservationIgnored private var hasCountedDuplicates = false
     @ObservationIgnored private var familyReloadTask: Task<Void, Never>?
     @ObservationIgnored private var notificationTask: Task<Void, Error>?
-    /// Completion records that are stored but whose completion is not queued yet.
-    @ObservationIgnored private var unqueuedCompletionRecordIDs: Set<UUID> = []
+    /// Reminders that are being completed, and the records of these completions,
+    /// until the completion is queued for the family.
+    @ObservationIgnored private var unqueuedCompletionIDs: Set<UUID> = []
 
     init(
         selectedPetID: UUID?,
@@ -332,7 +333,7 @@ final class AppStore {
             if base != pet { changes.append(.save(pet, replacing: base, at: location)) }
         }
         for id in missing.recordIDs.union(missing.attachmentIDs.keys)
-        where !unqueuedCompletionRecordIDs.contains(id) {
+        where !unqueuedCompletionIDs.contains(id) {
             // One above the attachment limit cannot be uploaded and stays here only.
             guard let record = try await healthRecordRepository?.record(id: id),
                   (try? HealthRecordAttachmentPolicy.validate(record.attachments)) != nil else { continue }
@@ -345,7 +346,8 @@ final class AppStore {
         }
         if !missing.reminderIDs.isEmpty {
             let stored = try await reminderRepository?.listReminders(petID: petID) ?? []
-            for reminder in stored where missing.reminderIDs.contains(reminder.id) {
+            for reminder in stored
+            where missing.reminderIDs.contains(reminder.id) && !unqueuedCompletionIDs.contains(reminder.id) {
                 changes.append(.save(reminder, replacing: reminder, at: location))
             }
         }
@@ -968,8 +970,8 @@ final class AppStore {
             attachments: []
         )
 
-        unqueuedCompletionRecordIDs.insert(completionRecord.id)
-        defer { unqueuedCompletionRecordIDs.remove(completionRecord.id) }
+        unqueuedCompletionIDs.formUnion([id, completionRecord.id])
+        defer { unqueuedCompletionIDs.subtract([id, completionRecord.id]) }
         // Optimistically update the UI so the completion action feels immediate.
         reminders[index] = reminder
         var didPersistCompletionRecord = false

@@ -1527,6 +1527,8 @@ actor FamilySharingService {
                 databaseScope: .ownerPrivate
             )
             registrations[petID] = location
+            // Read first: a weight uploaded during the fetch may be missing from it.
+            let previous = try? await FamilySharingLocalStore.shared.zoneCheckpoint(for: petID)
             let zone = try await fetchZone(zoneID: zoneID, in: privateDatabase)
             guard let pet = try await fetchPet(
                 zoneID: zoneID,
@@ -1538,7 +1540,6 @@ actor FamilySharingService {
             ) else { continue }
             pets.append(pet)
 
-            let previous = try? await FamilySharingLocalStore.shared.zoneCheckpoint(for: petID)
             zoneStates[petID] = FamilyOwnedZoneState(
                 location: location,
                 presentRecordNames: zone.unreadableIDs.union(zone.records.keys).map(\.recordName),
