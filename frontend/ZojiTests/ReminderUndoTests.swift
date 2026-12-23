@@ -1324,7 +1324,7 @@ final class ReminderUndoTests: XCTestCase {
     }
 
     private func firstAlert(_ reminder: ReminderItem) -> Date? {
-        ReminderNotificationPlanner.plan(for: [reminder], petNames: [petID: "测试宠物"]).map(\.alertAt).min()
+        ReminderNotificationPlanner.plan(for: [reminder], petNames: [petID: "测试宠物"]).notifications.map(\.alertAt).min()
     }
 
     private func undoPlan(_ store: AppStore, _ id: UUID) async throws -> ReminderUndoPlan {
