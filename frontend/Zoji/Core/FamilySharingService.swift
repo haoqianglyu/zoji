@@ -1536,6 +1536,8 @@ actor FamilySharingService {
             registrations[petID] = location
             let isMigrated = (share[RecordSchema.contentReady] as? Int64) == 1
             if !isMigrated { unmigratedPetIDs.insert(petID) }
+            // Read first: a weight uploaded during the fetch may be missing from it.
+            let previous = try? await FamilySharingLocalStore.shared.zoneCheckpoint(for: petID)
             let zone = try await fetchZone(zoneID: zoneID, in: privateDatabase)
             guard let pet = try await fetchPet(
                 zoneID: zoneID,
@@ -1547,7 +1549,6 @@ actor FamilySharingService {
             ) else { continue }
             pets.append(pet)
 
-            let previous = try? await FamilySharingLocalStore.shared.zoneCheckpoint(for: petID)
             zoneStates[petID] = FamilyOwnedZoneState(
                 location: location,
                 presentRecordNames: zone.unreadableIDs.union(zone.records.keys).map(\.recordName),
