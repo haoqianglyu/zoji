@@ -11,6 +11,16 @@ struct VetSummary {
         let detail: String?
         let notes: String?
         let date: Date
+        /// Where it was written down, so the day does not shift on a trip.
+        var timeZoneIdentifier: String?
+
+        var day: String {
+            var style = Date.FormatStyle(date: .long, time: .omitted).locale(L10n.locale)
+            if let timeZoneIdentifier, let timeZone = TimeZone(identifier: timeZoneIdentifier) {
+                style.timeZone = timeZone
+            }
+            return date.formatted(style)
+        }
     }
 
     struct Section: Identifiable, Equatable {
@@ -26,8 +36,10 @@ struct VetSummary {
     let pet: Pet
     let range: Range
     let createdAt: Date
-    /// Newest first.
+    /// Newest first. For a year of frequent weighing only the latest are listed.
     let weights: [WeightEntry]
+    /// Every weighing in the range, oldest first, so the curve hides nothing.
+    let weightCurve: [WeightEntry]
     let sections: [Section]
 
     init(
@@ -43,6 +55,7 @@ struct VetSummary {
         let start = range == .all ? Date.distantPast : yearAgo
 
         let measured = pet.sortedWeightEntries.reversed().filter { $0.measuredAt >= start }
+        weightCurve = measured.reversed()
         weights = range == .all ? Array(measured) : Array(measured.prefix(Self.maximumYearlyWeights))
 
         func lines(_ kinds: Set<RecordKind>, since start: Date) -> [Line] {
@@ -53,7 +66,8 @@ struct VetSummary {
                     let isWritten = record.notes != nil && record.notes == record.localizedNotes
                     return Line(
                         id: record.id, title: L10n.dynamic(record.title), detail: record.providerName,
-                        notes: includesNotes && isWritten ? record.notes : nil, date: record.occurredAt
+                        notes: includesNotes && isWritten ? record.notes : nil, date: record.occurredAt,
+                        timeZoneIdentifier: record.timeZoneIdentifier
                     )
                 }
         }
@@ -110,5 +124,13 @@ struct VetSummary {
         )
     }
 
-    var showsWeightCurve: Bool { weights.count >= 3 }
+    var showsWeightCurve: Bool { weightCurve.count >= 3 }
+
+    /// Says so when the list is shorter than the curve.
+    var weightNote: String? {
+        guard weightCurve.count > weights.count else { return nil }
+        return String(
+            localized: "一共称了 \(weightCurve.count) 次，下面是最近 \(weights.count) 次", locale: L10n.locale
+        )
+    }
 }

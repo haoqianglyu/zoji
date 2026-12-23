@@ -57,7 +57,10 @@ struct VetSummaryPDF: Transferable {
                     cursor.draw(L10n.string("没有记录"), font: .systemFont(ofSize: 11), color: Self.gray)
                 }
                 if section.kind == .weight, summary.showsWeightCurve {
-                    cursor.drawCurve(summary.weights.reversed())
+                    cursor.drawCurve(summary.weightCurve)
+                }
+                if section.kind == .weight, let note = summary.weightNote {
+                    cursor.draw(note, font: .systemFont(ofSize: 10), color: Self.gray)
                 }
                 for line in section.lines {
                     cursor.drawLine(line)
@@ -140,7 +143,7 @@ struct VetSummaryPDF: Transferable {
                 options: .usesLineFragmentOrigin, context: nil
             )
             let date = text(
-                L10n.date(line.date, dateStyle: .long, timeStyle: .omitted),
+                line.day,
                 font: .systemFont(ofSize: 11), color: VetSummaryPDF.gray, alignment: .right
             )
             date.draw(

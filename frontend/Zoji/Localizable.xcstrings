@@ -10430,6 +10430,16 @@
           }
         }
       }
+    },
+    "一共称了 %lld 次，下面是最近 %lld 次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weighed %lld times; the latest %lld are listed"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

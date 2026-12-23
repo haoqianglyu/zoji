@@ -84,9 +84,13 @@ struct VetSummaryView: View {
     private func sectionBody(_ section: VetSummary.Section, summary: VetSummary) -> some View {
         LazyVStack(spacing: 0) {
             if section.kind == .weight, summary.showsWeightCurve {
-                WeightChart(entries: summary.weights.reversed(), species: pet.pet.species)
-                    .frame(height: 140)
-                    .padding(16)
+                VStack(alignment: .leading, spacing: 8) {
+                    WeightChart(entries: summary.weightCurve, species: pet.pet.species).frame(height: 140)
+                    if let note = summary.weightNote {
+                        Text(note).font(.footnote).foregroundStyle(theme.secondaryText)
+                    }
+                }
+                .padding(16)
                 RowDivider(inset: 0)
             }
             if section.lines.isEmpty {
@@ -118,7 +122,7 @@ struct VetSummaryView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(L10n.date(line.date, dateStyle: .long, timeStyle: .omitted))
+            Text(line.day)
                 .font(.subheadline)
                 .foregroundStyle(theme.secondaryText)
         }

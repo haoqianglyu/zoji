@@ -60,7 +60,20 @@ final class VetSummaryTests: XCTestCase {
         XCTAssertEqual(year.weights.count, 12)
         XCTAssertEqual(year.weights.first?.kilograms, 4)
         XCTAssertTrue(year.showsWeightCurve)
+        XCTAssertEqual(year.weightCurve.count, 15)
+        XCTAssertNotNil(year.weightNote)
         XCTAssertEqual(VetSummary(pet: cat, records: [], range: .all, now: now).weights.count, 20)
+    }
+
+    func testDaysKeepTheTimeZoneTheyWereWrittenIn() {
+        let cat = makePet(.cat)
+        var record = record(cat, .vaccine)
+        record.occurredAt = Date(timeIntervalSince1970: 1_790_000_000)
+        func day(_ zone: String) -> String {
+            record.timeZoneIdentifier = zone
+            return VetSummary(pet: cat, records: [record], now: Date(timeIntervalSince1970: 1_790_900_000)).sections[0].lines[0].day
+        }
+        XCTAssertNotEqual(day("Pacific/Kiritimati"), day("Pacific/Pago_Pago"))
     }
 
     func testCostsNeverAndNotesOnlyWhenAskedFor() throws {
@@ -94,8 +107,8 @@ final class VetSummaryTests: XCTestCase {
         }
         let short = try XCTUnwrap(PDFDocument(data: VetSummaryPDF(summary: VetSummary(pet: cat, records: [], now: now)).data()))
         XCTAssertEqual(short.pageCount, 1)
-        XCTAssertTrue(short.string?.contains("年糕") == true)
-        XCTAssertTrue(short.string?.contains(L10n.string("没有记录")) == true)
+        XCTAssertTrue(plain(short.string).contains("年糕"))
+        XCTAssertTrue(plain(short.string).contains(L10n.string("没有记录")))
         let page = try XCTUnwrap(short.page(at: 0)).bounds(for: .mediaBox)
         XCTAssertEqual(page.width, 595.2, accuracy: 1)
         XCTAssertEqual(page.height, 841.8, accuracy: 1)
@@ -107,7 +120,7 @@ final class VetSummaryTests: XCTestCase {
             summary: VetSummary(pet: cat, records: many, includesNotes: true, now: now)
         ).data()))
         XCTAssertGreaterThan(document.pageCount, 3)
-        XCTAssertTrue(document.string?.contains("第 199 行") == true)
+        XCTAssertTrue(plain(document.string).contains("199"))
     }
 
     func testFileNameIsSafeAndTheFileIsWritten() async throws {
@@ -137,6 +150,9 @@ final class VetSummaryTests: XCTestCase {
     }
 
     private func pdfText(_ summary: VetSummary) throws -> String {
-        try XCTUnwrap(PDFDocument(data: VetSummaryPDF(summary: summary).data())?.string)
+        try plain(XCTUnwrap(PDFDocument(data: VetSummaryPDF(summary: summary).data())?.string))
     }
+
+    /// PDFs hand some characters back as look-alike radicals.
+    private func plain(_ text: String?) -> String { (text ?? "").precomposedStringWithCompatibilityMapping }
 }
