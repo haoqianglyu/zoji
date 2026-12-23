@@ -726,8 +726,8 @@ final class AppStore {
         notes: String? = nil,
         attachments: [HealthRecordAttachment] = []
     ) async throws {
-        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
-        let originalRecord = try await healthRecordRepository?.record(id: id) ?? records[index]
+        guard let entry = records.first(where: { $0.id == id }) else { return }
+        let originalRecord = try await healthRecordRepository?.record(id: id) ?? entry
         let record = try validatedHealthRecord(
             id: id,
             petID: originalRecord.petID,
