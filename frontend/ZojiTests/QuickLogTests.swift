@@ -88,7 +88,24 @@ final class QuickLogTests: XCTestCase {
         moment.select(.record(.medicalVisit))
         XCTAssertEqual(moment.details, [.attachments])
         moment.select(.weight)
-        XCTAssertTrue(moment.hasUnsavedMoment)
+        XCTAssertTrue(moment.leavesSomethingBehind)
+    }
+
+    func testDetailsWithoutAPlaceAreAskedAbout() {
+        let form = QuickLogForm(pet: local(.cat, kilograms: 4), kind: .record(.medicalVisit))
+        XCTAssertFalse(form.hasContent)
+        form.costAmount = "85"
+        XCTAssertTrue(form.hasContent)
+        XCTAssertFalse(form.leavesSomethingBehind)
+        form.select(.weight)
+        XCTAssertTrue(form.leavesSomethingBehind)
+        form.select(.photo)
+        XCTAssertTrue(form.leavesSomethingBehind)
+        form.remove(.cost)
+        XCTAssertFalse(form.leavesSomethingBehind)
+        XCTAssertFalse(form.hasContent)
+        form.providerName = "海边"
+        XCTAssertEqual(form.draft(for: .life).providerName, "海边")
     }
 
     func testAPhotoMomentRefusesAPDF() async throws {
@@ -142,7 +159,7 @@ final class QuickLogTests: XCTestCase {
         XCTAssertFalse(form.canSave)
         form.notes = "公园撒欢"
         XCTAssertTrue(form.canSave)
-        XCTAssertTrue(form.addableDetails.isEmpty)
+        XCTAssertEqual(form.addableDetails, [.provider])
     }
 
     func testViewerCannotSave() {
