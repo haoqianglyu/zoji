@@ -102,7 +102,9 @@ final class ReminderMoveTests: XCTestCase {
         let both = ReminderUndoPlan(
             reminder: case_.completed, records: [other, case_.record], reminders: [case_.completed], snapshot: nil
         )
-        XCTAssertEqual(both?.record?.id, case_.record.id)
+        // Two in the same second: 1.1.0 stopped guessing, and so does a change of day.
+        XCTAssertNil(both?.record)
+        XCTAssertEqual(both?.recordIsAmbiguous, true)
     }
 
     func testADateEditedAfterCompletingSurvivesMovingAndUndoing() throws {

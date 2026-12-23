@@ -95,6 +95,7 @@
 		BB3EBB4335FE4082C86A20C1 /* TodayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A596EF13AE053BA979C4D70E /* TodayTests.swift */; };
 		14386E67AE3F8E2E4BFFEAA7 /* UpgradeFrom103Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */; };
 		8E1F7C8497AAC31001F41CE9 /* store-1.0.3 in Resources */ = {isa = PBXBuildFile; fileRef = 849DE276BB6E5111FE6CED94 /* store-1.0.3 */; };
+		7BD20CEE573FB8E1AA6E7109 /* store-1.1.0 in Resources */ = {isa = PBXBuildFile; fileRef = DDB08B3FE70C07A6D6F0D098 /* store-1.1.0 */; };
 		BD0E60FDF126343C04270F18 /* VetSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC3BC3E8B4498FA32434971 /* VetSummary.swift */; };
 		44415627B7C37C2A2FCE274A /* VetSummaryPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE7DBEF6FF7B04D6E3FB6DB /* VetSummaryPDF.swift */; };
 		4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858D15535B96F54B93757640 /* VetSummaryView.swift */; };
@@ -269,6 +270,7 @@
 		A596EF13AE053BA979C4D70E /* TodayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayTests.swift; sourceTree = "<group>"; };
 		96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpgradeFrom103Tests.swift; sourceTree = "<group>"; };
 		849DE276BB6E5111FE6CED94 /* store-1.0.3 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "store-1.0.3"; path = "Fixtures/store-1.0.3"; sourceTree = "<group>"; };
+		DDB08B3FE70C07A6D6F0D098 /* store-1.1.0 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "store-1.1.0"; path = "Fixtures/store-1.1.0"; sourceTree = "<group>"; };
 		7DC3BC3E8B4498FA32434971 /* VetSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummary.swift; sourceTree = "<group>"; };
 		BEE7DBEF6FF7B04D6E3FB6DB /* VetSummaryPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryPDF.swift; sourceTree = "<group>"; };
 		858D15535B96F54B93757640 /* VetSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryView.swift; sourceTree = "<group>"; };
@@ -522,6 +524,7 @@
 				A596EF13AE053BA979C4D70E /* TodayTests.swift */,
 				96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */,
 				849DE276BB6E5111FE6CED94 /* store-1.0.3 */,
+				DDB08B3FE70C07A6D6F0D098 /* store-1.1.0 */,
 				6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */,
 				F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */,
 				9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */,
@@ -821,6 +824,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				8E1F7C8497AAC31001F41CE9 /* store-1.0.3 in Resources */,
+				7BD20CEE573FB8E1AA6E7109 /* store-1.1.0 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

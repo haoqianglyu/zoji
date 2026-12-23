@@ -5,22 +5,25 @@ import XCTest
 /// Opens a database written by version 1.0.3's own code, filled with made-up
 /// pets, and checks that nothing is lost on the way to this version.
 @MainActor
-final class UpgradeFrom103Tests: XCTestCase {
+class UpgradeFrom103Tests: XCTestCase {
+    class var appVersion: String { "1.0.3" }
+    class var photoByte: UInt8 { 2 }
+
     private struct Expected: Decodable {
         let pets: [Pet]
         let records: [HealthRecord]
         let reminders: [ReminderItem]
     }
 
-    private var folder: URL!
+    fileprivate var folder: URL!
 
     override func setUp() async throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let fixture = try fixture()
-        try FileManager.default.copyItem(at: fixture.appendingPathComponent("Zoji-1.0.3.store"), to: storeURL)
+        try FileManager.default.copyItem(at: fixture.appendingPathComponent("Zoji-\(Self.appVersion).store"), to: storeURL)
         try FileManager.default.copyItem(
-            at: fixture.appendingPathComponent("support"), to: folder.appendingPathComponent(".Zoji-1.0.3_SUPPORT")
+            at: fixture.appendingPathComponent("support"), to: folder.appendingPathComponent(".Zoji-\(Self.appVersion)_SUPPORT")
         )
     }
 
@@ -28,7 +31,7 @@ final class UpgradeFrom103Tests: XCTestCase {
         try? FileManager.default.removeItem(at: folder)
     }
 
-    func testEverythingFrom103IsStillThere() async throws {
+    func testEverythingIsStillThere() async throws {
         let expected = try expected()
         let store = try makeStore()
         await store.reloadPersistedData()
@@ -42,7 +45,7 @@ final class UpgradeFrom103Tests: XCTestCase {
         let withPhoto = try XCTUnwrap(expected.records.first { !$0.attachments.isEmpty })
         let loaded = try await store.healthRecordWithAttachments(id: withPhoto.id)
         let attachments = try XCTUnwrap(loaded).attachments
-        XCTAssertEqual(attachments.first { $0.kind == .image }?.data, Data(repeating: 2, count: 200_000))
+        XCTAssertEqual(attachments.first { $0.kind == .image }?.data, Data(repeating: Self.photoByte, count: 200_000))
         XCTAssertEqual(attachments.first { $0.kind == .pdf }?.data, Data("%PDF-fake".utf8))
     }
 
@@ -85,22 +88,23 @@ final class UpgradeFrom103Tests: XCTestCase {
         let active = store.activePets.map { pet in
             SelectedPet.local(pet: pet, records: [], reminders: store.reminders.filter { $0.petID == pet.id })
         }
-        XCTAssertEqual(TodayItem.all(for: active).count, store.reminders.filter(\.isEnabled).count)
+        let shown = store.activePets.flatMap { pet in store.reminders.filter { $0.petID == pet.id && $0.isEnabled } }
+        XCTAssertEqual(TodayItem.all(for: active).count, shown.count)
     }
 
     // MARK: Helpers
 
-    private var storeURL: URL { folder.appendingPathComponent("Zoji-1.0.3.store") }
+    private var storeURL: URL { folder.appendingPathComponent("Zoji-\(Self.appVersion).store") }
 
-    private func fixture() throws -> URL {
-        try XCTUnwrap(Bundle(for: Self.self).url(forResource: "store-1.0.3", withExtension: nil))
+    fileprivate func fixture() throws -> URL {
+        try XCTUnwrap(Bundle(for: Self.self).url(forResource: "store-\(Self.appVersion)", withExtension: nil))
     }
 
     private func expected() throws -> Expected {
         try JSONDecoder().decode(Expected.self, from: Data(contentsOf: fixture().appendingPathComponent("expected.json")))
     }
 
-    private func makeStore() throws -> AppStore {
+    fileprivate func makeStore() throws -> AppStore {
         let schema = Schema([
             PetEntity.self, HealthRecordEntity.self, HealthRecordAttachmentEntity.self, ReminderRuleEntity.self
         ])
@@ -118,5 +122,53 @@ final class UpgradeFrom103Tests: XCTestCase {
 
     private func sorted<Item: Identifiable>(_ items: [Item]) -> [Item] where Item.ID == UUID {
         items.sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+}
+
+/// The same for a database written by 1.1.0, together with its other files: the
+/// completions it can take back and the changes it still had to send.
+@MainActor
+final class UpgradeFrom110Tests: UpgradeFrom103Tests {
+    override class var appVersion: String { "1.1.0" }
+    override class var photoByte: UInt8 { 7 }
+
+    override func setUp() async throws {
+        try await super.setUp()
+        let fixture = try fixture()
+        for name in ["reminder-completions.json", "queue"] {
+            try FileManager.default.copyItem(
+                at: fixture.appendingPathComponent(name), to: folder.appendingPathComponent(name)
+            )
+        }
+    }
+
+    func testACompletionMadeWith110CanStillBeTakenBack() async throws {
+        let store = try makeStore()
+        await store.reloadPersistedData()
+        let feeding = try XCTUnwrap(store.reminders.first { $0.kind == .feeding })
+        let recordCount = store.records.count
+        let loaded = await store.reminderUndoPlan(for: feeding.id)
+        let plan = try XCTUnwrap(loaded)
+        XCTAssertEqual(plan.dateSource, .known)
+        let moved = try await store.changeReminderCompletion(
+            plan, to: XCTUnwrap(feeding.lastCompletedAt).addingTimeInterval(-86_400)
+        )
+        XCTAssertEqual(store.records.count, recordCount)
+        XCTAssertLessThan(moved.dueAt, feeding.dueAt)
+        let changed = await store.reminderUndoPlan(for: feeding.id)
+        let restored = try await store.undoReminderCompletion(XCTUnwrap(changed), deletingRecord: true)
+        XCTAssertNil(restored.lastCompletedAt)
+        XCTAssertEqual(store.records.count, recordCount - 1)
+    }
+
+    func testChangesQueuedBy110AreStillSent() async throws {
+        let queue = FamilySharingLocalStore(directory: folder.appendingPathComponent("queue"))
+        let changes = try await queue.allPendingChanges()
+        XCTAssertEqual(changes.map(\.kind), [.saveHealthRecord, .completeReminder, .undoReminderCompletion])
+        XCTAssertEqual(
+            changes[0].healthRecord?.attachments.first { $0.kind == .image }?.data, Data(repeating: 7, count: 200_000)
+        )
+        XCTAssertNotNil(changes[1].healthRecord)
+        XCTAssertEqual(changes[2].reminder?.id, changes[1].reminder?.id)
     }
 }
