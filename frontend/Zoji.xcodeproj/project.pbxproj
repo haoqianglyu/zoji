@@ -100,6 +100,9 @@
 		4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858D15535B96F54B93757640 /* VetSummaryView.swift */; };
 		4E42078D69A7F153A73BEBF3 /* VetSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */; };
 		4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */; };
+		98AC7E1C9E5B4D67C1294D01 /* ReminderActionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 527D168FBCEDA7108968D430 /* ReminderActionHandler.swift */; };
+		F8C3F9394BF287DB1601C7C0 /* ReminderNotificationContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C994FDCE57F8CA76D9237D6C /* ReminderNotificationContent.swift */; };
+		7A1E4D9BEDF207E0F17B3D60 /* ReminderActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */; };
 		AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD8C78DEE2673C557F41766 /* AppAlerts.swift */; };
 /* End PBXBuildFile section */
 
@@ -217,6 +220,9 @@
 		858D15535B96F54B93757640 /* VetSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryView.swift; sourceTree = "<group>"; };
 		6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryTests.swift; sourceTree = "<group>"; };
 		F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderMoveTests.swift; sourceTree = "<group>"; };
+		527D168FBCEDA7108968D430 /* ReminderActionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderActionHandler.swift; sourceTree = "<group>"; };
+		C994FDCE57F8CA76D9237D6C /* ReminderNotificationContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderNotificationContent.swift; sourceTree = "<group>"; };
+		9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderActionTests.swift; sourceTree = "<group>"; };
 		DAD8C78DEE2673C557F41766 /* AppAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAlerts.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -312,6 +318,7 @@
 				G10000000000000000000005 /* Domain */,
 				G10000000000000000000006 /* Persistence */,
 				G10000000000000000000007 /* Repositories */,
+				BB55D96FEB70477AE6CFCE6E /* Notifications */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -417,6 +424,7 @@
 				849DE276BB6E5111FE6CED94 /* store-1.0.3 */,
 				6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */,
 				F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */,
+				9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */,
 			);
 			path = ZojiTests;
 			sourceTree = "<group>";
@@ -524,6 +532,15 @@
 				858D15535B96F54B93757640 /* VetSummaryView.swift */,
 			);
 			path = Vet;
+			sourceTree = "<group>";
+		};
+		BB55D96FEB70477AE6CFCE6E /* Notifications */ = {
+			isa = PBXGroup;
+			children = (
+				527D168FBCEDA7108968D430 /* ReminderActionHandler.swift */,
+				C994FDCE57F8CA76D9237D6C /* ReminderNotificationContent.swift */,
+			);
+			path = Notifications;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -755,6 +772,8 @@
 				BD0E60FDF126343C04270F18 /* VetSummary.swift in Sources */,
 				44415627B7C37C2A2FCE274A /* VetSummaryPDF.swift in Sources */,
 				4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */,
+				98AC7E1C9E5B4D67C1294D01 /* ReminderActionHandler.swift in Sources */,
+				F8C3F9394BF287DB1601C7C0 /* ReminderNotificationContent.swift in Sources */,
 				AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -773,6 +792,7 @@
 				14386E67AE3F8E2E4BFFEAA7 /* UpgradeFrom103Tests.swift in Sources */,
 				4E42078D69A7F153A73BEBF3 /* VetSummaryTests.swift in Sources */,
 				4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */,
+				7A1E4D9BEDF207E0F17B3D60 /* ReminderActionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -37,12 +37,34 @@ enum SupportedOrientations {
     }
 }
 
+/// Asks the system for time to finish, and says when it runs out.
+@MainActor
+final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(onExpiration: @escaping @MainActor () async -> Void) {
+        id = UIApplication.shared.beginBackgroundTask { [weak self] in
+            Task { @MainActor in
+                await onExpiration()
+                self?.end()
+            }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
 final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().setNotificationCategories(ReminderNotificationContent.categories)
         return true
     }
 
@@ -65,11 +87,26 @@ final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UN
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        await MainActor.run {
-            ReminderNotificationRouter.publish(
-                userInfo: response.notification.request.content.userInfo
-            )
+        let userInfo = response.notification.request.content.userInfo
+        guard let store = AppServices.store, let familyStore = AppServices.familyStore else {
+            ReminderNotificationRouter.publish(userInfo: userInfo)
+            return
         }
+        let handler = ReminderActionHandler(
+            completion: RemoteReminderCompletion(store: store, familyStore: familyStore)
+        )
+        // Asks for the time to finish writing when the app is not on screen.
+        let isCompletion = response.actionIdentifier == ReminderNotificationContent.Action.done
+        let time = BackgroundTime {
+            // Stopped before it was done: say so rather than let it look done.
+            if isCompletion { await ReminderActionHandler.postFailure(userInfo: userInfo) }
+        }
+        let result = await handler.handle(
+            action: response.actionIdentifier, userInfo: userInfo,
+            category: response.notification.request.content.categoryIdentifier
+        )
+        if result == .openApp { ReminderNotificationRouter.publish(userInfo: userInfo) }
+        time.end()
     }
 
     func application(

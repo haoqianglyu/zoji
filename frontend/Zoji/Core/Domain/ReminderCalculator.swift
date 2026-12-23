@@ -76,26 +76,9 @@ struct LocalReminderNotificationScheduler: ReminderNotificationScheduling, @unch
             let advanceDay = candidate.advanceDay
             let alertAt = candidate.alertAt
 
-            let content = UNMutableNotificationContent()
-            let localizedReminderTitle = L10n.dynamic(reminder.title)
-            content.title = L10n.string("Zoji 健康提醒")
-            content.body = if advanceDay < 0 {
-                L10n.usesEnglish
-                    ? "\(petName)’s “\(localizedReminderTitle)” is \(-advanceDay) days overdue"
-                    : "\(petName) 的“\(localizedReminderTitle)”已逾期 \(-advanceDay) 天"
-            } else if advanceDay == 0 {
-                String(
-                    localized: "今天该为 \(petName) 安排：\(localizedReminderTitle)",
-                    locale: L10n.locale
-                )
-            } else {
-                String(
-                    localized: "\(petName) 的“\(localizedReminderTitle)”还有 \(advanceDay) 天",
-                    locale: L10n.locale
-                )
-            }
-            content.sound = .default
-            content.userInfo = ["reminderID": reminder.id.uuidString, "petID": reminder.petID.uuidString]
+            let content = ReminderNotificationContent.make(
+                reminder: reminder, petName: petName, advanceDay: advanceDay, alertAt: alertAt, canComplete: true
+            )
 
             let components = calendar.dateComponents(
                 [.year, .month, .day, .hour, .minute],
