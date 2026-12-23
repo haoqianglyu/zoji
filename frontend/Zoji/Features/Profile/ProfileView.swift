@@ -45,6 +45,7 @@ struct ProfileView: View {
                     } label: {
                         ProfileSettingLabel("管理宠物档案", systemImage: "slider.horizontal.3")
                     }
+                    RecapProfileRow()
                 }
 
                 Section {

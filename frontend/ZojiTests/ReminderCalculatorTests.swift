@@ -607,6 +607,7 @@ final class FamilyPendingQueueStorageTests: XCTestCase {
             await log.tried(change.id)
             if let error = errors[change.id] { throw error }
             await log.uploaded(change.entityID)
+            return nil
         }
         let attempt = await coordinator.synchronize()
         return (attempt, await log.ids, await log.entities, try await store.allPendingChanges().map(\.id))

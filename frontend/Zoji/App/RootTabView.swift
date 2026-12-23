@@ -63,6 +63,8 @@ struct RootTabView: View {
         }
         .toolbarBackground(theme.surface, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
+        .requestsReviewWhenAppropriate()
+        .onChange(of: selectedTab) { ReviewPromptCenter.shared.clear() }
         .task {
             if let route = ReminderNotificationRouter.pendingRoute {
                 open(route)
