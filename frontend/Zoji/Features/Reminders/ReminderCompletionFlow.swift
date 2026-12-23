@@ -328,7 +328,7 @@ struct ReminderCompletionDayView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("哪天做的")
-                        .font(.system(.title2, design: .rounded, weight: .heavy))
+                        .font(.system(.title2, design: .rounded, weight: .bold))
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button { dismiss() } label: {

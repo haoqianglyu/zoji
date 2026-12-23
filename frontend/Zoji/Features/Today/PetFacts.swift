@@ -134,7 +134,7 @@ struct MassText: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(RegionalFormat.massInputString(fromKilograms: kilograms, species: species))
-                .font(.system(style, design: .rounded, weight: .heavy))
+                .font(.system(style, design: .rounded, weight: .bold))
             Text(RegionalFormat.massUnitSymbol(for: species))
                 .font(.subheadline.weight(.bold))
         }

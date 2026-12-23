@@ -43,6 +43,9 @@ struct PlannedReminderNotification: Equatable, Sendable {
     /// The extra alert after "remind me later".
     var isSnooze = false
 
+    /// Beyond the first three repeats after the due date, or after now.
+    fileprivate(set) var isLateRepeat = false
+
     var reminderID: UUID { reminder.id }
 
     fileprivate var key: String { "\(reminderID.uuidString).\(isSnooze ? "later" : String(advanceDay))" }
@@ -89,14 +92,18 @@ enum ReminderNotificationPlanner {
             }
         }
         let candidates = (own + shared).filter(\.reminder.isEnabled).flatMap { source in
+            var repeats = 0
             let days = alertDays(for: source.reminder, now: now, calendar: calendar).map { day in
-                PlannedReminderNotification(
+                var alert = PlannedReminderNotification(
                     reminder: source.reminder,
                     petName: source.petName,
                     advanceDay: day.advanceDay,
                     alertAt: day.alertAt,
                     canComplete: source.canComplete
                 )
+                if day.advanceDay < 0 { repeats += 1 }
+                alert.isLateRepeat = repeats > 3
+                return alert
             }
             let later = snoozes.first { $0.isWaiting(for: source.reminder, now: now) }.map { snooze in
                 PlannedReminderNotification(
@@ -119,10 +126,13 @@ enum ReminderNotificationPlanner {
         let later = sorted.filter(\.isSnooze).prefix(maximumCount)
         let others = sorted.filter { !$0.isSnooze }
         let slots = maximumCount - later.count
-        let planned = Set((later + others.prefix(slots)).map(\.key))
+        // Weekly repeats of something long overdue only take what is left over,
+        // so that no first alert has to wait for them.
+        let ordered = others.filter { !$0.isLateRepeat } + others.filter(\.isLateRepeat)
+        let planned = Set((later + ordered.prefix(slots)).map(\.key))
         return Plan(
             notifications: sorted.filter { planned.contains($0.key) },
-            leavesOutAlerts: others.dropFirst(slots).contains { $0.advanceDay >= 0 }
+            leavesOutAlerts: ordered.dropFirst(slots).contains { $0.advanceDay >= 0 }
         )
     }
 

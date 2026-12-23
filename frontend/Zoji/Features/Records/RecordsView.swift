@@ -411,6 +411,8 @@ private extension View {
             .listSectionSpacing(14)
             .scrollContentBackground(.hidden)
             .contentMargins(.top, 0, for: .scrollContent)
+            // The same everywhere, so the columns of the foldable stay apart.
+            .contentMargins(.horizontal, 16, for: .scrollContent)
             .scrollDismissesKeyboard(.interactively)
     }
 

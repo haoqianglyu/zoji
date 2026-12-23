@@ -81,6 +81,8 @@ final class VetSummaryTests: XCTestCase {
         let other = summary.sections.first { $0.kind == .other }
         XCTAssertEqual(other?.lines.map(\.title), ["刷牙", "拆线", "刷牙"])
         XCTAssertEqual(other?.lines.first?.id, brushing[0].id)
+        XCTAssertEqual(other?.lines.first?.detail?.contains("5"), true)
+        XCTAssertNil(other?.lines[1].detail)
         XCTAssertEqual(other?.lines.last?.id, written.id)
     }
 

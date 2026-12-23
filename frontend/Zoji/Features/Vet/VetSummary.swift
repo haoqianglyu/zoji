@@ -8,7 +8,7 @@ struct VetSummary {
     struct Line: Identifiable, Equatable {
         let id: UUID
         let title: String
-        let detail: String?
+        var detail: String?
         let notes: String?
         let date: Date
         /// Where it was written down, so the day does not shift on a trip.
@@ -95,9 +95,17 @@ struct VetSummary {
         // Listed only when there is something: a vet must know of it either way.
         // Of something ticked off again and again only the latest time is.
         let ticked = Set(records.filter { $0.kind == .custom && $0.isUntouchedReminderCompletion }.map(\.id))
+        let custom = lines([.custom], since: start)
+        let counts = Dictionary(grouping: custom.filter { ticked.contains($0.id) }, by: \.title).mapValues(\.count)
         var listed: Set<String> = []
-        let other = Section(kind: .other, lines: lines([.custom], since: start).filter {
-            !ticked.contains($0.id) || listed.insert($0.title).inserted
+        let other = Section(kind: .other, lines: custom.compactMap { line in
+            guard ticked.contains(line.id) else { return line }
+            guard listed.insert(line.title).inserted else { return nil }
+            var line = line
+            if let count = counts[line.title], count > 1 {
+                line.detail = String(localized: "共 \(count) 次，最近一次", locale: L10n.locale)
+            }
+            return line
         })
         let others = other.lines.isEmpty ? [] : [other]
         let observations = Section(kind: .observations, lines: lines(

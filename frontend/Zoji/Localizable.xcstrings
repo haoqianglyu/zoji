@@ -3595,16 +3595,6 @@
         }
       }
     },
-    "提醒较多，较远的会在临近时再安排通知。记得偶尔打开爪记。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You have many reminders. Later ones get their notification closer to the date, so open Zoji now and then."
-          }
-        }
-      }
-    },
     "提醒设置" : {
       "localizations" : {
         "en" : {
@@ -11303,6 +11293,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A tick on the Home Screen wasn’t saved: its time was changed. Please check it again"
+          }
+        }
+      }
+    },
+    "提醒较多，较远的会在临近时再安排通知。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have many reminders. Later ones get their notifications closer to the date."
+          }
+        }
+      }
+    },
+    "共 %lld 次，最近一次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld times, latest"
           }
         }
       }

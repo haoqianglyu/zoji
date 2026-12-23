@@ -67,6 +67,12 @@ extension MarketingDemoData {
             records.append(record(11 + back * 2, birdID, .waterChange, -back, isCompletion: true))
         }
         records.append(record(30, birdID, .cageCleaning, -6, isCompletion: true))
+        if scene == "vet" {
+            records.append(record(50, catID, .custom, -120, title: word("洗牙", "Dental Cleaning"), provider: clinic))
+            for week in 0 ..< 6 {
+                records.append(record(51 + week, catID, .custom, -3 - week * 7, title: word("剪指甲", "Nail Trim"), isCompletion: true))
+            }
+        }
         let reminders = [
             reminder(1, birdID, .feeding, 0, every: 1, hour: 10), reminder(2, birdID, .waterChange, 0, every: 1, hour: 11),
             reminder(3, catID, .externalDeworming, 0, every: 30, hour: 20),

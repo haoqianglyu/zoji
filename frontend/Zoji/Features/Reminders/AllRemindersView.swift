@@ -28,16 +28,13 @@ struct AllRemindersView: View {
                 if !store.activePets.isEmpty {
                     Section { carePlans }.listRowBackground(theme.surface)
                 }
-                if store.hasUnscheduledAlerts {
-                    Section {
-                        Label("提醒较多，较远的会在临近时再安排通知。记得偶尔打开爪记。", systemImage: "bell.badge")
-                            .font(.footnote)
-                            .foregroundStyle(theme.secondaryText)
-                    }
-                    .listRowBackground(theme.surface)
-                }
                 section(L10n.string("已逾期"), items: overdue, isWarning: true)
                 section(L10n.string("接下来"), items: upcoming)
+                if store.hasUnscheduledAlerts {
+                    Section { } footer: {
+                        Text("提醒较多，较远的会在临近时再安排通知。").foregroundStyle(theme.secondaryText)
+                    }
+                }
                 if items.isEmpty {
                     ContentUnavailableView {
                         Label("暂无提醒", systemImage: "bell.badge")
@@ -58,6 +55,8 @@ struct AllRemindersView: View {
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .contentMargins(.top, 12, for: .scrollContent)
+            .frame(maxWidth: 640)
+            .frame(maxWidth: .infinity)
             .task(id: "\(navigation.highlightedReminderID?.uuidString ?? "")\(items.count)\(navigation.quickLog == nil)") {
                 await showHighlighted(in: items, proxy: proxy)
             }

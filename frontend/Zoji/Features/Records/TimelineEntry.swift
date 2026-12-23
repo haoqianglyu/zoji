@@ -97,7 +97,7 @@ struct TimelineRowLayout: View {
         HStack(alignment: isLarge ? .top : .center, spacing: 12) {
             VStack(spacing: 1) {
                 Text(date.formatted(.dateTime.day().locale(L10n.locale)).filter(\.isNumber))
-                    .font(.system(.title3, design: .rounded, weight: .heavy))
+                    .font(.system(.title3, design: .rounded, weight: .bold))
                 Text(date.formatted(.dateTime.weekday(.abbreviated).locale(L10n.locale)))
                     .font(.caption2)
                     .foregroundStyle(theme.secondaryText)

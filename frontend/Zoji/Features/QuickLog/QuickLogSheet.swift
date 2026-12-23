@@ -97,7 +97,7 @@ struct QuickLogSheet: View {
     private var header: some View {
         HStack {
             Text("记一笔")
-                .font(.system(.title2, design: .rounded, weight: .heavy))
+                .font(.system(.title2, design: .rounded, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button { dismiss() } label: {
@@ -219,7 +219,7 @@ struct QuickLogSheet: View {
             HStack(spacing: 14) {
                 stepButton(up: false)
                 TextField("0", text: $form.weight)
-                    .font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .fixedSize()
