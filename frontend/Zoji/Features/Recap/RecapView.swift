@@ -210,7 +210,7 @@ struct RecapView: View {
         guard mode == .cover, !dynamicTypeSize.isAccessibilitySize,
               visibleHeight > 0, contentHeight > previewHeight, previewHeight > 0 else { return .infinity }
         let available = visibleHeight - (contentHeight - previewHeight)
-        return max(220, available * RecapCanvas.width / RecapCanvas.coverHeight)
+        return max(180, available * RecapCanvas.width / RecapCanvas.coverHeight)
     }
 
     private func image(in output: Output?) -> UIImage? {
