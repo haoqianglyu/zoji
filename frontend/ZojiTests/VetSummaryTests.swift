@@ -67,11 +67,21 @@ final class VetSummaryTests: XCTestCase {
 
     func testTickedChoresDoNotFillTheSummary() {
         let cat = makePet(.cat)
-        let chore = HealthRecord(
-            id: UUID(), petID: cat.id, kind: .custom, title: "刷牙", occurredAt: now.addingTimeInterval(-60),
-            notes: HealthRecord.reminderCompletionNoteMarker
+        func ticked(_ title: String, _ day: Double) -> HealthRecord {
+            HealthRecord(
+                id: UUID(), petID: cat.id, kind: .custom, title: title, occurredAt: now.addingTimeInterval(-60 - day * 86_400),
+                notes: HealthRecord.reminderCompletionNoteMarker
+            )
+        }
+        let written = HealthRecord(
+            id: UUID(), petID: cat.id, kind: .custom, title: "刷牙", occurredAt: now.addingTimeInterval(-9 * 86_400), notes: "牙龈红"
         )
-        XCTAssertFalse(VetSummary(pet: cat, records: [chore], now: now).sections.contains { $0.kind == .other })
+        let brushing = (0 ..< 5).map { ticked("刷牙", Double($0)) }
+        let summary = VetSummary(pet: cat, records: brushing + [ticked("拆线", 3), written], now: now)
+        let other = summary.sections.first { $0.kind == .other }
+        XCTAssertEqual(other?.lines.map(\.title), ["刷牙", "拆线", "刷牙"])
+        XCTAssertEqual(other?.lines.first?.id, brushing[0].id)
+        XCTAssertEqual(other?.lines.last?.id, written.id)
     }
 
     func testAChangedDateIsReadInTheZoneItWasPickedIn() {

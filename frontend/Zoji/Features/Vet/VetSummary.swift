@@ -93,9 +93,12 @@ struct VetSummary {
         })
         let visits = Section(kind: .visits, lines: lines([.medicalVisit, .medication], since: start))
         // Listed only when there is something: a vet must know of it either way.
-        // Chores ticked off every day are not worth a line each.
-        let chores = Set(records.filter { $0.kind == .custom && $0.isUntouchedReminderCompletion }.map(\.id))
-        let other = Section(kind: .other, lines: lines([.custom], since: start).filter { !chores.contains($0.id) })
+        // Of something ticked off again and again only the latest time is.
+        let ticked = Set(records.filter { $0.kind == .custom && $0.isUntouchedReminderCompletion }.map(\.id))
+        var listed: Set<String> = []
+        let other = Section(kind: .other, lines: lines([.custom], since: start).filter {
+            !ticked.contains($0.id) || listed.insert($0.title).inserted
+        })
         let others = other.lines.isEmpty ? [] : [other]
         let observations = Section(kind: .observations, lines: lines(
             [.molting, .wellnessObservation, .droppingsObservation, .birdBath],
