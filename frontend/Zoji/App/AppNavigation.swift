@@ -25,6 +25,7 @@ final class AppNavigation {
     var recordsSection = RecordsSection.timeline
     var showsAllReminders = false
     var showsSettings = false
+    var showsVetSummary = false
     var quickLog: QuickLogForm?
     /// The reminder a notification was about, until its row has been shown.
     var highlightedReminderID: UUID?

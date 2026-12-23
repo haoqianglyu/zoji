@@ -119,6 +119,7 @@
 		E3AB32FD3BD3263874EE953F /* TodayWidgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 745DCE416BE62C8EB3CFC785 /* TodayWidgetTests.swift */; };
 		AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD8C78DEE2673C557F41766 /* AppAlerts.swift */; };
 		16615448DE3DF8E3E8BEDADC /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 7432A25B5824640FE36F5A43 /* InfoPlist.xcstrings */; };
+		1BD67143C25D70E660C8608A /* TodayDemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E09D3A93DC76777ADE6A71 /* TodayDemoData.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -271,6 +272,7 @@
 		745DCE416BE62C8EB3CFC785 /* TodayWidgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidgetTests.swift; sourceTree = "<group>"; };
 		DAD8C78DEE2673C557F41766 /* AppAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAlerts.swift; sourceTree = "<group>"; };
 		7432A25B5824640FE36F5A43 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		17E09D3A93DC76777ADE6A71 /* TodayDemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayDemoData.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -362,6 +364,7 @@
 				D41C62264EF032C4FC68E935 /* AppNavigation.swift */,
 				F252DFE686D3E7EDD2AC091E /* L10n.swift */,
 				DAD8C78DEE2673C557F41766 /* AppAlerts.swift */,
+				17E09D3A93DC76777ADE6A71 /* TodayDemoData.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -892,6 +895,7 @@
 				B69F0AC80ACF9977E616DDAD /* TodayChecklist.swift in Sources */,
 				ECA24542B43FD015F60995EA /* TodayWidgetSync.swift in Sources */,
 				AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */,
+				1BD67143C25D70E660C8608A /* TodayDemoData.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

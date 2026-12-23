@@ -39,6 +39,9 @@ struct RootTabView: View {
         .sheet(isPresented: $navigation.showsSettings) {
             ProfileView().appAlerts(isActive: true)
         }
+        #if DEBUG
+        .task { await MarketingDemoData.openScene(navigation: navigation, store: store, familyStore: familyStore) }
+        #endif
         .task {
             if let route = ReminderNotificationRouter.pendingRoute { open(route) }
         }

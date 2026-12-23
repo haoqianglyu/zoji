@@ -40,13 +40,13 @@ struct RecordsView: View {
     @State private var recordPendingDeletion: HealthRecord?
     @State private var weightEditor: WeightEntryEditorPresentation?
     @State private var weightPendingDeletion: WeightEntry?
-    @State private var showsVetSummary = false
     @State private var isMarketingHealthRecordPresented =
         PersistenceController.isMarketingHealthRecordScreenshot
 
     private var pet: SelectedPet? { store.selectedPet(using: familyStore) }
 
     var body: some View {
+        @Bindable var navigation = navigation
         NavigationStack {
             Group {
                 if let pet {
@@ -85,7 +85,7 @@ struct RecordsView: View {
             }
             .background(theme.background)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showsVetSummary) {
+            .navigationDestination(isPresented: $navigation.showsVetSummary) {
                 if let pet { VetSummaryView(pet: pet) }
             }
             .navigationDestination(isPresented: $isMarketingHealthRecordPresented) {
@@ -129,7 +129,7 @@ struct RecordsView: View {
         @Bindable var navigation = navigation
         return List {
             Section {
-                PetIdentityHeader(pet: pet) { showsVetSummary = true }
+                PetIdentityHeader(pet: pet) { navigation.showsVetSummary = true }
                     .listRowInsets(EdgeInsets(top: 8, leading: 2, bottom: 6, trailing: 0))
                 if !isTwoColumn {
                     Picker("记录分类", selection: $navigation.recordsSection) {
