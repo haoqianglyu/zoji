@@ -419,7 +419,6 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             uniquingKeysWith: { $0.updatedAt >= $1.updatedAt ? $0 : $1 }
         )
         let retainedIDs = Set(attachments.map(\.id))
-        let now = Date()
 
         for attachment in attachments {
             if let entity = existingByID[attachment.id] {
@@ -427,7 +426,7 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
                 entity.kindRawValue = attachment.kind.rawValue
                 entity.originalName = attachment.originalName
                 entity.deletedAt = nil
-                entity.updatedAt = now
+                entity.updatedAt = .now(after: entity.updatedAt)
                 entity.syncStateRawValue = "pending"
             } else {
                 modelContext.insert(HealthRecordAttachmentEntity(
