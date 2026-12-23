@@ -595,7 +595,7 @@ actor FamilySharingLocalStore {
 
     func cache(_ pets: [FamilySharedPet]) throws {
         try loadIfNeeded()
-        sharedPetCache = Dictionary(uniqueKeysWithValues: pets.map { ($0.id, $0) })
+        sharedPetCache = Dictionary(pets.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         try persistCache()
     }
 
@@ -687,8 +687,8 @@ actor FamilySharingLocalStore {
         try persistMemberSnapshots()
 
         guard recordChanges, let previous else { return [] }
-        let oldByID = Dictionary(uniqueKeysWithValues: previous.members.map { ($0.id, $0) })
-        let newByID = Dictionary(uniqueKeysWithValues: visibleMembers.map { ($0.id, $0) })
+        let oldByID = Dictionary(previous.members.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let newByID = Dictionary(visibleMembers.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         var events: [FamilyShareActivity] = []
 
         for member in visibleMembers where member.status == .accepted {
@@ -764,15 +764,15 @@ actor FamilySharingLocalStore {
         }
         if let data = try? Data(contentsOf: cacheURL),
            let pets = try? decoder.decode([FamilySharedPet].self, from: data) {
-            sharedPetCache = Dictionary(uniqueKeysWithValues: pets.map { ($0.id, $0) })
+            sharedPetCache = Dictionary(pets.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
         if let data = try? Data(contentsOf: ownedURL),
            let values = try? decoder.decode([FamilyOwnedLocationRegistration].self, from: data) {
-            ownedLocations = Dictionary(uniqueKeysWithValues: values.map { ($0.petID, $0.location) })
+            ownedLocations = Dictionary(values.map { ($0.petID, $0.location) }, uniquingKeysWith: { $1 })
         }
         if let data = try? Data(contentsOf: membersURL),
            let values = try? decoder.decode([FamilyMemberSnapshot].self, from: data) {
-            memberSnapshots = Dictionary(uniqueKeysWithValues: values.map { ($0.petID, $0) })
+            memberSnapshots = Dictionary(values.map { ($0.petID, $0) }, uniquingKeysWith: { $1 })
         }
         if let data = try? Data(contentsOf: activitiesURL) {
             activities = (try? decoder.decode([FamilyShareActivity].self, from: data)) ?? []
@@ -1648,9 +1648,9 @@ actor FamilySharingService {
 
     nonisolated static func mergingPetChange(server: Pet, desired: Pet, base: Pet?) -> Pet {
         var merged = desired
-        var entries = Dictionary(uniqueKeysWithValues: server.sortedWeightEntries.map { ($0.id, $0) })
-        let desiredEntries = Dictionary(uniqueKeysWithValues: desired.sortedWeightEntries.map { ($0.id, $0) })
-        let baseEntries = Dictionary(uniqueKeysWithValues: (base?.sortedWeightEntries ?? []).map { ($0.id, $0) })
+        var entries = Dictionary(server.sortedWeightEntries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let desiredEntries = Dictionary(desired.sortedWeightEntries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let baseEntries = Dictionary((base?.sortedWeightEntries ?? []).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
 
         for (id, desiredEntry) in desiredEntries {
             if baseEntries[id] == nil || baseEntries[id] != desiredEntry {
@@ -1676,7 +1676,7 @@ actor FamilySharingService {
     ) -> HealthRecord {
         guard let base else {
             var merged = desired
-            var attachments = Dictionary(uniqueKeysWithValues: server.attachments.map { ($0.id, $0) })
+            var attachments = Dictionary(server.attachments.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
             for attachment in desired.attachments {
                 attachments[attachment.id] = attachment
             }
@@ -1696,9 +1696,9 @@ actor FamilySharingService {
         }
         if desired.notes != base.notes { merged.notes = desired.notes }
 
-        let baseAttachments = Dictionary(uniqueKeysWithValues: base.attachments.map { ($0.id, $0) })
-        let desiredAttachments = Dictionary(uniqueKeysWithValues: desired.attachments.map { ($0.id, $0) })
-        var attachments = Dictionary(uniqueKeysWithValues: server.attachments.map { ($0.id, $0) })
+        let baseAttachments = Dictionary(base.attachments.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let desiredAttachments = Dictionary(desired.attachments.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        var attachments = Dictionary(server.attachments.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         for id in baseAttachments.keys where desiredAttachments[id] == nil {
             attachments.removeValue(forKey: id)
         }
@@ -2174,7 +2174,7 @@ actor FamilySharingService {
         let structuredReminders = records.values.filter { $0.recordType == RecordSchema.reminder }
 
         if let legacyPayload {
-            healthRecords = Dictionary(uniqueKeysWithValues: legacyPayload.records.map { ($0.id, $0) })
+            healthRecords = Dictionary(legacyPayload.records.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
         for cloudRecord in structuredHealth {
             guard let data = cloudRecord[RecordSchema.bodyData] as? Data else { continue }
@@ -2753,7 +2753,7 @@ final class FamilySharingStore {
         }
         async let ownedResult = asyncResult {
             try await FamilySharingService.shared.fetchOwnedSharedPets(
-                petNames: Dictionary(uniqueKeysWithValues: privatePayloads.map { ($0.pet.id, $0.pet.name) })
+                petNames: Dictionary(privatePayloads.map { ($0.pet.id, $0.pet.name) }, uniquingKeysWith: { $1 })
             )
         }
         let (receivedOutcome, ownedOutcome) = await (receivedResult, ownedResult)

@@ -457,6 +457,93 @@ final class PersistenceRepositoryTests: XCTestCase {
         )
     }
 
+    func testDuplicateEntriesAreListedOnceWithTheLatestContentAndNothingIsDeleted() async throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let petID = UUID()
+        let recordID = UUID()
+        let attachmentID = UUID()
+        let reminderID = UUID()
+        let formerPetID = UUID()
+        for (title, updatedAt) in [("new", Date()), ("old", Date().addingTimeInterval(-3_600))] {
+            let pet = PetEntity(id: petID, ownerID: PrivateDataScope.ownerID, name: title, species: .cat)
+            pet.updatedAt = updatedAt
+            let record = HealthRecordEntity(
+                id: recordID, petID: petID, kind: .custom, title: title, occurredAt: updatedAt
+            )
+            record.updatedAt = updatedAt
+            let attachment = HealthRecordAttachmentEntity(
+                id: attachmentID, recordID: recordID, kind: .image, data: Data(title.utf8), originalName: title
+            )
+            attachment.updatedAt = updatedAt
+            let reminder = ReminderRuleEntity(
+                id: reminderID,
+                petID: title == "new" ? petID : formerPetID,
+                kind: .vaccine,
+                scheduleType: .oneOff,
+                dueAt: updatedAt
+            )
+            reminder.title = title
+            reminder.updatedAt = updatedAt
+            context.insert(pet)
+            context.insert(record)
+            context.insert(attachment)
+            context.insert(reminder)
+        }
+        try context.save()
+        let pets = SwiftDataPetRepository(modelContainer: container)
+        let records = SwiftDataHealthRecordRepository(modelContainer: container)
+        let reminders = SwiftDataReminderRepository(modelContainer: container)
+
+        let listedPets = try await pets.listPets()
+        let listedRecords = try await records.listRecords(petID: petID, includingAttachmentData: true)
+        let listedReminders = try await reminders.listReminders(petID: petID)
+        let formerReminders = try await reminders.listReminders(petID: formerPetID)
+        let detail = try await records.record(id: recordID)
+        XCTAssertEqual(listedPets.map(\.name), ["new"])
+        XCTAssertEqual(listedRecords.map(\.title), ["new"])
+        XCTAssertEqual(listedRecords.first?.attachments.map(\.data), [Data("new".utf8)])
+        XCTAssertEqual(listedReminders.map(\.title), ["new"])
+        XCTAssertTrue(formerReminders.isEmpty)
+        XCTAssertEqual(detail?.title, "new")
+
+        let counts = try await pets.duplicateCounts() + records.duplicateCounts() + reminders.duplicateCounts()
+        XCTAssertEqual(counts, DuplicateCounts(pets: 1, records: 1, attachments: 1, reminders: 1))
+    }
+
+    func testSavingAndDeletingAnEntryWithDuplicates() async throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let petID = UUID()
+        let recordID = UUID()
+        let attachmentID = UUID()
+        for _ in 0 ..< 2 {
+            context.insert(HealthRecordEntity(
+                id: recordID, petID: petID, kind: .custom, title: "old", occurredAt: Date()
+            ))
+            context.insert(HealthRecordAttachmentEntity(
+                id: attachmentID, recordID: recordID, kind: .image, data: Data([1]), originalName: "a"
+            ))
+        }
+        try context.save()
+        let repository = SwiftDataHealthRecordRepository(modelContainer: container)
+
+        // Saving used to crash here because of the repeated attachment ID.
+        let stored = try await repository.record(id: recordID)
+        var edited = try XCTUnwrap(stored)
+        edited.title = "edited"
+        try await repository.save(edited)
+        let afterSave = try await repository.listRecords(petID: petID)
+        XCTAssertEqual(afterSave.map(\.title), ["edited"])
+        XCTAssertEqual(afterSave.first?.attachments.count, 1)
+        let counts = try await repository.duplicateCounts()
+        XCTAssertEqual(counts, DuplicateCounts(records: 1, attachments: 1))
+
+        try await repository.delete(recordID: recordID)
+        let afterDelete = try await repository.listRecords(petID: petID)
+        XCTAssertTrue(afterDelete.isEmpty)
+    }
+
     private func makeContainer() throws -> ModelContainer {
         let schema = Schema([
             PetEntity.self,
@@ -520,6 +607,23 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         )
 
         XCTAssertEqual(selected, [targetAttachmentID])
+    }
+
+    func testMergingContentWithRepeatedIDsDoesNotCrash() {
+        let entry = WeightEntry(measuredAt: Date(), kilograms: 4)
+        let pet = Pet(id: UUID(), name: "a", species: .cat, weightEntries: [entry, entry])
+        let merged = FamilySharingService.mergingPetChange(server: pet, desired: pet, base: pet)
+        XCTAssertEqual(merged.weightEntries, [entry])
+
+        let attachment = HealthRecordAttachment(data: Data([1]))
+        let record = HealthRecord(
+            id: UUID(), petID: pet.id, kind: .custom, title: "t", occurredAt: Date(),
+            attachments: [attachment, attachment]
+        )
+        for base in [nil, record] {
+            let merged = FamilySharingService.mergingHealthRecordChange(server: record, desired: record, base: base)
+            XCTAssertEqual(merged.attachments, [attachment])
+        }
     }
 
     func testPayloadContainsOnlyTheSelectedPetsDataAndAttachments() throws {
