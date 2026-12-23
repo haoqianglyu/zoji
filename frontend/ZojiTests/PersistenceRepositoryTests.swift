@@ -750,9 +750,11 @@ final class PersistenceRepositoryTests: XCTestCase {
             // Written by a device whose clock runs ahead.
             record.updatedAt = Date().addingTimeInterval(3_600)
             context.insert(record)
-            context.insert(HealthRecordAttachmentEntity(
+            let attachment = HealthRecordAttachmentEntity(
                 id: attachmentID, recordID: recordID, kind: .image, data: Data([1]), originalName: "a"
-            ))
+            )
+            attachment.updatedAt = record.updatedAt
+            context.insert(attachment)
         }
         try context.save()
         let repository = SwiftDataHealthRecordRepository(modelContainer: container)
@@ -761,10 +763,11 @@ final class PersistenceRepositoryTests: XCTestCase {
         let stored = try await repository.record(id: recordID)
         var edited = try XCTUnwrap(stored)
         edited.title = "edited"
+        edited.attachments[0].data = Data([2])
         try await repository.save(edited)
-        let afterSave = try await repository.listRecords(petID: petID)
+        let afterSave = try await repository.listRecords(petID: petID, includingAttachmentData: true)
         XCTAssertEqual(afterSave.map(\.title), ["edited"])
-        XCTAssertEqual(afterSave.first?.attachments.count, 1)
+        XCTAssertEqual(afterSave.first?.attachments.map(\.data), [Data([2])])
         let counts = try await repository.duplicateCounts()
         XCTAssertEqual(counts, DuplicateCounts(records: 1, attachments: 1))
 
