@@ -65,7 +65,7 @@ final class ReminderCalculatorTests: XCTestCase {
         XCTAssertEqual(template.steps[2].dueDate(from: startDate, calendar: calendar), calendar.date(from: DateComponents(year: 2026, month: 10, day: 7)))
     }
 
-    func testRecurringReminderLocksCompletionUntilNextDueDay() throws {
+    func testRecurringReminderLocksCompletionForTheRestOfTheDay() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let completedAt = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 8, day: 11, hour: 10)))
@@ -82,7 +82,7 @@ final class ReminderCalculatorTests: XCTestCase {
         )
 
         XCTAssertTrue(reminder.isCompletionLocked(
-            at: try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 8, day: 12))),
+            at: try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 8, day: 11, hour: 23))),
             calendar: calendar
         ))
         XCTAssertFalse(reminder.isCompletionLocked(

@@ -125,18 +125,12 @@ struct RecapView: View {
         return ScrollView {
             VStack(spacing: 16) {
                 if pets.count > 1 {
-                    SelectedPetSwitcher(
-                        pets: pets,
-                        selectedID: selection.id,
-                        style: .avatar,
-                        purpose: .selection,
-                        onSelect: { selected in
-                            withAnimation(contentAnimation) {
-                                selectedID = selected.id
-                                mode = .cover
-                            }
+                    PetSwitcherRow(pets: pets, selectedID: selection.id) { selected in
+                        withAnimation(contentAnimation) {
+                            selectedID = selected.id
+                            mode = .cover
                         }
-                    )
+                    }
                     .padding(.horizontal, 16)
                 }
 

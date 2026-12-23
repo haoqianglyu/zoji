@@ -106,7 +106,7 @@ final class ReminderUndoTests: XCTestCase {
         let reminder = makeReminder(due: hours(-1))
         let env = makeEnvironment([reminder])
         _ = try await env.store.completeReminder(id: reminder.id)
-        let newDate = days(50)
+        let newDate = MonthlyAnchor.picked(days(50), replacing: nil)
         try await env.store.updateReminder(
             id: reminder.id, petID: petID, title: "新名字", kind: .externalDeworming, dueAt: newDate,
             scheduleType: .intervalDays, intervalValue: 20, advanceDays: [3, 0]
@@ -353,7 +353,7 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertEqual(plan.before.lastCompletedAt, previous)
         XCTAssertEqual(
             plan.before.dueAt,
-            calendar.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 7, minute: 15))
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 7, minute: 15))
         )
     }
 
@@ -1204,25 +1204,6 @@ final class ReminderUndoTests: XCTestCase {
 
     // MARK: Early completions
 
-    func testEarlyCompletionThresholds() {
-        func asks(_ dueInDays: Int, _ schedule: ScheduleType, _ interval: Int?) -> Bool {
-            EarlyReminderCompletion.needsConfirmation(
-                makeReminder(due: days(dueInDays), schedule: schedule, interval: interval)
-            )
-        }
-        XCTAssertFalse(asks(-5, .calendarMonths, 1))
-        XCTAssertFalse(asks(0, .intervalDays, 1))
-        XCTAssertTrue(asks(1, .intervalDays, 1))
-        XCTAssertFalse(asks(1, .intervalDays, 7))
-        XCTAssertTrue(asks(2, .intervalDays, 7))
-        XCTAssertFalse(asks(3, .intervalDays, 8))
-        XCTAssertTrue(asks(4, .intervalDays, 8))
-        XCTAssertFalse(asks(3, .calendarMonths, 1))
-        XCTAssertTrue(asks(4, .calendarMonths, 1))
-        XCTAssertFalse(asks(3, .oneOff, nil))
-        XCTAssertTrue(asks(4, .oneOff, nil))
-    }
-
     func testSameMomentMeansTheSameStoredSecond() {
         func at(_ seconds: Double) -> Date { Date(timeIntervalSince1970: 1_800_000_000 + seconds) }
         XCTAssertTrue(Date.isSameMoment(at(0), at(0.999)))
@@ -1278,23 +1259,6 @@ final class ReminderUndoTests: XCTestCase {
         for text in texts {
             XCTAssertFalse(text.contains("undo."), text)
             XCTAssertFalse(text.contains("%"), text)
-        }
-    }
-
-    func testBannerIsReadableInEveryTheme() {
-        for theme in AppColorTheme.allCases {
-            for style in [UIUserInterfaceStyle.light, .dark] {
-                let color = UIColor(ReminderPalette.banner(theme))
-                    .resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
-                XCTAssertGreaterThanOrEqual(ReminderPalette.contrastWithWhite(color), 4.5, "\(theme)")
-                // The undo button lies on it with 18% white.
-                var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
-                color.getRed(&red, green: &green, blue: &blue, alpha: nil)
-                let button = UIColor(
-                    red: red * 0.82 + 0.18, green: green * 0.82 + 0.18, blue: blue * 0.82 + 0.18, alpha: 1
-                )
-                XCTAssertGreaterThanOrEqual(ReminderPalette.contrastWithWhite(button), 4.5, "\(theme) button")
-            }
         }
     }
 

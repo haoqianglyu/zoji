@@ -18,13 +18,6 @@ final class ReminderActivity {
 @MainActor
 @Observable
 final class ReminderCompletionFlow {
-    struct EarlyCompletion: Identifiable {
-        let id = UUID()
-        let reminder: ReminderItem
-        let sharedPet: FamilySharedPet?
-        let nextDueAt: Date?
-    }
-
     struct UndoRequest: Identifiable {
         let id = UUID()
         let reminder: ReminderItem
@@ -34,7 +27,7 @@ final class ReminderCompletionFlow {
         let onFinished: (() -> Void)?
     }
 
-    var early: EarlyCompletion?
+    var dayQuestion: UndoRequest?
     var recordQuestion: UndoRequest?
     var dateQuestion: UndoRequest?
     var errorMessage: String?
@@ -57,36 +50,15 @@ final class ReminderCompletionFlow {
 
     // MARK: Completing
 
-    func requestCompletion(
-        _ reminder: ReminderItem,
-        sharedPet: FamilySharedPet?,
-        store: AppStore,
-        familyStore: FamilySharingStore
-    ) {
-        guard !reminder.isCompletionLocked(), !isBusy(reminder) else { return }
-        guard EarlyReminderCompletion.needsConfirmation(reminder) else {
-            complete(reminder, sharedPet: sharedPet, store: store, familyStore: familyStore)
-            return
-        }
-        early = EarlyCompletion(
-            reminder: reminder,
-            sharedPet: sharedPet,
-            nextDueAt: ReminderCalculator.nextDueDate(
-                after: Date(),
-                scheduleType: reminder.scheduleType,
-                intervalValue: reminder.intervalValue,
-                preservingTimeFrom: reminder.dueAt
-            )
-        )
-    }
-
+    /// Tapping the circle always means "done today", also ahead of time: the
+    /// banner says what that changes and offers to take it back.
     func complete(
         _ reminder: ReminderItem,
         sharedPet: FamilySharedPet?,
         store: AppStore,
         familyStore: FamilySharingStore
     ) {
-        guard ReminderActivity.shared.begin(reminder.id) else { return }
+        guard !reminder.isCompletionLocked(), ReminderActivity.shared.begin(reminder.id) else { return }
         Task {
             defer { ReminderActivity.shared.end(reminder.id) }
             do {
@@ -109,26 +81,66 @@ final class ReminderCompletionFlow {
         }
     }
 
-    // MARK: Undoing
+    // MARK: Changing the day
 
-    func requestUndo(_ target: ReminderBanner.UndoTarget, store: AppStore, familyStore: FamilySharingStore) {
+    func requestDateChange(_ target: ReminderBanner.UndoTarget, store: AppStore, familyStore: FamilySharingStore) {
+        guard let (reminder, sharedPet) = find(target, store: store, familyStore: familyStore) else { return }
+        requestDateChange(reminder, sharedPet: sharedPet, store: store, familyStore: familyStore)
+    }
+
+    func requestDateChange(
+        _ reminder: ReminderItem,
+        sharedPet: FamilySharedPet?,
+        store: AppStore,
+        familyStore: FamilySharingStore
+    ) {
+        withPlan(for: reminder, sharedPet: sharedPet, store: store, familyStore: familyStore) { plan in
+            self.dayQuestion = UndoRequest(reminder: reminder, sharedPet: sharedPet, plan: plan, onFinished: nil)
+        }
+    }
+
+    func move(_ request: UndoRequest, to day: Date, store: AppStore, familyStore: FamilySharingStore) {
         ReviewPromptCenter.shared.clear()
+        guard ReminderActivity.shared.begin(request.reminder.id) else { return }
+        let completedAt = ReminderCompletionRule.completionTime(on: day)
+        Task {
+            defer { ReminderActivity.shared.end(request.reminder.id) }
+            do {
+                if let sharedPet = request.sharedPet {
+                    _ = try await familyStore.changeReminderCompletion(request.plan, to: completedAt, in: sharedPet)
+                } else {
+                    try await store.changeReminderCompletion(request.plan, to: completedAt)
+                }
+                completionCount += 1
+                ReminderBannerCenter.shared.show(.moved(
+                    to: completedAt, reminderID: request.reminder.id, sharedPetID: request.sharedPet?.id
+                ))
+            } catch {
+                ReviewPromptCenter.shared.noteError()
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func find(
+        _ target: ReminderBanner.UndoTarget, store: AppStore, familyStore: FamilySharingStore
+    ) -> (ReminderItem, FamilySharedPet?)? {
         let sharedPet = target.sharedPetID.flatMap { id in familyStore.sharedPets.first { $0.id == id } }
         let reminders = target.sharedPetID == nil ? store.reminders : sharedPet?.reminders ?? []
         guard let reminder = reminders.first(where: { $0.id == target.reminderID }) else {
             ReviewPromptCenter.shared.noteError()
             errorMessage = ReminderUndoError.noLongerLatest.localizedDescription
-            return
+            return nil
         }
-        requestUndo(reminder, sharedPet: sharedPet, store: store, familyStore: familyStore)
+        return (reminder, sharedPet)
     }
 
-    func requestUndo(
-        _ reminder: ReminderItem,
+    private func withPlan(
+        for reminder: ReminderItem,
         sharedPet: FamilySharedPet?,
         store: AppStore,
         familyStore: FamilySharingStore,
-        onFinished: (() -> Void)? = nil
+        perform: @escaping @MainActor (ReminderUndoPlan) -> Void
     ) {
         ReviewPromptCenter.shared.clear()
         guard ReminderActivity.shared.begin(reminder.id) else { return }
@@ -149,6 +161,25 @@ final class ReminderCompletionFlow {
                 errorMessage = ReminderUndoError.ambiguousRecord.localizedDescription
                 return
             }
+            perform(plan)
+        }
+    }
+
+    // MARK: Undoing
+
+    func requestUndo(_ target: ReminderBanner.UndoTarget, store: AppStore, familyStore: FamilySharingStore) {
+        guard let (reminder, sharedPet) = find(target, store: store, familyStore: familyStore) else { return }
+        requestUndo(reminder, sharedPet: sharedPet, store: store, familyStore: familyStore)
+    }
+
+    func requestUndo(
+        _ reminder: ReminderItem,
+        sharedPet: FamilySharedPet?,
+        store: AppStore,
+        familyStore: FamilySharingStore,
+        onFinished: (() -> Void)? = nil
+    ) {
+        withPlan(for: reminder, sharedPet: sharedPet, store: store, familyStore: familyStore) { [self] plan in
             let request = UndoRequest(reminder: reminder, sharedPet: sharedPet, plan: plan, onFinished: onFinished)
             if plan.recordWasEdited, !plan.recordIsReferenced {
                 recordQuestion = request
@@ -209,7 +240,10 @@ private struct ReminderCompletionFlowModifier: ViewModifier {
         content
             .overlay(alignment: .top) {
                 if showsBanner {
-                    ReminderBannerView { flow.requestUndo($0, store: store, familyStore: familyStore) }
+                    ReminderBannerView(
+                        onChangeDate: { flow.requestDateChange($0, store: store, familyStore: familyStore) },
+                        onUndo: { flow.requestUndo($0, store: store, familyStore: familyStore) }
+                    )
                 }
             }
             .task(id: familyStore.sharedPets.flatMap(\.reminders).map(\.lastCompletedAt)) {
@@ -217,19 +251,10 @@ private struct ReminderCompletionFlowModifier: ViewModifier {
             }
             .sensoryFeedback(.success, trigger: flow.completionCount)
             .sensoryFeedback(.impact(weight: .light), trigger: flow.undoCount)
-            // Alerts rather than dialogs: a dialog becomes a popover that points at
-            // the middle of the list and leaves out Cancel.
-            .alert(
-                L10n.string("undo.early.title"),
-                isPresented: isPresented($flow.early),
-                presenting: flow.early
-            ) { early in
-                Button(L10n.string("undo.early.confirm")) {
-                    flow.complete(early.reminder, sharedPet: early.sharedPet, store: store, familyStore: familyStore)
+            .sheet(item: $flow.dayQuestion) { request in
+                ReminderCompletionDayView(request: request) { day in
+                    flow.move(request, to: day, store: store, familyStore: familyStore)
                 }
-                Button(L10n.string("取消"), role: .cancel) { }
-            } message: { early in
-                Text(earlyMessage(early))
             }
             .alert(
                 L10n.string("undo.record.title"),
@@ -263,16 +288,130 @@ private struct ReminderCompletionFlowModifier: ViewModifier {
         flow.proceed(with: request, store: store, familyStore: familyStore)
     }
 
-    private func earlyMessage(_ early: ReminderCompletionFlow.EarlyCompletion) -> String {
-        let title = L10n.dynamic(early.reminder.title)
-        let due = ReminderText.day(early.reminder.dueAt)
-        return early.nextDueAt.map {
-            L10n.string("undo.early.message.repeating \(title) \(due) \(ReminderText.day($0))")
-        } ?? L10n.string("undo.early.message.oneOff \(title) \(due)")
-    }
-
     private func isPresented<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
         Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
+    }
+}
+
+/// "When was it done?": today, yesterday, the day before, or any other day.
+struct ReminderCompletionDayView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.appColorTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(AppStore.self) private var store
+    let request: ReminderCompletionFlow.UndoRequest
+    let onSelect: (Date) -> Void
+    @State private var picksDay = false
+    @State private var pickedDay: Date
+    @State private var height: CGFloat = 320
+
+    init(request: ReminderCompletionFlow.UndoRequest, onSelect: @escaping (Date) -> Void) {
+        self.request = request
+        self.onSelect = onSelect
+        _pickedDay = State(initialValue: request.plan.completed.lastCompletedAt ?? Date())
+    }
+
+    private var earliestDay: Date {
+        ReminderCompletionRule.earliestDay(for: request.plan.before) ?? .distantPast
+    }
+
+    private var petName: String {
+        request.sharedPet?.pet.name ?? store.pets.first { $0.id == request.reminder.petID }?.name ?? ""
+    }
+
+    var body: some View {
+        let calendar = Calendar.current
+        let days = (0 ... 2)
+            .compactMap { calendar.date(byAdding: .day, value: -$0, to: Date()) }
+            .filter { calendar.startOfDay(for: $0) >= earliestDay }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("哪天做的")
+                        .font(.system(.title2, design: .rounded, weight: .bold))
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(theme.secondaryText)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("关闭")
+                }
+                Text("\(L10n.dynamic(request.reminder.title)) · \(petName)")
+                    .font(.subheadline)
+                    .foregroundStyle(theme.secondaryText)
+                VStack(spacing: 0) {
+                    ForEach(days, id: \.self) { day in
+                        row(day, isSelected: calendar.isDate(
+                            day, inSameDayAs: request.plan.completed.lastCompletedAt ?? .distantPast
+                        ))
+                        Divider().overlay(theme.line)
+                    }
+                    if picksDay {
+                        DatePicker(
+                            "选个日子…",
+                            selection: $pickedDay,
+                            in: earliestDay ... Date(),
+                            displayedComponents: .date
+                        )
+                        .datePickerStyle(.graphical)
+                        .padding(.horizontal, 10)
+                        Button("完成") { select(pickedDay) }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .padding(14)
+                    } else {
+                        Button {
+                            withAnimation(.snappy(duration: 0.25)) { picksDay = true }
+                        } label: {
+                            Text("选个日子…")
+                                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .groupSurface(cornerRadius: 18)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 20)
+            .padding(.bottom, 16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(theme.background)
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(height), .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(theme.background)
+    }
+
+    private func row(_ day: Date, isSelected: Bool) -> some View {
+        Button { select(day) } label: {
+            HStack {
+                Text(ReminderText.loggedDay(day))
+                Spacer()
+                Text(ReminderText.day(day)).foregroundStyle(theme.secondaryText)
+                if isSelected {
+                    Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(theme.accentText)
+                }
+            }
+            .frame(minHeight: 52)
+            .padding(.horizontal, 16)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func select(_ day: Date) {
+        dismiss()
+        if let current = request.plan.completed.lastCompletedAt,
+           Calendar.current.isDate(day, inSameDayAs: current) { return }
+        onSelect(day)
     }
 }
 

@@ -26,6 +26,23 @@ enum ReminderText {
         return L10n.string("undo.status.day \(day(date, now: now))")
     }
 
+    /// "今天", "昨天", "前天", or the date.
+    static func loggedDay(
+        _ date: Date, midSentence: Bool = false, now: Date = Date(), calendar: Calendar = .current
+    ) -> String {
+        let days = calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
+        ).day ?? 0
+        let name: String
+        switch days {
+        case ...0: name = L10n.string("今天")
+        case 1: name = L10n.string("昨天")
+        case 2: name = L10n.string("前天")
+        default: return day(date, now: now)
+        }
+        return midSentence ? name.lowercased(with: L10n.locale) : name
+    }
+
     static func next(_ reminder: ReminderItem, includesRepeat: Bool = false) -> String? {
         guard reminder.isEnabled else { return nil }
         let text = L10n.string("undo.status.next \(dayAndTime(reminder.dueAt))")

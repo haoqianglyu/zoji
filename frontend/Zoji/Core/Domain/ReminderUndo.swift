@@ -9,6 +9,11 @@ struct ReminderCompletionSnapshot: Codable, Hashable, Sendable {
     let before: ReminderItem
     let completed: ReminderItem
     let record: HealthRecord
+    /// When the circle was tapped, which can be a later day than the one the
+    /// completion is logged for.
+    var tappedAt: Date? = Date()
+    /// Off when the date before was worked out, not seen. `nil` means certain.
+    var isCertain: Bool?
 }
 
 actor ReminderCompletionHistory {
@@ -46,6 +51,18 @@ actor ReminderCompletionHistory {
 
     func snapshot(recordID: UUID) -> ReminderCompletionSnapshot? {
         load().values.first { $0.record.id == recordID }
+    }
+
+    func all() -> [UUID: ReminderCompletionSnapshot] { load() }
+
+    /// The completion counted from the family's version, not from the one this
+    /// device had. Undoing it has to lead back to that.
+    func correct(recordID: UUID, before: ReminderItem, completed: ReminderItem) {
+        guard let snapshot = snapshot(recordID: recordID) else { return }
+        remember(ReminderCompletionSnapshot(
+            before: before, completed: completed, record: snapshot.record,
+            tappedAt: snapshot.tappedAt, isCertain: snapshot.isCertain
+        ))
     }
 
     func snapshots(petID: UUID) -> [ReminderCompletionSnapshot] {
@@ -147,7 +164,7 @@ struct ReminderUndoPlan: Hashable, Sendable {
         if let snapshot, Date.isSameMoment(snapshot.completed.lastCompletedAt, completedAt) {
             completed = snapshot.completed
             before = snapshot.before
-            dateSource = .known
+            dateSource = snapshot.isCertain == false ? .estimated : .known
             record = petRecords.first { $0.id == snapshot.record.id }
             recordWasEdited = record.map { !$0.hasSameContent(as: snapshot.record) } ?? false
             recordIsAmbiguous = false
@@ -174,6 +191,64 @@ struct ReminderUndoPlan: Hashable, Sendable {
         }
         let recordID = record?.id
         recordIsReferenced = recordID != nil && reminders.contains { $0.sourceRecordID == recordID }
+    }
+
+    struct Move {
+        let reminder: ReminderItem
+        /// What to remember, so the moved completion can still be taken back.
+        let snapshot: ReminderCompletionSnapshot
+    }
+
+    /// The same completion, done on another day.
+    func moving(_ current: ReminderItem, to completedAt: Date, now: Date = Date()) throws -> Move {
+        guard !recordIsAmbiguous else { throw ReminderUndoError.ambiguousRecord }
+        guard let restored = ReminderUndo.restoring(current, completed: completed, before: before) else {
+            throw ReminderUndoError.noLongerLatest
+        }
+        guard completedAt <= now else { throw HealthRecordValidationError.dateInFuture }
+        // Counted from the date it really had, not from one picked since.
+        var original = restored
+        original.dueAt = before.dueAt
+        // Under the name it had when it was completed, like the record.
+        original.title = completed.title
+        original.kind = completed.kind
+        // The record as a completion writes it: whatever was added to the real
+        // one since then still counts as an edit when this is undone.
+        let outcome = ReminderCompletionRule.complete(original, at: completedAt, recordID: record?.id ?? UUID())
+        var moved = outcome.reminder
+        moved.title = current.title
+        moved.kind = current.kind
+        // A date picked after completing belongs to the user and stays. The
+        // snapshot keeps the rule's own date, which is how undo tells them apart.
+        if !Date.isSameMoment(current.dueAt, completed.dueAt) {
+            moved.dueAt = current.dueAt
+            moved.isEnabled = current.isEnabled
+        }
+        var snapshot = ReminderCompletionSnapshot(
+            before: before, completed: outcome.reminder, record: outcome.record
+        )
+        snapshot.isCertain = dateSource == .known
+        return Move(reminder: moved, snapshot: snapshot)
+    }
+
+    /// The completion's record with only its day changed; `nil` once deleted.
+    func movedRecord(to completedAt: Date) -> HealthRecord? {
+        guard var record else { return nil }
+        record.occurredAt = completedAt
+        record.timeZoneIdentifier = TimeZone.autoupdatingCurrent.identifier
+        return record.withoutAttachmentData()
+    }
+
+    /// The reminder as it was before the completion preceding this one, as far
+    /// as its day of the month is concerned.
+    private static func twoCyclesEarlier(_ reminder: ReminderItem, calendar: Calendar) -> ReminderItem {
+        guard let months = reminder.intervalMonths,
+              let dueAt = MonthlyAnchor.dueAt(of: reminder, movedByMonths: -2 * months, calendar: calendar) else {
+            return reminder
+        }
+        var earlier = reminder
+        earlier.dueAt = dueAt
+        return earlier
     }
 
     /// The record to delete, checked against how it looks at this moment. The
@@ -215,15 +290,19 @@ struct ReminderUndoPlan: Hashable, Sendable {
             return (before, .known)
         }
 
-        if let previous, let dueAt = ReminderCalculator.nextDueDate(
-            after: previous.occurredAt,
-            scheduleType: reminder.scheduleType,
-            intervalValue: reminder.intervalValue,
-            preservingTimeFrom: reminder.dueAt,
+        if let previous, let dueAt = ReminderCompletionRule.nextDueAt(
+            for: twoCyclesEarlier(reminder, calendar: calendar),
+            completedAt: previous.occurredAt,
             calendar: calendar
         ) {
             before.dueAt = dueAt
             return (before, .estimated)
+        }
+        // A monthly or yearly reminder still knows its day.
+        if let months = reminder.intervalMonths,
+           let dueAt = MonthlyAnchor.dueAt(of: reminder, movedByMonths: -months, calendar: calendar) {
+            before.dueAt = dueAt
+            return (before, .unknown)
         }
         let time = calendar.dateComponents([.hour, .minute], from: reminder.dueAt)
         before.dueAt = calendar.date(
@@ -304,6 +383,30 @@ enum ReminderUndo {
     /// while it still has the version that save produced.
     static func mayDeleteRecord(savedVersion: String?, currentVersion: String?) -> Bool {
         savedVersion != nil && savedVersion == currentVersion
+    }
+
+    enum MoveResolution: Equatable, Sendable {
+        case apply, alreadyDone, refused
+    }
+
+    /// Checks a change of day the same way: it only applies to exactly the
+    /// completion the user saw, never on top of someone else's.
+    static func resolveMove(
+        server: ReminderItem,
+        expected: ReminderItem,
+        moved: ReminderItem,
+        seenRecord: HealthRecord?,
+        movedRecord: HealthRecord?,
+        serverRecord: HealthRecord?
+    ) -> MoveResolution {
+        if server.hasSameState(as: moved) { return .alreadyDone }
+        guard server.hasSameState(as: expected) else { return .refused }
+        guard let seenRecord, let movedRecord else { return .apply }
+        guard let serverRecord,
+              serverRecord.hasSameContent(as: seenRecord) || serverRecord.hasSameContent(as: movedRecord) else {
+            return .refused
+        }
+        return .apply
     }
 
     /// The reminder whose latest completion created this record.
@@ -396,34 +499,23 @@ struct ReminderUndoUpload {
 enum ReminderUndoRefusal: Equatable, Sendable {
     case reminderChanged
     case recordChanged
+    /// The completion was to be moved to another day, not taken back.
+    case dayNotChanged
     /// The reminder was restored, but the record changed at the last moment and
     /// was left alone.
     case recordKept
 }
 
-enum EarlyReminderCompletion {
-    /// Asks only when a completion is clearly ahead of time; undo covers the
-    /// rest. Overdue reminders and reminders due today are never questioned.
-    static func needsConfirmation(
-        _ reminder: ReminderItem,
-        now: Date = Date(),
-        calendar: Calendar = .current
-    ) -> Bool {
-        let days = calendar.dateComponents(
-            [.day],
-            from: calendar.startOfDay(for: now),
-            to: calendar.startOfDay(for: reminder.dueAt)
-        ).day ?? 0
-        let allowance = switch (reminder.scheduleType, reminder.intervalValue ?? 0) {
-        case (.intervalDays, ...1): 0
-        case (.intervalDays, 2 ... 7): 1
-        default: 3
-        }
-        return days > allowance
-    }
-}
-
 extension ReminderItem {
+    /// Set for reminders that follow the calendar instead of counting days.
+    var intervalMonths: Int? {
+        switch scheduleType {
+        case .calendarMonths, .preset: intervalValue
+        case .calendarYears: intervalValue.map { $0 * 12 }
+        case .oneOff, .intervalDays: nil
+        }
+    }
+
     func hasSameState(as other: ReminderItem) -> Bool {
         id == other.id && petID == other.petID && sourceRecordID == other.sourceRecordID
             && title == other.title && kind == other.kind

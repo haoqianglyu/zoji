@@ -106,6 +106,21 @@ struct PetEditorView: View {
                         optionalInformationEditor
                     }
 
+                    // Pets in daily use have this on their records page.
+                    if let pet, !pet.isActiveProfile, sharedPet == nil {
+                        Section {
+                            NavigationLink {
+                                VetSummaryView(pet: .local(
+                                    pet: pet,
+                                    records: store.records.filter { $0.petID == pet.id },
+                                    reminders: []
+                                ))
+                            } label: {
+                                Label("给医生看", systemImage: "stethoscope")
+                            }
+                        }
+                    }
+
                     if let pet, sharedPet == nil {
                         RecapMemorialSection(pet: pet)
                     }

@@ -1,74 +1,55 @@
 import Combine
 import SwiftUI
-import UIKit
 
 struct RootTabView: View {
     @Environment(\.appColorTheme) private var theme
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
-    @Environment(\.openURL) private var openURL
-    @AppStorage("zoji.notification-permission-prompt-suppressed") private var suppressesNotificationPrompt = false
-
-    private enum Tab: Hashable {
-        case home
-        case records
-        case reminders
-        case hospitals
-        case profile
-    }
-
-    @State private var selectedTab: Tab
-    @State private var reminderRoute: ReminderNotificationRoute?
-
-    init() {
-        let initialTab: Tab
-        if PersistenceController.isMarketingFamilyScreenshot {
-            initialTab = .profile
-        } else if PersistenceController.isMarketingRecordsScreenshot
-                    || PersistenceController.isMarketingHealthRecordScreenshot {
-            initialTab = .records
-        } else if PersistenceController.isMarketingRemindersScreenshot {
-            initialTab = .reminders
-        } else if PersistenceController.isMarketingHospitalsUSScreenshot {
-            initialTab = .hospitals
-        } else {
-            initialTab = .home
-        }
-        _selectedTab = State(initialValue: initialTab)
-    }
+    @Environment(AppNavigation.self) private var navigation
+    @State private var flow = ReminderCompletionFlow()
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            HomeView()
-                .tabItem { Label("首页", systemImage: "house.fill") }
-                .tag(Tab.home)
+        @Bindable var navigation = navigation
+        TabView(selection: $navigation.tab) {
+            TodayView()
+                .overlay(alignment: .bottom) { banner }
+                .tabItem { Label("今天", systemImage: "calendar.badge.checkmark") }
+                .tag(AppNavigation.Tab.today)
 
             RecordsView()
-                .tabItem { Label("记录", systemImage: "list.bullet.clipboard.fill") }
-                .tag(Tab.records)
-
-            NavigationStack {
-                ReminderListView(notificationRoute: $reminderRoute)
-            }
-            .tabItem { Label("提醒", systemImage: "bell.badge.fill") }
-            .tag(Tab.reminders)
+                .overlay(alignment: .bottom) { banner }
+                .tabItem { Label("记录", systemImage: "list.bullet.rectangle.portrait.fill") }
+                .tag(AppNavigation.Tab.records)
 
             HospitalsView()
-                .tabItem { Label("医院", systemImage: "cross.case.fill") }
-                .tag(Tab.hospitals)
-
-            ProfileView()
-                .tabItem { Label("我的", systemImage: "person.crop.circle.fill") }
-                .tag(Tab.profile)
+                .overlay(alignment: .bottom) { banner }
+                .tabItem { Label("tab.hospitals", systemImage: "cross.fill") }
+                .tag(AppNavigation.Tab.hospitals)
         }
         .toolbarBackground(theme.surface, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .requestsReviewWhenAppropriate()
-        .onChange(of: selectedTab) { ReviewPromptCenter.shared.clear() }
-        .task {
-            if let route = ReminderNotificationRouter.pendingRoute {
-                open(route)
+        .onChange(of: navigation.tab) { ReviewPromptCenter.shared.clear() }
+        .plansFamilyAlerts()
+        .syncsTodayWidget()
+        .onOpenURL { url in
+            guard url.scheme == "zoji", url.host() == "today" else { return }
+            navigation.tab = .today
+            navigation.showsAllReminders = false
+        }
+        .sheet(item: $navigation.quickLog) { form in
+            QuickLogSheet(form: form) { pet in
+                ReminderBannerCenter.shared.show(.saved(pet.pet))
             }
+        }
+        .sheet(isPresented: $navigation.showsSettings) {
+            ProfileView().appAlerts(isActive: true)
+        }
+        #if DEBUG
+        .task { await MarketingDemoData.openScene(navigation: navigation, store: store, familyStore: familyStore) }
+        #endif
+        .task {
+            if let route = ReminderNotificationRouter.pendingRoute { open(route) }
         }
         .onReceive(NotificationCenter.default.publisher(
             for: ReminderNotificationRouter.didOpenNotification
@@ -76,42 +57,24 @@ struct RootTabView: View {
             guard let route = notification.object as? ReminderNotificationRoute else { return }
             open(route)
         }
-        .alert("系统通知未开启", isPresented: Binding(
-            get: { store.notificationPermissionMessage != nil && !suppressesNotificationPrompt },
-            set: { if !$0 { store.notificationPermissionMessage = nil } }
-        )) {
-            Button("前往设置") {
-                store.notificationPermissionMessage = nil
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    openURL(url)
-                }
-            }
-            Button("不再提示") {
-                suppressesNotificationPrompt = true
-                store.notificationPermissionMessage = nil
-            }
-            Button("稍后", role: .cancel) {
-                store.notificationPermissionMessage = nil
-            }
-        } message: {
-            Text(store.notificationPermissionMessage ?? "提醒仍会保存在 App 中。")
+        .reminderCompletionFlow(flow, showsBanner: false)
+        .appAlerts(isActive: !navigation.showsSettings)
+        .onChange(of: FamilyShareAcceptanceState.shared.isLoading) { _, isLoading in
+            // Its progress and result are shown on the page below.
+            if isLoading { navigation.closeSettings() }
         }
     }
 
+    /// Above the tab bar, where it hides neither the pets nor the list.
+    private var banner: some View {
+        ReminderBannerView(
+            onChangeDate: { flow.requestDateChange($0, store: store, familyStore: familyStore) },
+            onUndo: { flow.requestUndo($0, store: store, familyStore: familyStore) }
+        )
+    }
+
     private func open(_ route: ReminderNotificationRoute) {
-        if let sharedPet = familyStore.sharedPets.first(where: {
-            $0.pet.id == route.petID && $0.reminders.contains(where: { $0.id == route.reminderID })
-        }) {
-            store.select(.shared(sharedPet), using: familyStore)
-        } else if let pet = store.activePets.first(where: { $0.id == route.petID }) {
-            store.select(.local(
-                pet: pet,
-                records: store.records.filter { $0.petID == pet.id },
-                reminders: store.reminders.filter { $0.petID == pet.id }
-            ), using: familyStore)
-        }
-        reminderRoute = route
-        selectedTab = .reminders
+        navigation.open(route)
         ReminderNotificationRouter.clear(route)
     }
 }
@@ -119,4 +82,6 @@ struct RootTabView: View {
 #Preview {
     RootTabView()
         .environment(AppStore.preview)
+        .environment(FamilySharingStore(restoredSharedPets: []))
+        .environment(AppNavigation())
 }

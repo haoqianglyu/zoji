@@ -18,7 +18,6 @@
 		B10000000000000000000008 /* Repositories.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000008 /* Repositories.swift */; };
 		B10000000000000000000009 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* AppTheme.swift */; };
 		B1000000000000000000000A /* ZojiCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* ZojiCard.swift */; };
-		B1000000000000000000000B /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000B /* HomeView.swift */; };
 		B1000000000000000000000C /* RecordsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000C /* RecordsView.swift */; };
 		B1000000000000000000000D /* HospitalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000D /* HospitalsView.swift */; };
 		B1000000000000000000000E /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000E /* ProfileView.swift */; };
@@ -35,13 +34,97 @@
 		B10000000000000000000022 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000022 /* AppLanguage.swift */; };
 		B10000000000000000000023 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000023 /* Localizable.xcstrings */; };
 		B10000000000000000000024 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000024 /* InfoPlist.xcstrings */; };
-		B10000000000000000000025 /* WeightTrendView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000025 /* WeightTrendView.swift */; };
 		B10000000000000000000026 /* MedicalRecordRecognitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000026 /* MedicalRecordRecognitionService.swift */; };
 		B10000000000000000000027 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000027 /* PrivacyInfo.xcprivacy */; };
 		B10000000000000000000028 /* MarketingDemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000028 /* MarketingDemoData.swift */; };
 		B10000000000000000000029 /* AvatarCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000029 /* AvatarCropView.swift */; };
 		B1000000000000000000002A /* AvatarCropTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002A /* AvatarCropTests.swift */; };
 		B683FAB085992DFF561438E0 /* Pods_ZojiTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D9C8A869DEDF052FDBAA562 /* Pods_ZojiTests.framework */; };
+		F39B20630CED4139111DFA88 /* CarePlanTemplatePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36F3B9C8F6F9E1A9213361A6 /* CarePlanTemplatePickerView.swift */; };
+		946B0E31616F9366DABA5111 /* ReminderEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FA28778283A34B6F00EC286 /* ReminderEditorView.swift */; };
+		4FA4BF64F3D545261C973844 /* AnnualExpenseSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C89628615DB3F390013C94 /* AnnualExpenseSummary.swift */; };
+		D6485E2DCD471A2855BA2A34 /* LifeRecordEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6F14C5AE7C2A91350465612 /* LifeRecordEditorView.swift */; };
+		52C99EC987121FF29926CEE4 /* HealthRecordEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 719374563ED7AC33439E0535 /* HealthRecordEditorView.swift */; };
+		72A972348F49BBEEE14B433C /* HealthRecordEditorSelectionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A9898BFF94E0E76345351C /* HealthRecordEditorSelectionViews.swift */; };
+		0D8F6685470E21533C703F8D /* HealthRecordDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB09BF193ED334E48FAD9291 /* HealthRecordDetailView.swift */; };
+		597C8B6226DCC237A6B93999 /* HealthRecordTimelineRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30A9AB1BF0F129ED19D113B /* HealthRecordTimelineRow.swift */; };
+		FC31D2B53FD5617E060FD53B /* HealthRecordAttachmentGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77141C329572D20070F8D309 /* HealthRecordAttachmentGallery.swift */; };
+		D5AD9F99349069631C33098A /* KeyboardDismissTapBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F9421FA6FFDE1220534A7FA /* KeyboardDismissTapBridge.swift */; };
+		BD820B42193B9EF4E8F9D203 /* FamilyMemberOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33C9375AD269F2716F40D3C /* FamilyMemberOverviewView.swift */; };
+		417FAA6247D5DD467338C6EE /* PreparedFamilyInvitationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E51267F2B874A1F767B5E2C3 /* PreparedFamilyInvitationView.swift */; };
+		A898653E05BA143054DD7A62 /* FamilyOwnedPetSharingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4529E465A879CF5365131C78 /* FamilyOwnedPetSharingView.swift */; };
+		75D63EBFB6334742B68692C8 /* FamilySharedPetDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E340C20CB8E1BD31BB72D9D /* FamilySharedPetDetailView.swift */; };
+		568D6F821780ADBF6A3BA5C8 /* FamilySharedRecordDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 333E7727D4071AC117389347 /* FamilySharedRecordDetailView.swift */; };
+		401AF1712CCAE611B90A90E6 /* DataPrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC8FE5905FF8331BF1697DE /* DataPrivacyView.swift */; };
+		8FCC7DCE2BE85E5A780D9424 /* ProfilePickerSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7221384AC7578CE231BD2E2B /* ProfilePickerSheets.swift */; };
+		481B086EA235BBFD1D19920F /* PetManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64AB8C89AA0819B1FAF83EE /* PetManagementView.swift */; };
+		6AD4DD80CBD30225FA3974A5 /* RecordAttachmentEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32B38E4D6FE02BF60F5B65FF /* RecordAttachmentEditor.swift */; };
+		80431BC2E4B3F41089086F68 /* RecordWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73D05E403AC34DBA85DB6B55 /* RecordWriter.swift */; };
+		37797B0239F1CA3F1B9469EC /* ZojiPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7D2A67FE313E8E36914F61F /* ZojiPalette.swift */; };
+		40521B45405207510B0A29FB /* ZojiControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFE90A02BD797862A95D8170 /* ZojiControls.swift */; };
+		310826F83601610D748F7279 /* QuickLogForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3825FAB2914E42D4ACD636B /* QuickLogForm.swift */; };
+		BAF539B80ADB2B5B806B02A0 /* QuickLogKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = B347974B28039B673D486614 /* QuickLogKind.swift */; };
+		324431200A9AACE3A96B4AC5 /* QuickLogRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8CE0802B3D5EAD84F5389FD /* QuickLogRow.swift */; };
+		D0349FEC2AF8CF8372FB8E65 /* QuickLogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4761439F85D12815D309ED /* QuickLogSheet.swift */; };
+		D821CDFBA85DC0FFC7139CFB /* QuickLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECAB635C61336DA3A2299222 /* QuickLogTests.swift */; };
+		3A9806035A7624CB85BE1AEA /* ReminderUndo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389C001DD2CB7769ECAB6E7A /* ReminderUndo.swift */; };
+		5C3FB52BC70663DE35C2F747 /* ReminderBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9556D1E33019F0F197D71C1E /* ReminderBanner.swift */; };
+		D9617B75C475E22A3E39BF0F /* ReminderCompletionFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A28B6BDD9F0E12E57F1A808 /* ReminderCompletionFlow.swift */; };
+		FFECE59C7A19E137F6A3BC4A /* ReminderCompletionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06F76D7985DF4689F99967C9 /* ReminderCompletionViews.swift */; };
+		7227DE4D8B9822456E332F3C /* ReminderText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA82AE2424BD99B50E2E840B /* ReminderText.swift */; };
+		B06AE548B7F7CB020F0088B3 /* ReminderUndoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 164CA82DBF00F847C3F7D699 /* ReminderUndoTests.swift */; };
+		43D0DC7DF8DB5D603AF063E5 /* ReminderCompletionRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C344F24B089521DF1C563A8 /* ReminderCompletionRule.swift */; };
+		80C417BD3343EA56A0895389 /* ReminderCompletionRuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B431795E44EE425D878275C /* ReminderCompletionRuleTests.swift */; };
+		92C5D484DE7D2F208B4DBE51 /* AppNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41C62264EF032C4FC68E935 /* AppNavigation.swift */; };
+		6B1DFB11052CADE3997999D1 /* PetIdentityHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3218B3A03F1B35AC6216D5AD /* PetIdentityHeader.swift */; };
+		E87C3310D52ADF6490224050 /* TimelineEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59C64FF81FA78782F021C130 /* TimelineEntry.swift */; };
+		183F49269531E80F438EB85D /* WeightChartRange.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B2D4F1F7865CC39D11BFEE3 /* WeightChartRange.swift */; };
+		0CF955DBC0DC1BBB9C375EF0 /* WeightEntryEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28184A07B307FD100E65E739 /* WeightEntryEditorView.swift */; };
+		717AC6FD36A091908293E3E3 /* WeightSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC14623E5BE9EAE15C841A98 /* WeightSections.swift */; };
+		3EDAC5D9F92957EF912871E5 /* AllRemindersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EC4EF3AEACA61D2918060B1 /* AllRemindersView.swift */; };
+		B6F52FF07625BDA85F8EF53A /* PetBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 941BF8E255D86B21FBB0C63A /* PetBar.swift */; };
+		E83EDC93A17E12C3089FCA58 /* PetMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 641CE222E750B07CA368E22A /* PetMenu.swift */; };
+		253FA1E8802187333D269ED8 /* StartStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB1D88ED4833E681D4D6B543 /* StartStates.swift */; };
+		85E819D821C6DF1F1BE738DB /* TwoColumnLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF456E375C2E5496B747D2F2 /* TwoColumnLayout.swift */; };
+		A418523FF06D726F057BC4F6 /* PetFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07EE450D414D7311D4DA1740 /* PetFacts.swift */; };
+		2D6AFAE70FF282D58DEDADC4 /* TodayItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08955BC17568F047D7DCC9E5 /* TodayItem.swift */; };
+		B26C36539B6CD795DEDB1268 /* TodayModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFCF78F3D29AE349F3FB2B19 /* TodayModel.swift */; };
+		B2052F0ED04571DEB5441191 /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C788C5140EEF957C3513BE1E /* TodayView.swift */; };
+		0B2462A7C0C8CAAE78D402D9 /* TodoRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 879252E67477615E8E467D10 /* TodoRow.swift */; };
+		B67DA62756AD0F33A19988A1 /* MovedNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3CCDFD1617EEEF66A54BAF6 /* MovedNotice.swift */; };
+		BB3EBB4335FE4082C86A20C1 /* TodayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A596EF13AE053BA979C4D70E /* TodayTests.swift */; };
+		14386E67AE3F8E2E4BFFEAA7 /* UpgradeFrom103Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */; };
+		8E1F7C8497AAC31001F41CE9 /* store-1.0.3 in Resources */ = {isa = PBXBuildFile; fileRef = 849DE276BB6E5111FE6CED94 /* store-1.0.3 */; };
+		7BD20CEE573FB8E1AA6E7109 /* store-1.1.0 in Resources */ = {isa = PBXBuildFile; fileRef = DDB08B3FE70C07A6D6F0D098 /* store-1.1.0 */; };
+		BD0E60FDF126343C04270F18 /* VetSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC3BC3E8B4498FA32434971 /* VetSummary.swift */; };
+		44415627B7C37C2A2FCE274A /* VetSummaryPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE7DBEF6FF7B04D6E3FB6DB /* VetSummaryPDF.swift */; };
+		4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858D15535B96F54B93757640 /* VetSummaryView.swift */; };
+		4E42078D69A7F153A73BEBF3 /* VetSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */; };
+		4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */; };
+		98AC7E1C9E5B4D67C1294D01 /* ReminderActionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 527D168FBCEDA7108968D430 /* ReminderActionHandler.swift */; };
+		F8C3F9394BF287DB1601C7C0 /* ReminderNotificationContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C994FDCE57F8CA76D9237D6C /* ReminderNotificationContent.swift */; };
+		7A1E4D9BEDF207E0F17B3D60 /* ReminderActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */; };
+		4A73324AB2FF182E472402D7 /* ZojiWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 40056E000A2E33D3F451B47E /* ZojiWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		296E894385B3BD8760C569E9 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = F252DFE686D3E7EDD2AC091E /* L10n.swift */; };
+		0F7229CC35C98A60BC5248D0 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = F252DFE686D3E7EDD2AC091E /* L10n.swift */; };
+		B69F0AC80ACF9977E616DDAD /* TodayChecklist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A481FA991E48F85842EFFD9 /* TodayChecklist.swift */; };
+		A3491656E8EE9DC14C69EE70 /* TodayChecklist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A481FA991E48F85842EFFD9 /* TodayChecklist.swift */; };
+		D5685B0343815A0BA8EF6A4E /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* AppTheme.swift */; };
+		D7199586F3BD516A06CE650D /* ZojiPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7D2A67FE313E8E36914F61F /* ZojiPalette.swift */; };
+		37389B5D44BF40BF1C683ED6 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000023 /* Localizable.xcstrings */; };
+		E88017AC371AAFB8DCE71EE4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000027 /* PrivacyInfo.xcprivacy */; };
+		ECA24542B43FD015F60995EA /* TodayWidgetSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2662995028990C09B0830B0 /* TodayWidgetSync.swift */; };
+		A55F6376E359CE929C587308 /* ZojiWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEBF954ECED41688CBBA7BA2 /* ZojiWidgetBundle.swift */; };
+		E457668B3D181639E1C8B9C3 /* CheckTodayItemIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7BF996B07700CBFA1C0EA3F /* CheckTodayItemIntent.swift */; };
+		C68E1E9A6A29256FF33B28AA /* TodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3AA625597127CF98D03DCD4 /* TodayWidget.swift */; };
+		E3AB32FD3BD3263874EE953F /* TodayWidgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 745DCE416BE62C8EB3CFC785 /* TodayWidgetTests.swift */; };
+		AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD8C78DEE2673C557F41766 /* AppAlerts.swift */; };
+		16615448DE3DF8E3E8BEDADC /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 7432A25B5824640FE36F5A43 /* InfoPlist.xcstrings */; };
+		1BD67143C25D70E660C8608A /* TodayDemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E09D3A93DC76777ADE6A71 /* TodayDemoData.swift */; };
+		B7A1FBD18BFA53EFC8514267 /* FoldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 486B4520DC519ADA0EE4D445 /* FoldTests.swift */; };
+		35EC01A3F3DC14B63A59DFAE /* FamilyNotices.swift in Sources */ = {isa = PBXBuildFile; fileRef = E841A21CB7361994C11B72F4 /* FamilyNotices.swift */; };
+		B4B73410D539F920FAE7872B /* FamilyNoticeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 683CDB25F62CCD333245E1E2 /* FamilyNoticeCard.swift */; };
+		49277B6D9C7D607B1A4D2E92 /* FamilyNoticesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 904FAF150C37A87B608E677C /* FamilyNoticesTests.swift */; };
 		B20260000000000000000001 /* RecapRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000001 /* RecapRules.swift */; };
 		B20260000000000000000002 /* RecapSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000002 /* RecapSummary.swift */; };
 		B20260000000000000000003 /* RecapCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000003 /* RecapCard.swift */; };
@@ -52,14 +135,9 @@
 		B20260000000000000000008 /* RecapEntryViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000008 /* RecapEntryViews.swift */; };
 		B20260000000000000000009 /* RecapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20260000000000000000009 /* RecapTests.swift */; };
 		B2026000000000000000000A /* RecapImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2026000000000000000000A /* RecapImageTests.swift */; };
-		B30260000000000000000001 /* ReminderUndo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000001 /* ReminderUndo.swift */; };
-		B30260000000000000000002 /* ReminderBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000002 /* ReminderBanner.swift */; };
-		B30260000000000000000003 /* ReminderText.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000003 /* ReminderText.swift */; };
-		B30260000000000000000004 /* ReminderCompletionFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000004 /* ReminderCompletionFlow.swift */; };
-		B30260000000000000000005 /* ReminderCompletionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000005 /* ReminderCompletionViews.swift */; };
-		B30260000000000000000006 /* ReminderUndoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000006 /* ReminderUndoTests.swift */; };
 		B40260000000000000000001 /* ReviewPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = F40260000000000000000001 /* ReviewPrompt.swift */; };
 		B40260000000000000000002 /* ReviewPromptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F40260000000000000000002 /* ReviewPromptTests.swift */; };
+		3FBB6E87D39824977FBE4D58 /* ChangesDuringRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A64149E40FDD17AC9315E231 /* ChangesDuringRefreshTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,7 +148,28 @@
 			remoteGlobalIDString = T10000000000000000000001;
 			remoteInfo = Zoji;
 		};
+		E8AAE6F473C315C946E81B3D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = P10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 38CB7E8061C459C05DD688A8;
+			remoteInfo = ZojiWidget;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		BAAC5249EA7ADBB57B35EA59 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4A73324AB2FF182E472402D7 /* ZojiWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		44E057A8D4D4D67C1D318D7B /* Pods-Zoji.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Zoji.release.xcconfig"; path = "Target Support Files/Pods-Zoji/Pods-Zoji.release.xcconfig"; sourceTree = "<group>"; };
@@ -89,7 +188,6 @@
 		F10000000000000000000008 /* Repositories.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Repositories.swift; sourceTree = "<group>"; };
 		F10000000000000000000009 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		F1000000000000000000000A /* ZojiCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZojiCard.swift; sourceTree = "<group>"; };
-		F1000000000000000000000B /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		F1000000000000000000000C /* RecordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordsView.swift; sourceTree = "<group>"; };
 		F1000000000000000000000D /* HospitalsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HospitalsView.swift; sourceTree = "<group>"; };
 		F1000000000000000000000E /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
@@ -109,7 +207,6 @@
 		F10000000000000000000022 /* AppLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLanguage.swift; sourceTree = "<group>"; };
 		F10000000000000000000023 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		F10000000000000000000024 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
-		F10000000000000000000025 /* WeightTrendView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeightTrendView.swift; sourceTree = "<group>"; };
 		F10000000000000000000026 /* MedicalRecordRecognitionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MedicalRecordRecognitionService.swift; sourceTree = "<group>"; };
 		F10000000000000000000027 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F10000000000000000000028 /* MarketingDemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketingDemoData.swift; sourceTree = "<group>"; };
@@ -118,6 +215,87 @@
 		F20000000000000000000001 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		F20000000000000000000002 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		F20000000000000000000003 /* Secrets.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig.example; sourceTree = "<group>"; };
+		36F3B9C8F6F9E1A9213361A6 /* CarePlanTemplatePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarePlanTemplatePickerView.swift; sourceTree = "<group>"; };
+		2FA28778283A34B6F00EC286 /* ReminderEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderEditorView.swift; sourceTree = "<group>"; };
+		73C89628615DB3F390013C94 /* AnnualExpenseSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnualExpenseSummary.swift; sourceTree = "<group>"; };
+		D6F14C5AE7C2A91350465612 /* LifeRecordEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifeRecordEditorView.swift; sourceTree = "<group>"; };
+		719374563ED7AC33439E0535 /* HealthRecordEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthRecordEditorView.swift; sourceTree = "<group>"; };
+		D1A9898BFF94E0E76345351C /* HealthRecordEditorSelectionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthRecordEditorSelectionViews.swift; sourceTree = "<group>"; };
+		FB09BF193ED334E48FAD9291 /* HealthRecordDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthRecordDetailView.swift; sourceTree = "<group>"; };
+		D30A9AB1BF0F129ED19D113B /* HealthRecordTimelineRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthRecordTimelineRow.swift; sourceTree = "<group>"; };
+		77141C329572D20070F8D309 /* HealthRecordAttachmentGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthRecordAttachmentGallery.swift; sourceTree = "<group>"; };
+		0F9421FA6FFDE1220534A7FA /* KeyboardDismissTapBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardDismissTapBridge.swift; sourceTree = "<group>"; };
+		C33C9375AD269F2716F40D3C /* FamilyMemberOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyMemberOverviewView.swift; sourceTree = "<group>"; };
+		E51267F2B874A1F767B5E2C3 /* PreparedFamilyInvitationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreparedFamilyInvitationView.swift; sourceTree = "<group>"; };
+		4529E465A879CF5365131C78 /* FamilyOwnedPetSharingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyOwnedPetSharingView.swift; sourceTree = "<group>"; };
+		4E340C20CB8E1BD31BB72D9D /* FamilySharedPetDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilySharedPetDetailView.swift; sourceTree = "<group>"; };
+		333E7727D4071AC117389347 /* FamilySharedRecordDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilySharedRecordDetailView.swift; sourceTree = "<group>"; };
+		7EC8FE5905FF8331BF1697DE /* DataPrivacyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataPrivacyView.swift; sourceTree = "<group>"; };
+		7221384AC7578CE231BD2E2B /* ProfilePickerSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePickerSheets.swift; sourceTree = "<group>"; };
+		D64AB8C89AA0819B1FAF83EE /* PetManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetManagementView.swift; sourceTree = "<group>"; };
+		32B38E4D6FE02BF60F5B65FF /* RecordAttachmentEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordAttachmentEditor.swift; sourceTree = "<group>"; };
+		73D05E403AC34DBA85DB6B55 /* RecordWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordWriter.swift; sourceTree = "<group>"; };
+		F7D2A67FE313E8E36914F61F /* ZojiPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZojiPalette.swift; sourceTree = "<group>"; };
+		DFE90A02BD797862A95D8170 /* ZojiControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZojiControls.swift; sourceTree = "<group>"; };
+		A3825FAB2914E42D4ACD636B /* QuickLogForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogForm.swift; sourceTree = "<group>"; };
+		B347974B28039B673D486614 /* QuickLogKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogKind.swift; sourceTree = "<group>"; };
+		F8CE0802B3D5EAD84F5389FD /* QuickLogRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogRow.swift; sourceTree = "<group>"; };
+		AA4761439F85D12815D309ED /* QuickLogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogSheet.swift; sourceTree = "<group>"; };
+		ECAB635C61336DA3A2299222 /* QuickLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogTests.swift; sourceTree = "<group>"; };
+		389C001DD2CB7769ECAB6E7A /* ReminderUndo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderUndo.swift; sourceTree = "<group>"; };
+		9556D1E33019F0F197D71C1E /* ReminderBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderBanner.swift; sourceTree = "<group>"; };
+		8A28B6BDD9F0E12E57F1A808 /* ReminderCompletionFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionFlow.swift; sourceTree = "<group>"; };
+		06F76D7985DF4689F99967C9 /* ReminderCompletionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionViews.swift; sourceTree = "<group>"; };
+		AA82AE2424BD99B50E2E840B /* ReminderText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderText.swift; sourceTree = "<group>"; };
+		164CA82DBF00F847C3F7D699 /* ReminderUndoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderUndoTests.swift; sourceTree = "<group>"; };
+		8C344F24B089521DF1C563A8 /* ReminderCompletionRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionRule.swift; sourceTree = "<group>"; };
+		9B431795E44EE425D878275C /* ReminderCompletionRuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionRuleTests.swift; sourceTree = "<group>"; };
+		D41C62264EF032C4FC68E935 /* AppNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppNavigation.swift; sourceTree = "<group>"; };
+		3218B3A03F1B35AC6216D5AD /* PetIdentityHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetIdentityHeader.swift; sourceTree = "<group>"; };
+		59C64FF81FA78782F021C130 /* TimelineEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineEntry.swift; sourceTree = "<group>"; };
+		0B2D4F1F7865CC39D11BFEE3 /* WeightChartRange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeightChartRange.swift; sourceTree = "<group>"; };
+		28184A07B307FD100E65E739 /* WeightEntryEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeightEntryEditorView.swift; sourceTree = "<group>"; };
+		AC14623E5BE9EAE15C841A98 /* WeightSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeightSections.swift; sourceTree = "<group>"; };
+		4EC4EF3AEACA61D2918060B1 /* AllRemindersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AllRemindersView.swift; sourceTree = "<group>"; };
+		941BF8E255D86B21FBB0C63A /* PetBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetBar.swift; sourceTree = "<group>"; };
+		641CE222E750B07CA368E22A /* PetMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetMenu.swift; sourceTree = "<group>"; };
+		FB1D88ED4833E681D4D6B543 /* StartStates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartStates.swift; sourceTree = "<group>"; };
+		DF456E375C2E5496B747D2F2 /* TwoColumnLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoColumnLayout.swift; sourceTree = "<group>"; };
+		07EE450D414D7311D4DA1740 /* PetFacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetFacts.swift; sourceTree = "<group>"; };
+		08955BC17568F047D7DCC9E5 /* TodayItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayItem.swift; sourceTree = "<group>"; };
+		CFCF78F3D29AE349F3FB2B19 /* TodayModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayModel.swift; sourceTree = "<group>"; };
+		C788C5140EEF957C3513BE1E /* TodayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayView.swift; sourceTree = "<group>"; };
+		879252E67477615E8E467D10 /* TodoRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoRow.swift; sourceTree = "<group>"; };
+		E3CCDFD1617EEEF66A54BAF6 /* MovedNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovedNotice.swift; sourceTree = "<group>"; };
+		A596EF13AE053BA979C4D70E /* TodayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayTests.swift; sourceTree = "<group>"; };
+		96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpgradeFrom103Tests.swift; sourceTree = "<group>"; };
+		849DE276BB6E5111FE6CED94 /* store-1.0.3 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "store-1.0.3"; path = "Fixtures/store-1.0.3"; sourceTree = "<group>"; };
+		DDB08B3FE70C07A6D6F0D098 /* store-1.1.0 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "store-1.1.0"; path = "Fixtures/store-1.1.0"; sourceTree = "<group>"; };
+		7DC3BC3E8B4498FA32434971 /* VetSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummary.swift; sourceTree = "<group>"; };
+		BEE7DBEF6FF7B04D6E3FB6DB /* VetSummaryPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryPDF.swift; sourceTree = "<group>"; };
+		858D15535B96F54B93757640 /* VetSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryView.swift; sourceTree = "<group>"; };
+		6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryTests.swift; sourceTree = "<group>"; };
+		F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderMoveTests.swift; sourceTree = "<group>"; };
+		527D168FBCEDA7108968D430 /* ReminderActionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderActionHandler.swift; sourceTree = "<group>"; };
+		C994FDCE57F8CA76D9237D6C /* ReminderNotificationContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderNotificationContent.swift; sourceTree = "<group>"; };
+		9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderActionTests.swift; sourceTree = "<group>"; };
+		40056E000A2E33D3F451B47E /* ZojiWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ZojiWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F252DFE686D3E7EDD2AC091E /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
+		5A481FA991E48F85842EFFD9 /* TodayChecklist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayChecklist.swift; sourceTree = "<group>"; };
+		A2662995028990C09B0830B0 /* TodayWidgetSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidgetSync.swift; sourceTree = "<group>"; };
+		DEBF954ECED41688CBBA7BA2 /* ZojiWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZojiWidgetBundle.swift; sourceTree = "<group>"; };
+		B7BF996B07700CBFA1C0EA3F /* CheckTodayItemIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckTodayItemIntent.swift; sourceTree = "<group>"; };
+		A3AA625597127CF98D03DCD4 /* TodayWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidget.swift; sourceTree = "<group>"; };
+		40911755D3FC52649D7F35EC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		07A4331D47E788EF0266D976 /* ZojiWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ZojiWidget.entitlements; sourceTree = "<group>"; };
+		745DCE416BE62C8EB3CFC785 /* TodayWidgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidgetTests.swift; sourceTree = "<group>"; };
+		DAD8C78DEE2673C557F41766 /* AppAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAlerts.swift; sourceTree = "<group>"; };
+		7432A25B5824640FE36F5A43 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		17E09D3A93DC76777ADE6A71 /* TodayDemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayDemoData.swift; sourceTree = "<group>"; };
+		486B4520DC519ADA0EE4D445 /* FoldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoldTests.swift; sourceTree = "<group>"; };
+		E841A21CB7361994C11B72F4 /* FamilyNotices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyNotices.swift; sourceTree = "<group>"; };
+		683CDB25F62CCD333245E1E2 /* FamilyNoticeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyNoticeCard.swift; sourceTree = "<group>"; };
+		904FAF150C37A87B608E677C /* FamilyNoticesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FamilyNoticesTests.swift; sourceTree = "<group>"; };
 		F20260000000000000000001 /* RecapRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapRules.swift; sourceTree = "<group>"; };
 		F20260000000000000000002 /* RecapSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapSummary.swift; sourceTree = "<group>"; };
 		F20260000000000000000003 /* RecapCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapCard.swift; sourceTree = "<group>"; };
@@ -128,14 +306,9 @@
 		F20260000000000000000008 /* RecapEntryViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapEntryViews.swift; sourceTree = "<group>"; };
 		F20260000000000000000009 /* RecapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapTests.swift; sourceTree = "<group>"; };
 		F2026000000000000000000A /* RecapImageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecapImageTests.swift; sourceTree = "<group>"; };
-		F30260000000000000000001 /* ReminderUndo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderUndo.swift; sourceTree = "<group>"; };
-		F30260000000000000000002 /* ReminderBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderBanner.swift; sourceTree = "<group>"; };
-		F30260000000000000000003 /* ReminderText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderText.swift; sourceTree = "<group>"; };
-		F30260000000000000000004 /* ReminderCompletionFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionFlow.swift; sourceTree = "<group>"; };
-		F30260000000000000000005 /* ReminderCompletionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionViews.swift; sourceTree = "<group>"; };
-		F30260000000000000000006 /* ReminderUndoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderUndoTests.swift; sourceTree = "<group>"; };
 		F40260000000000000000001 /* ReviewPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPrompt.swift; sourceTree = "<group>"; };
 		F40260000000000000000002 /* ReviewPromptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPromptTests.swift; sourceTree = "<group>"; };
+		A64149E40FDD17AC9315E231 /* ChangesDuringRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangesDuringRefreshTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -152,6 +325,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				B683FAB085992DFF561438E0 /* Pods_ZojiTests.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		31ABE3F7143C46AC8355E9D6 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -187,6 +367,7 @@
 				G1000000000000000000000E /* Products */,
 				CD25142C6AC76637FCCCC263 /* Pods */,
 				572F0E734A2BB6E848CE6C47 /* Frameworks */,
+				D27D800414F713B286BED373 /* ZojiWidget */,
 			);
 			sourceTree = "<group>";
 		};
@@ -216,6 +397,10 @@
 				F10000000000000000000014 /* AppRootView.swift */,
 				F10000000000000000000002 /* RootTabView.swift */,
 				F10000000000000000000003 /* AppStore.swift */,
+				D41C62264EF032C4FC68E935 /* AppNavigation.swift */,
+				F252DFE686D3E7EDD2AC091E /* L10n.swift */,
+				DAD8C78DEE2673C557F41766 /* AppAlerts.swift */,
+				17E09D3A93DC76777ADE6A71 /* TodayDemoData.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -228,6 +413,8 @@
 				G10000000000000000000005 /* Domain */,
 				G10000000000000000000006 /* Persistence */,
 				G10000000000000000000007 /* Repositories */,
+				BB55D96FEB70477AE6CFCE6E /* Notifications */,
+				F35A24C6D4E353075390E641 /* Widget */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -237,8 +424,9 @@
 			children = (
 				F10000000000000000000004 /* Models.swift */,
 				F10000000000000000000005 /* ReminderCalculator.swift */,
-				F30260000000000000000001 /* ReminderUndo.swift */,
 				F1000000000000000000001E /* DataBackup.swift */,
+				389C001DD2CB7769ECAB6E7A /* ReminderUndo.swift */,
+				8C344F24B089521DF1C563A8 /* ReminderCompletionRule.swift */,
 			);
 			path = Domain;
 			sourceTree = "<group>";
@@ -265,6 +453,8 @@
 			children = (
 				F10000000000000000000009 /* AppTheme.swift */,
 				F1000000000000000000000A /* ZojiCard.swift */,
+				F7D2A67FE313E8E36914F61F /* ZojiPalette.swift */,
+				DFE90A02BD797862A95D8170 /* ZojiControls.swift */,
 			);
 			path = DesignSystem;
 			sourceTree = "<group>";
@@ -272,31 +462,40 @@
 		G10000000000000000000009 /* Features */ = {
 			isa = PBXGroup;
 			children = (
-				G1000000000000000000000A /* Home */,
-				G30260000000000000000001 /* Reminders */,
+				G20260000000000000000001 /* Recap */,
+				G40260000000000000000001 /* Review */,
 				G1000000000000000000000B /* Records */,
 				G1000000000000000000000C /* Hospitals */,
 				G1000000000000000000000F /* Profile */,
-				G40260000000000000000001 /* Review */,
 				G10000000000000000000010 /* Pets */,
-				G20260000000000000000001 /* Recap */,
+				EEE4E57F65DB7CAC3B3871CC /* Shared */,
+				4A4B6445CB236FA7631CAFB5 /* Reminders */,
+				4D72E6E2D2055222ED1D106D /* QuickLog */,
+				1BA9775938B3933B93BD9E7B /* Today */,
+				D9B660568486CE964EB8DF28 /* Vet */,
+				98C65421864D4DFA5179529A /* Sharing */,
 			);
 			path = Features;
-			sourceTree = "<group>";
-		};
-		G1000000000000000000000A /* Home */ = {
-			isa = PBXGroup;
-			children = (
-				F1000000000000000000000B /* HomeView.swift */,
-				F10000000000000000000025 /* WeightTrendView.swift */,
-			);
-			path = Home;
 			sourceTree = "<group>";
 		};
 		G1000000000000000000000B /* Records */ = {
 			isa = PBXGroup;
 			children = (
 				F1000000000000000000000C /* RecordsView.swift */,
+				73C89628615DB3F390013C94 /* AnnualExpenseSummary.swift */,
+				D6F14C5AE7C2A91350465612 /* LifeRecordEditorView.swift */,
+				719374563ED7AC33439E0535 /* HealthRecordEditorView.swift */,
+				D1A9898BFF94E0E76345351C /* HealthRecordEditorSelectionViews.swift */,
+				FB09BF193ED334E48FAD9291 /* HealthRecordDetailView.swift */,
+				D30A9AB1BF0F129ED19D113B /* HealthRecordTimelineRow.swift */,
+				77141C329572D20070F8D309 /* HealthRecordAttachmentGallery.swift */,
+				32B38E4D6FE02BF60F5B65FF /* RecordAttachmentEditor.swift */,
+				73D05E403AC34DBA85DB6B55 /* RecordWriter.swift */,
+				3218B3A03F1B35AC6216D5AD /* PetIdentityHeader.swift */,
+				59C64FF81FA78782F021C130 /* TimelineEntry.swift */,
+				0B2D4F1F7865CC39D11BFEE3 /* WeightChartRange.swift */,
+				28184A07B307FD100E65E739 /* WeightEntryEditorView.swift */,
+				AC14623E5BE9EAE15C841A98 /* WeightSections.swift */,
 			);
 			path = Records;
 			sourceTree = "<group>";
@@ -313,13 +512,26 @@
 		G1000000000000000000000D /* ZojiTests */ = {
 			isa = PBXGroup;
 			children = (
-				F10000000000000000000010 /* ReminderCalculatorTests.swift */,
-				F30260000000000000000006 /* ReminderUndoTests.swift */,
-				F1000000000000000000001F /* PersistenceRepositoryTests.swift */,
-				F1000000000000000000002A /* AvatarCropTests.swift */,
 				F20260000000000000000009 /* RecapTests.swift */,
 				F2026000000000000000000A /* RecapImageTests.swift */,
 				F40260000000000000000002 /* ReviewPromptTests.swift */,
+				F10000000000000000000010 /* ReminderCalculatorTests.swift */,
+				F1000000000000000000001F /* PersistenceRepositoryTests.swift */,
+				F1000000000000000000002A /* AvatarCropTests.swift */,
+				ECAB635C61336DA3A2299222 /* QuickLogTests.swift */,
+				164CA82DBF00F847C3F7D699 /* ReminderUndoTests.swift */,
+				9B431795E44EE425D878275C /* ReminderCompletionRuleTests.swift */,
+				A596EF13AE053BA979C4D70E /* TodayTests.swift */,
+				96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */,
+				849DE276BB6E5111FE6CED94 /* store-1.0.3 */,
+				DDB08B3FE70C07A6D6F0D098 /* store-1.1.0 */,
+				6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */,
+				F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */,
+				9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */,
+				745DCE416BE62C8EB3CFC785 /* TodayWidgetTests.swift */,
+				486B4520DC519ADA0EE4D445 /* FoldTests.swift */,
+				904FAF150C37A87B608E677C /* FamilyNoticesTests.swift */,
+				A64149E40FDD17AC9315E231 /* ChangesDuringRefreshTests.swift */,
 			);
 			path = ZojiTests;
 			sourceTree = "<group>";
@@ -327,6 +539,7 @@
 		G1000000000000000000000E /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				40056E000A2E33D3F451B47E /* ZojiWidget.appex */,
 				F10000000000000000000011 /* Zoji.app */,
 				F10000000000000000000012 /* ZojiTests.xctest */,
 			);
@@ -338,6 +551,14 @@
 			children = (
 				F1000000000000000000000E /* ProfileView.swift */,
 				F1000000000000000000001D /* FamilySharingView.swift */,
+				C33C9375AD269F2716F40D3C /* FamilyMemberOverviewView.swift */,
+				E51267F2B874A1F767B5E2C3 /* PreparedFamilyInvitationView.swift */,
+				4529E465A879CF5365131C78 /* FamilyOwnedPetSharingView.swift */,
+				4E340C20CB8E1BD31BB72D9D /* FamilySharedPetDetailView.swift */,
+				333E7727D4071AC117389347 /* FamilySharedRecordDetailView.swift */,
+				7EC8FE5905FF8331BF1697DE /* DataPrivacyView.swift */,
+				7221384AC7578CE231BD2E2B /* ProfilePickerSheets.swift */,
+				D64AB8C89AA0819B1FAF83EE /* PetManagementView.swift */,
 			);
 			path = Profile;
 			sourceTree = "<group>";
@@ -361,6 +582,106 @@
 			path = Config;
 			sourceTree = "<group>";
 		};
+		EEE4E57F65DB7CAC3B3871CC /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				0F9421FA6FFDE1220534A7FA /* KeyboardDismissTapBridge.swift */,
+				941BF8E255D86B21FBB0C63A /* PetBar.swift */,
+				641CE222E750B07CA368E22A /* PetMenu.swift */,
+				FB1D88ED4833E681D4D6B543 /* StartStates.swift */,
+				DF456E375C2E5496B747D2F2 /* TwoColumnLayout.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		4A4B6445CB236FA7631CAFB5 /* Reminders */ = {
+			isa = PBXGroup;
+			children = (
+				36F3B9C8F6F9E1A9213361A6 /* CarePlanTemplatePickerView.swift */,
+				2FA28778283A34B6F00EC286 /* ReminderEditorView.swift */,
+				9556D1E33019F0F197D71C1E /* ReminderBanner.swift */,
+				8A28B6BDD9F0E12E57F1A808 /* ReminderCompletionFlow.swift */,
+				06F76D7985DF4689F99967C9 /* ReminderCompletionViews.swift */,
+				AA82AE2424BD99B50E2E840B /* ReminderText.swift */,
+				4EC4EF3AEACA61D2918060B1 /* AllRemindersView.swift */,
+			);
+			path = Reminders;
+			sourceTree = "<group>";
+		};
+		4D72E6E2D2055222ED1D106D /* QuickLog */ = {
+			isa = PBXGroup;
+			children = (
+				A3825FAB2914E42D4ACD636B /* QuickLogForm.swift */,
+				B347974B28039B673D486614 /* QuickLogKind.swift */,
+				F8CE0802B3D5EAD84F5389FD /* QuickLogRow.swift */,
+				AA4761439F85D12815D309ED /* QuickLogSheet.swift */,
+			);
+			path = QuickLog;
+			sourceTree = "<group>";
+		};
+		1BA9775938B3933B93BD9E7B /* Today */ = {
+			isa = PBXGroup;
+			children = (
+				07EE450D414D7311D4DA1740 /* PetFacts.swift */,
+				08955BC17568F047D7DCC9E5 /* TodayItem.swift */,
+				CFCF78F3D29AE349F3FB2B19 /* TodayModel.swift */,
+				C788C5140EEF957C3513BE1E /* TodayView.swift */,
+				879252E67477615E8E467D10 /* TodoRow.swift */,
+				E3CCDFD1617EEEF66A54BAF6 /* MovedNotice.swift */,
+			);
+			path = Today;
+			sourceTree = "<group>";
+		};
+		D9B660568486CE964EB8DF28 /* Vet */ = {
+			isa = PBXGroup;
+			children = (
+				7DC3BC3E8B4498FA32434971 /* VetSummary.swift */,
+				BEE7DBEF6FF7B04D6E3FB6DB /* VetSummaryPDF.swift */,
+				858D15535B96F54B93757640 /* VetSummaryView.swift */,
+			);
+			path = Vet;
+			sourceTree = "<group>";
+		};
+		BB55D96FEB70477AE6CFCE6E /* Notifications */ = {
+			isa = PBXGroup;
+			children = (
+				527D168FBCEDA7108968D430 /* ReminderActionHandler.swift */,
+				C994FDCE57F8CA76D9237D6C /* ReminderNotificationContent.swift */,
+				E841A21CB7361994C11B72F4 /* FamilyNotices.swift */,
+			);
+			path = Notifications;
+			sourceTree = "<group>";
+		};
+		F35A24C6D4E353075390E641 /* Widget */ = {
+			isa = PBXGroup;
+			children = (
+				5A481FA991E48F85842EFFD9 /* TodayChecklist.swift */,
+				A2662995028990C09B0830B0 /* TodayWidgetSync.swift */,
+			);
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		D27D800414F713B286BED373 /* ZojiWidget */ = {
+			isa = PBXGroup;
+			children = (
+				DEBF954ECED41688CBBA7BA2 /* ZojiWidgetBundle.swift */,
+				B7BF996B07700CBFA1C0EA3F /* CheckTodayItemIntent.swift */,
+				A3AA625597127CF98D03DCD4 /* TodayWidget.swift */,
+				40911755D3FC52649D7F35EC /* Info.plist */,
+				07A4331D47E788EF0266D976 /* ZojiWidget.entitlements */,
+				7432A25B5824640FE36F5A43 /* InfoPlist.xcstrings */,
+			);
+			path = ZojiWidget;
+			sourceTree = "<group>";
+		};
+		98C65421864D4DFA5179529A /* Sharing */ = {
+			isa = PBXGroup;
+			children = (
+				683CDB25F62CCD333245E1E2 /* FamilyNoticeCard.swift */,
+			);
+			path = Sharing;
+			sourceTree = "<group>";
+		};
 		G20260000000000000000001 /* Recap */ = {
 			isa = PBXGroup;
 			children = (
@@ -374,17 +695,6 @@
 				F20260000000000000000008 /* RecapEntryViews.swift */,
 			);
 			path = Recap;
-			sourceTree = "<group>";
-		};
-		G30260000000000000000001 /* Reminders */ = {
-			isa = PBXGroup;
-			children = (
-				F30260000000000000000002 /* ReminderBanner.swift */,
-				F30260000000000000000003 /* ReminderText.swift */,
-				F30260000000000000000004 /* ReminderCompletionFlow.swift */,
-				F30260000000000000000005 /* ReminderCompletionViews.swift */,
-			);
-			path = Reminders;
 			sourceTree = "<group>";
 		};
 		G40260000000000000000001 /* Review */ = {
@@ -406,10 +716,12 @@
 				S10000000000000000000001 /* Sources */,
 				D10000000000000000000001 /* Frameworks */,
 				R10000000000000000000001 /* Resources */,
+				BAAC5249EA7ADBB57B35EA59 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5576D8F0EA2C52B57290A204 /* PBXTargetDependency */,
 			);
 			name = Zoji;
 			productName = Zoji;
@@ -435,6 +747,23 @@
 			productReference = F10000000000000000000012 /* ZojiTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		38CB7E8061C459C05DD688A8 /* ZojiWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA16250F87B1FF4FD8FD2679 /* Build configuration list for PBXNativeTarget "ZojiWidget" */;
+			buildPhases = (
+				0FF645DE5360E598A9EA0AD0 /* Sources */,
+				31ABE3F7143C46AC8355E9D6 /* Frameworks */,
+				F349C96F166579D503EAD1BD /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ZojiWidget;
+			productName = ZojiWidget;
+			productReference = 40056E000A2E33D3F451B47E /* ZojiWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -447,6 +776,9 @@
 				TargetAttributes = {
 					T10000000000000000000001 = {
 						CreatedOnToolsVersion = 26.6;
+					};
+					38CB7E8061C459C05DD688A8 = {
+						CreatedOnToolsVersion = 27.1;
 					};
 					T10000000000000000000002 = {
 						CreatedOnToolsVersion = 26.6;
@@ -470,6 +802,7 @@
 			targets = (
 				T10000000000000000000001 /* Zoji */,
 				T10000000000000000000002 /* ZojiTests */,
+				38CB7E8061C459C05DD688A8 /* ZojiWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -490,6 +823,18 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8E1F7C8497AAC31001F41CE9 /* store-1.0.3 in Resources */,
+				7BD20CEE573FB8E1AA6E7109 /* store-1.1.0 in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F349C96F166579D503EAD1BD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				37389B5D44BF40BF1C683ED6 /* Localizable.xcstrings in Resources */,
+				E88017AC371AAFB8DCE71EE4 /* PrivacyInfo.xcprivacy in Resources */,
+				16615448DE3DF8E3E8BEDADC /* InfoPlist.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -547,6 +892,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B20260000000000000000001 /* RecapRules.swift in Sources */,
+				B20260000000000000000002 /* RecapSummary.swift in Sources */,
+				B20260000000000000000003 /* RecapCard.swift in Sources */,
+				B20260000000000000000004 /* RecapText.swift in Sources */,
+				B20260000000000000000005 /* RecapPhotoLoader.swift in Sources */,
+				B20260000000000000000006 /* RecapImageViews.swift in Sources */,
+				B20260000000000000000007 /* RecapView.swift in Sources */,
+				B20260000000000000000008 /* RecapEntryViews.swift in Sources */,
+				B40260000000000000000001 /* ReviewPrompt.swift in Sources */,
 				B10000000000000000000001 /* ZojiApp.swift in Sources */,
 				B10000000000000000000028 /* MarketingDemoData.swift in Sources */,
 				B10000000000000000000012 /* AppRootView.swift in Sources */,
@@ -563,30 +917,75 @@
 				B10000000000000000000022 /* AppLanguage.swift in Sources */,
 				B10000000000000000000009 /* AppTheme.swift in Sources */,
 				B1000000000000000000000A /* ZojiCard.swift in Sources */,
-				B1000000000000000000000B /* HomeView.swift in Sources */,
-				B30260000000000000000001 /* ReminderUndo.swift in Sources */,
-				B30260000000000000000002 /* ReminderBanner.swift in Sources */,
-				B30260000000000000000003 /* ReminderText.swift in Sources */,
-				B30260000000000000000004 /* ReminderCompletionFlow.swift in Sources */,
-				B30260000000000000000005 /* ReminderCompletionViews.swift in Sources */,
-				B10000000000000000000025 /* WeightTrendView.swift in Sources */,
 				B10000000000000000000026 /* MedicalRecordRecognitionService.swift in Sources */,
 				B1000000000000000000000C /* RecordsView.swift in Sources */,
 				B1000000000000000000001A /* HospitalMapProvider.swift in Sources */,
 				B1000000000000000000000D /* HospitalsView.swift in Sources */,
 				B1000000000000000000000E /* ProfileView.swift in Sources */,
-				B40260000000000000000001 /* ReviewPrompt.swift in Sources */,
 				B1000000000000000000001D /* FamilySharingView.swift in Sources */,
 				B10000000000000000000011 /* AddPetView.swift in Sources */,
 				B10000000000000000000029 /* AvatarCropView.swift in Sources */,
-				B20260000000000000000001 /* RecapRules.swift in Sources */,
-				B20260000000000000000002 /* RecapSummary.swift in Sources */,
-				B20260000000000000000003 /* RecapCard.swift in Sources */,
-				B20260000000000000000004 /* RecapText.swift in Sources */,
-				B20260000000000000000005 /* RecapPhotoLoader.swift in Sources */,
-				B20260000000000000000006 /* RecapImageViews.swift in Sources */,
-				B20260000000000000000007 /* RecapView.swift in Sources */,
-				B20260000000000000000008 /* RecapEntryViews.swift in Sources */,
+				F39B20630CED4139111DFA88 /* CarePlanTemplatePickerView.swift in Sources */,
+				946B0E31616F9366DABA5111 /* ReminderEditorView.swift in Sources */,
+				4FA4BF64F3D545261C973844 /* AnnualExpenseSummary.swift in Sources */,
+				D6485E2DCD471A2855BA2A34 /* LifeRecordEditorView.swift in Sources */,
+				52C99EC987121FF29926CEE4 /* HealthRecordEditorView.swift in Sources */,
+				72A972348F49BBEEE14B433C /* HealthRecordEditorSelectionViews.swift in Sources */,
+				0D8F6685470E21533C703F8D /* HealthRecordDetailView.swift in Sources */,
+				597C8B6226DCC237A6B93999 /* HealthRecordTimelineRow.swift in Sources */,
+				FC31D2B53FD5617E060FD53B /* HealthRecordAttachmentGallery.swift in Sources */,
+				D5AD9F99349069631C33098A /* KeyboardDismissTapBridge.swift in Sources */,
+				BD820B42193B9EF4E8F9D203 /* FamilyMemberOverviewView.swift in Sources */,
+				417FAA6247D5DD467338C6EE /* PreparedFamilyInvitationView.swift in Sources */,
+				A898653E05BA143054DD7A62 /* FamilyOwnedPetSharingView.swift in Sources */,
+				75D63EBFB6334742B68692C8 /* FamilySharedPetDetailView.swift in Sources */,
+				568D6F821780ADBF6A3BA5C8 /* FamilySharedRecordDetailView.swift in Sources */,
+				401AF1712CCAE611B90A90E6 /* DataPrivacyView.swift in Sources */,
+				8FCC7DCE2BE85E5A780D9424 /* ProfilePickerSheets.swift in Sources */,
+				481B086EA235BBFD1D19920F /* PetManagementView.swift in Sources */,
+				6AD4DD80CBD30225FA3974A5 /* RecordAttachmentEditor.swift in Sources */,
+				80431BC2E4B3F41089086F68 /* RecordWriter.swift in Sources */,
+				37797B0239F1CA3F1B9469EC /* ZojiPalette.swift in Sources */,
+				40521B45405207510B0A29FB /* ZojiControls.swift in Sources */,
+				310826F83601610D748F7279 /* QuickLogForm.swift in Sources */,
+				BAF539B80ADB2B5B806B02A0 /* QuickLogKind.swift in Sources */,
+				324431200A9AACE3A96B4AC5 /* QuickLogRow.swift in Sources */,
+				D0349FEC2AF8CF8372FB8E65 /* QuickLogSheet.swift in Sources */,
+				3A9806035A7624CB85BE1AEA /* ReminderUndo.swift in Sources */,
+				5C3FB52BC70663DE35C2F747 /* ReminderBanner.swift in Sources */,
+				D9617B75C475E22A3E39BF0F /* ReminderCompletionFlow.swift in Sources */,
+				FFECE59C7A19E137F6A3BC4A /* ReminderCompletionViews.swift in Sources */,
+				7227DE4D8B9822456E332F3C /* ReminderText.swift in Sources */,
+				43D0DC7DF8DB5D603AF063E5 /* ReminderCompletionRule.swift in Sources */,
+				92C5D484DE7D2F208B4DBE51 /* AppNavigation.swift in Sources */,
+				6B1DFB11052CADE3997999D1 /* PetIdentityHeader.swift in Sources */,
+				E87C3310D52ADF6490224050 /* TimelineEntry.swift in Sources */,
+				183F49269531E80F438EB85D /* WeightChartRange.swift in Sources */,
+				0CF955DBC0DC1BBB9C375EF0 /* WeightEntryEditorView.swift in Sources */,
+				717AC6FD36A091908293E3E3 /* WeightSections.swift in Sources */,
+				3EDAC5D9F92957EF912871E5 /* AllRemindersView.swift in Sources */,
+				B6F52FF07625BDA85F8EF53A /* PetBar.swift in Sources */,
+				E83EDC93A17E12C3089FCA58 /* PetMenu.swift in Sources */,
+				253FA1E8802187333D269ED8 /* StartStates.swift in Sources */,
+				85E819D821C6DF1F1BE738DB /* TwoColumnLayout.swift in Sources */,
+				A418523FF06D726F057BC4F6 /* PetFacts.swift in Sources */,
+				2D6AFAE70FF282D58DEDADC4 /* TodayItem.swift in Sources */,
+				B26C36539B6CD795DEDB1268 /* TodayModel.swift in Sources */,
+				B2052F0ED04571DEB5441191 /* TodayView.swift in Sources */,
+				0B2462A7C0C8CAAE78D402D9 /* TodoRow.swift in Sources */,
+				B67DA62756AD0F33A19988A1 /* MovedNotice.swift in Sources */,
+				BD0E60FDF126343C04270F18 /* VetSummary.swift in Sources */,
+				44415627B7C37C2A2FCE274A /* VetSummaryPDF.swift in Sources */,
+				4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */,
+				98AC7E1C9E5B4D67C1294D01 /* ReminderActionHandler.swift in Sources */,
+				F8C3F9394BF287DB1601C7C0 /* ReminderNotificationContent.swift in Sources */,
+				296E894385B3BD8760C569E9 /* L10n.swift in Sources */,
+				B69F0AC80ACF9977E616DDAD /* TodayChecklist.swift in Sources */,
+				ECA24542B43FD015F60995EA /* TodayWidgetSync.swift in Sources */,
+				AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */,
+				1BD67143C25D70E660C8608A /* TodayDemoData.swift in Sources */,
+				35EC01A3F3DC14B63A59DFAE /* FamilyNotices.swift in Sources */,
+				B4B73410D539F920FAE7872B /* FamilyNoticeCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -594,13 +993,38 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B10000000000000000000010 /* ReminderCalculatorTests.swift in Sources */,
-				B30260000000000000000006 /* ReminderUndoTests.swift in Sources */,
-				B1000000000000000000001F /* PersistenceRepositoryTests.swift in Sources */,
-				B1000000000000000000002A /* AvatarCropTests.swift in Sources */,
 				B20260000000000000000009 /* RecapTests.swift in Sources */,
 				B2026000000000000000000A /* RecapImageTests.swift in Sources */,
 				B40260000000000000000002 /* ReviewPromptTests.swift in Sources */,
+				B10000000000000000000010 /* ReminderCalculatorTests.swift in Sources */,
+				B1000000000000000000001F /* PersistenceRepositoryTests.swift in Sources */,
+				B1000000000000000000002A /* AvatarCropTests.swift in Sources */,
+				D821CDFBA85DC0FFC7139CFB /* QuickLogTests.swift in Sources */,
+				B06AE548B7F7CB020F0088B3 /* ReminderUndoTests.swift in Sources */,
+				80C417BD3343EA56A0895389 /* ReminderCompletionRuleTests.swift in Sources */,
+				BB3EBB4335FE4082C86A20C1 /* TodayTests.swift in Sources */,
+				14386E67AE3F8E2E4BFFEAA7 /* UpgradeFrom103Tests.swift in Sources */,
+				4E42078D69A7F153A73BEBF3 /* VetSummaryTests.swift in Sources */,
+				4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */,
+				7A1E4D9BEDF207E0F17B3D60 /* ReminderActionTests.swift in Sources */,
+				E3AB32FD3BD3263874EE953F /* TodayWidgetTests.swift in Sources */,
+				B7A1FBD18BFA53EFC8514267 /* FoldTests.swift in Sources */,
+				49277B6D9C7D607B1A4D2E92 /* FamilyNoticesTests.swift in Sources */,
+				3FBB6E87D39824977FBE4D58 /* ChangesDuringRefreshTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0FF645DE5360E598A9EA0AD0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0F7229CC35C98A60BC5248D0 /* L10n.swift in Sources */,
+				A3491656E8EE9DC14C69EE70 /* TodayChecklist.swift in Sources */,
+				D5685B0343815A0BA8EF6A4E /* AppTheme.swift in Sources */,
+				D7199586F3BD516A06CE650D /* ZojiPalette.swift in Sources */,
+				A55F6376E359CE929C587308 /* ZojiWidgetBundle.swift in Sources */,
+				E457668B3D181639E1C8B9C3 /* CheckTodayItemIntent.swift in Sources */,
+				C68E1E9A6A29256FF33B28AA /* TodayWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -611,6 +1035,11 @@
 			isa = PBXTargetDependency;
 			target = T10000000000000000000001 /* Zoji */;
 			targetProxy = C10000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		5576D8F0EA2C52B57290A204 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 38CB7E8061C459C05DD688A8 /* ZojiWidget */;
+			targetProxy = E8AAE6F473C315C946E81B3D /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -654,7 +1083,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Zoji/Zoji.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = C29GS8XSA6;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -664,9 +1093,9 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.haoqianglyu.zoji;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ICLOUD_SYNC_ENABLED";
@@ -685,7 +1114,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Zoji/Zoji.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_TEAM = C29GS8XSA6;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -695,9 +1124,9 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.haoqianglyu.zoji;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ICLOUD_SYNC_ENABLED";
@@ -749,6 +1178,54 @@
 			};
 			name = Release;
 		};
+		4101FABF1B5F3A8900F40CF7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ZojiWidget/ZojiWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 12;
+				DEVELOPMENT_TEAM = C29GS8XSA6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ZojiWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.haoqianglyu.zoji.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_UPCOMING_FEATURE_INFER_SENDABLE_FROM_CAPTURES = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		EFE93C4ABCEC2F3517E42D6F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ZojiWidget/ZojiWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 12;
+				DEVELOPMENT_TEAM = C29GS8XSA6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ZojiWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.haoqianglyu.zoji.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_UPCOMING_FEATURE_INFER_SENDABLE_FROM_CAPTURES = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -775,6 +1252,15 @@
 			buildConfigurations = (
 				X10000000000000000000005 /* Debug */,
 				X10000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA16250F87B1FF4FD8FD2679 /* Build configuration list for PBXNativeTarget "ZojiWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4101FABF1B5F3A8900F40CF7 /* Debug */,
+				EFE93C4ABCEC2F3517E42D6F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

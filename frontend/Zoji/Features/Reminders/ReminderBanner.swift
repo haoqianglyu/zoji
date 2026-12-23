@@ -7,6 +7,7 @@ struct ReminderBanner: Identifiable {
     let announcement: String
     /// Set when the completion can be taken back from here.
     let undoTarget: UndoTarget?
+    var offersDateChange = false
     var isSuccess = true
 
     struct UndoTarget: Hashable {
@@ -14,16 +15,35 @@ struct ReminderBanner: Identifiable {
         let sharedPetID: String?
     }
 
-    static func completed(_ reminder: ReminderItem, nextDueAt: Date?, sharedPetID: String?) -> Self {
-        let title = L10n.dynamic(reminder.title)
-        let next = nextDueAt.map { ReminderText.day($0) }
-        let message = next.map { L10n.string("undo.banner.completed.next \(title) \($0)") }
-            ?? L10n.string("undo.banner.completed \(title)")
+    /// Says which day it was logged for, or, when it was done ahead of time,
+    /// what that did to the next date.
+    static func completed(
+        _ reminder: ReminderItem,
+        nextDueAt: Date?,
+        sharedPetID: String?,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> Self {
+        let isEarly = calendar.startOfDay(for: reminder.dueAt) > calendar.startOfDay(for: now)
+        let message = isEarly && nextDueAt != nil
+            ? String(localized: "提前完成 · 下次 \(ReminderText.day(nextDueAt!))", locale: L10n.locale)
+            : L10n.string("已完成 · 记为今天")
         return Self(
             message: message,
-            announcement: next.map { L10n.string("undo.banner.completed.next.spoken \(title) \($0)") }
-                ?? L10n.string("undo.banner.completed.spoken \(title)"),
-            undoTarget: UndoTarget(reminderID: reminder.id, sharedPetID: sharedPetID)
+            announcement: [
+                L10n.dynamic(reminder.title), message, L10n.string("可以改日期或撤回")
+            ].joined(separator: L10n.string("undo.list.separator")),
+            undoTarget: UndoTarget(reminderID: reminder.id, sharedPetID: sharedPetID),
+            offersDateChange: true
+        )
+    }
+
+    static func moved(to day: Date, reminderID: UUID, sharedPetID: String?) -> Self {
+        let message = String(localized: "已完成 · 记为\(ReminderText.loggedDay(day, midSentence: true))", locale: L10n.locale)
+        return Self(
+            message: message,
+            announcement: message,
+            undoTarget: UndoTarget(reminderID: reminderID, sharedPetID: sharedPetID)
         )
     }
 
@@ -39,9 +59,21 @@ struct ReminderBanner: Identifiable {
     static func refused(_ refusal: ReminderUndoRefusal) -> Self {
         switch refusal {
         case .reminderChanged: .plain(L10n.string("undo.banner.reminderChanged"), isSuccess: false)
+        case .dayNotChanged: .plain(L10n.string("家人刚改过这次完成，没有改日期"), isSuccess: false)
         case .recordKept: .plain(L10n.string("undo.banner.recordKept"))
         case .recordChanged: .plain(L10n.string("undo.banner.recordChanged"), isSuccess: false)
         }
+    }
+
+    static func saved(_ pet: Pet) -> Self {
+        .plain(String(localized: "已记下 · \(pet.name)", locale: L10n.locale))
+    }
+
+    /// A circle ticked on the widget that could not be recorded.
+    static func widgetTickDropped(isViewer: Bool) -> Self {
+        plain(isViewer
+              ? L10n.string("桌面上勾的一件没记上：你现在只能查看这只宠物")
+              : L10n.string("桌面上勾的一件没记上：它的时间改过了，请再看一眼"), isSuccess: false)
     }
 
     private static func plain(_ message: String, isSuccess: Bool = true) -> Self {
@@ -103,8 +135,10 @@ final class ReminderBannerCenter {
 
 struct ReminderBannerView: View {
     @Environment(\.appColorTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let onChangeDate: (ReminderBanner.UndoTarget) -> Void
     let onUndo: (ReminderBanner.UndoTarget) -> Void
 
     private var center: ReminderBannerCenter { .shared }
@@ -114,7 +148,7 @@ struct ReminderBannerView: View {
             if let banner = center.banner {
                 content(banner)
                     .id(banner.id)
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
     }
@@ -122,66 +156,52 @@ struct ReminderBannerView: View {
     private func content(_ banner: ReminderBanner) -> some View {
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let layout = isLarge
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 12))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 4))
         return layout {
-            Label(banner.message, systemImage: banner.isSuccess ? "checkmark.circle.fill" : "info.circle.fill")
-                .font(.subheadline.weight(.semibold))
+            Text(banner.message)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: isLarge || banner.undoTarget != nil ? .infinity : nil, alignment: .leading)
-                .accessibilityAddTraits(.isStaticText)
+                .foregroundStyle(.primary)
+                .padding(.vertical, 12)
+                .padding(.trailing, banner.undoTarget == nil ? 0 : 6)
             if let target = banner.undoTarget {
-                if !isLarge {
-                    Rectangle()
-                        .fill(.white.opacity(0.3))
-                        .frame(width: 1, height: 24)
-                        .accessibilityHidden(true)
+                HStack(spacing: 4) {
+                    if banner.offersDateChange {
+                        action("改日期") { onChangeDate(target) }
+                    }
+                    action("撤回") { onUndo(target) }
                 }
-                Button {
-                    center.dismiss()
-                    onUndo(target)
-                } label: {
-                    Text(L10n.string("undo.action"))
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .frame(maxWidth: isLarge ? .infinity : nil, minHeight: 44)
-                        .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .fixedSize(horizontal: !isLarge, vertical: true)
             }
         }
-        .foregroundStyle(.white)
-        .padding(.leading, 16)
-        .padding(.trailing, banner.undoTarget == nil || isLarge ? 16 : 6)
-        .padding(.vertical, banner.undoTarget == nil || isLarge ? 12 : 6)
-        .background(ReminderPalette.banner(theme), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .font(.subheadline.weight(.semibold))
+        .padding(.leading, 18)
+        .padding(.trailing, banner.undoTarget == nil ? 18 : 10)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
+        // The banner stands out by using the other appearance's colors.
+        .environment(\.colorScheme, colorScheme == .dark ? .light : .dark)
         .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
         .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .padding(.bottom, 12)
         .simultaneousGesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in center.hold() }
                 .onEnded { _ in center.scheduleDismissal() }
         )
     }
-}
 
-enum ReminderPalette {
-    /// The light theme's deep accent in both appearances: the dark themes' is
-    /// too bright for white text on the lighter undo button.
-    static func banner(_ theme: AppColorTheme) -> Color {
-        Color(uiColor: UIColor(theme.accentDeep).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)))
-    }
-
-    static func contrastWithWhite(_ color: UIColor) -> CGFloat {
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
-        color.getRed(&red, green: &green, blue: &blue, alpha: nil)
-        func linear(_ value: CGFloat) -> CGFloat {
-            value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+    private func action(_ title: LocalizedStringKey, perform: @escaping () -> Void) -> some View {
+        Button {
+            center.dismiss()
+            perform()
+        } label: {
+            Text(title)
+                .foregroundStyle(theme.accentText)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        return 1.05 / (0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue) + 0.05)
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 }

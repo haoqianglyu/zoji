@@ -221,6 +221,9 @@ enum RecordKind: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// A name for logging in two taps; every kind has one.
+    var suggestedTitle: String { defaultTitle.isEmpty ? displayName : defaultTitle }
+
     var titlePrompt: String {
         switch self {
         case .life: L10n.string("记录今天的美好瞬间")
@@ -494,15 +497,20 @@ struct HealthRecord: Identifiable, Hashable, Codable, Sendable {
         return RegionalFormat.validatedCurrencyCode(currencyCode) ?? "XXX"
     }
 
+    /// A new date is picked in the zone the user is in now; an untouched one
+    /// keeps the zone it was written in.
+    func timeZone(afterMovingTo date: Date) -> String? {
+        date == occurredAt ? timeZoneIdentifier : TimeZone.autoupdatingCurrent.identifier
+    }
+
+    /// Written by completing a reminder, in this version's words or an older one's.
+    var hasGeneratedNotes: Bool {
+        [Self.reminderCompletionNoteMarker, "由健康提醒完成后自动生成。", "由家庭共享提醒完成后自动生成。"]
+            .contains(notes)
+    }
+
     var localizedNotes: String? {
-        switch notes {
-        case Self.reminderCompletionNoteMarker,
-             "由健康提醒完成后自动生成。",
-             "由家庭共享提醒完成后自动生成。":
-            L10n.string("由健康提醒完成后自动生成。")
-        default:
-            notes
-        }
+        hasGeneratedNotes ? L10n.string("由健康提醒完成后自动生成。") : notes
     }
 
     func occurrenceYear(fallbackCalendar: Calendar = .autoupdatingCurrent) -> Int {
@@ -732,18 +740,25 @@ struct ReminderItem: Identifiable, Hashable, Codable, Sendable {
         !isEnabled && lastCompletedAt != nil
     }
 
+    /// Renaming a finished one-off must not make it due again; a new date does.
+    func staysFinished(as newSchedule: ScheduleType, dueAt newDueAt: Date) -> Bool {
+        isCompleted && scheduleType == .oneOff && newSchedule == .oneOff && newDueAt == dueAt
+    }
+
     var isOverdue: Bool {
         isEnabled && dueAt < Calendar.current.startOfDay(for: Date())
     }
 
+    /// Done for today: the row shows as completed instead of offering another
+    /// circle, so tapping twice never records it twice. From tomorrow on it may
+    /// be done again, even ahead of its date.
     func isCompletionLocked(
         at date: Date = Date(),
         calendar: Calendar = .current
     ) -> Bool {
         guard isEnabled else { return true }
-        guard let lastCompletedAt else { return false }
-        return dueAt > lastCompletedAt
-            && date < calendar.startOfDay(for: dueAt)
+        guard let lastCompletedAt, calendar.isDate(lastCompletedAt, inSameDayAs: date) else { return false }
+        return calendar.startOfDay(for: dueAt) > calendar.startOfDay(for: date)
     }
 }
 

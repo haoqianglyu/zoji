@@ -1,13 +1,22 @@
 import SwiftUI
 import UIKit
 
-private struct RecapPresentation: Identifiable {
+struct RecapPresentation: Identifiable {
     let id = UUID()
     let pets: [SelectedPet]
     let selectedID: SelectedPet.ID?
 }
 
-private extension View {
+extension RecapPresentation {
+    /// `nil` outside the season, or if this pet's year is not told.
+    @MainActor
+    static func available(for pet: SelectedPet, among pets: [SelectedPet], on date: Date = Date()) -> Self? {
+        guard RecapWindow.showsProfileEntry(on: date), pet.pet.isEligibleForRecap() else { return nil }
+        return Self(pets: pets.filter { $0.pet.isEligibleForRecap() }, selectedID: pet.id)
+    }
+}
+
+extension View {
     func recapSheet(_ presentation: Binding<RecapPresentation?>, store: AppStore) -> some View {
         sheet(item: presentation) { presentation in
             RecapView(pets: presentation.pets, selectedID: presentation.selectedID)
@@ -16,7 +25,7 @@ private extension View {
     }
 }
 
-/// Card shown on Home from 20 December to 31 January until it is dismissed.
+/// Card shown on Today from 20 December to 31 January until it is dismissed.
 struct RecapHomeCard: View {
     static let dismissedKey = "zoji.recap.2026.dismissed"
 
@@ -132,7 +141,7 @@ struct RecapHomeCard: View {
     }
 }
 
-/// Row in "我的", available until the end of February.
+/// Row in the settings, available until the end of February.
 struct RecapProfileRow: View {
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore

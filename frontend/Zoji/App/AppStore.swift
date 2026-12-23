@@ -33,8 +33,8 @@ enum InitialCloudRestorePhase: Equatable {
 final class AppStore {
     var selectedPetID: UUID?
     var pets: [Pet]
-    var reminders: [ReminderItem]
-    var records: [HealthRecord]
+    var reminders: [ReminderItem] { didSet { remindersVersion += 1 } }
+    var records: [HealthRecord] { didSet { recordsVersion += 1 } }
     var hospitals: [HospitalSummary]
     var petPersistenceMessage: String?
     var recordPersistenceMessage: String?
@@ -43,12 +43,24 @@ final class AppStore {
     /// Some alerts are too far away to have a notification yet.
     private(set) var hasUnscheduledAlerts = false
     var initialCloudRestorePhase = InitialCloudRestorePhase.idle
+    /// Completions made since launch, known the moment a circle is tapped. The
+    /// history on disk has the same a little later.
+    private(set) var recentCompletions: [UUID: ReminderCompletionSnapshot] = [:]
 
     @ObservationIgnored private let petRepository: (any PetRepository)?
     @ObservationIgnored private let healthRecordRepository: (any HealthRecordRepository)?
     @ObservationIgnored private let reminderRepository: (any ReminderRepository)?
     @ObservationIgnored private let notificationScheduler: any ReminderNotificationScheduling
     @ObservationIgnored private let completionHistory: ReminderCompletionHistory
+    /// Tell a list that was read from one that has changed while it was read.
+    @ObservationIgnored private var remindersVersion = 0
+    @ObservationIgnored private var recordsVersion = 0
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// Completions, moves and undos show before they are stored. Nothing read
+    /// from the database meanwhile may replace what they changed.
+    @ObservationIgnored private var writesInProgress = 0
+    @ObservationIgnored private var hasReadPets = false
+    @ObservationIgnored private var hasReadReminders = false
     @ObservationIgnored private var hasLoadedPersistedPets = false
     @ObservationIgnored private var hasLoadedPersistedRecords = false
     @ObservationIgnored private var hasLoadedPersistedReminders = false
@@ -56,9 +68,17 @@ final class AppStore {
     @ObservationIgnored private var hasCountedDuplicates = false
     @ObservationIgnored private var familyReloadTask: Task<Void, Never>?
     @ObservationIgnored private var notificationTask: Task<Void, Error>?
+    /// Pets shared by family that ring on this device too. They share the
+    /// limited number of notifications with the own ones.
+    @ObservationIgnored var familyAlerts: @MainActor () -> [FamilyAlertSource] = { [] }
+    @ObservationIgnored var snoozes = ReminderSnoozeStore()
     /// Reminders that are being completed, and the records of these completions,
     /// until the completion is queued for the family.
     @ObservationIgnored private var unqueuedCompletionIDs: Set<UUID> = []
+    /// Pets, records and reminders being changed here, and when the last change
+    /// was queued. A copy of the family's data read before that is older.
+    @ObservationIgnored private var changesInProgress: [UUID: Int] = [:]
+    @ObservationIgnored private var lastChangedAt: [UUID: ContinuousClock.Instant] = [:]
 
     init(
         selectedPetID: UUID?,
@@ -82,6 +102,8 @@ final class AppStore {
         self.reminderRepository = reminderRepository
         self.notificationScheduler = notificationScheduler
         self.completionHistory = completionHistory
+        hasReadPets = !pets.isEmpty
+        hasReadReminders = !reminders.isEmpty
     }
 
     var selectedPet: Pet? {
@@ -101,7 +123,10 @@ final class AppStore {
            sharedPet.pet.isActiveProfile {
             return .shared(sharedPet)
         }
-        guard let selectedPet else { return nil }
+        guard let selectedPet else {
+            // The chosen pet was archived or left; never hide the others.
+            return selectablePets(using: familyStore).first
+        }
         return localSelection(for: selectedPet)
     }
 
@@ -120,6 +145,10 @@ final class AppStore {
         }
     }
 
+    func recentCompletions(with familyStore: FamilySharingStore) -> [UUID: ReminderCompletionSnapshot] {
+        familyStore.recentCompletions.merging(recentCompletions) { _, own in own }
+    }
+
     private func localSelection(for pet: Pet) -> SelectedPet {
         .local(
             pet: pet,
@@ -132,9 +161,16 @@ final class AppStore {
         try? await rescheduleNotifications()
     }
 
+    /// Before pets and reminders have been read once, a plan would be empty and
+    /// remove what is already scheduled.
+    var canPlanNotifications: Bool {
+        (petRepository == nil || hasReadPets) && (reminderRepository == nil || hasReadReminders)
+    }
+
     /// Plans the notifications of all reminders again. Every change can move the
     /// limited number of slots to other reminders, so there is no partial update.
     private func rescheduleNotifications() async throws {
+        guard canPlanNotifications else { return }
         // One at a time, each planned from the data at its start, so that the
         // last change always wins.
         let previous = notificationTask
@@ -142,7 +178,12 @@ final class AppStore {
             _ = await previous?.result
             guard let self else { return }
             let petNames = Dictionary(self.activePets.map { ($0.id, $0.name) }, uniquingKeysWith: { $1 })
-            let plan = ReminderNotificationPlanner.plan(for: self.reminders, petNames: petNames)
+            let plan = ReminderNotificationPlanner.plan(
+                for: self.reminders,
+                petNames: petNames,
+                family: self.familyAlerts(),
+                snoozes: self.snoozes.upcoming()
+            )
             self.hasUnscheduledAlerts = plan.leavesOutAlerts
             try await self.notificationScheduler.replaceAllNotifications(with: plan.notifications)
         }
@@ -238,6 +279,21 @@ final class AppStore {
         }
     }
 
+    private func beginChange(_ ids: [UUID]) {
+        for id in ids { changesInProgress[id, default: 0] += 1 }
+    }
+
+    private func endChange(_ ids: [UUID]) {
+        for id in ids {
+            lastChangedAt[id] = .now
+            changesInProgress[id] = changesInProgress[id].flatMap { $0 > 1 ? $0 - 1 : nil }
+        }
+    }
+
+    private func wasChangedHere(_ id: UUID, since date: ContinuousClock.Instant) -> Bool {
+        changesInProgress[id] != nil || lastChangedAt[id].map { $0 >= date } == true
+    }
+
     /// Brings the owner's local-first SwiftData mirror up to date with what
     /// family members edited in the owner's shared CloudKit zone.
     ///
@@ -245,12 +301,17 @@ final class AppStore {
     /// kept here and reported as missing. Only entries that CloudKit reports as
     /// deleted are deleted.
     ///
+    /// What is changed on this device while this runs, such as a reminder being
+    /// ticked off, stays as it is. The next refresh has it in both copies.
+    ///
+    /// - Parameter fetchedAt: when reading the shared copy began.
     /// - Returns: what the shared copy lacks, or `nil` when nothing was applied
     ///   because iCloud may still be restoring this device's own data.
     @discardableResult
     func applyOwnedFamilyPayload(
         _ payload: FamilyPetSharePayload,
         zone: FamilyOwnedZoneState,
+        fetchedAt: ContinuousClock.Instant = .now,
         isRestoreComplete: Bool = InitialCloudRestore.isComplete
     ) async throws -> FamilyMissingEntries? {
         guard isRestoreComplete else { return nil }
@@ -311,33 +372,46 @@ final class AppStore {
             }
         }
 
-        try await petRepository?.save(pet)
-        if let index = pets.firstIndex(where: { $0.id == petID }) {
-            pets[index] = pet
+        // Deleted here in the meantime.
+        if wasChangedHere(petID, since: fetchedAt), !pets.contains(where: { $0.id == petID }) { return nil }
+        if wasChangedHere(petID, since: fetchedAt) {
+            missing.weightIDs = []
         } else {
-            pets.append(pet)
+            try await petRepository?.save(pet)
+        }
+        if !wasChangedHere(petID, since: fetchedAt) {
+            if let index = pets.firstIndex(where: { $0.id == petID }) {
+                pets[index] = pet
+            } else {
+                pets.append(pet)
+            }
         }
 
         for recordID in deletedRecordIDs {
             try await healthRecordRepository?.delete(recordID: recordID)
         }
-        for record in sharedRecords {
+        for record in sharedRecords where !wasChangedHere(record.id, since: fetchedAt) {
             try await healthRecordRepository?.save(record)
         }
 
         for reminderID in deletedReminderIDs {
             try await reminderRepository?.delete(reminderID: reminderID)
         }
-        for reminder in payload.reminders {
+        for reminder in payload.reminders where !wasChangedHere(reminder.id, since: fetchedAt) {
             try await reminderRepository?.save(reminder)
         }
 
+        // Again, because something may have been changed during the saving.
+        missing.leftSomethingOut = ([petID] + sharedRecords.map(\.id) + payload.reminders.map(\.id))
+            .contains { wasChangedHere($0, since: fetchedAt) }
+        sharedRecords.removeAll { wasChangedHere($0.id, since: fetchedAt) }
+        let sharedReminders = payload.reminders.filter { !wasChangedHere($0.id, since: fetchedAt) }
         let replacedRecordIDs = deletedRecordIDs.union(sharedRecords.map(\.id))
         records.removeAll { replacedRecordIDs.contains($0.id) }
         records.append(contentsOf: sharedRecords.map(Self.withoutAttachmentData))
-        let replacedReminderIDs = deletedReminderIDs.union(sharedReminderIDs)
+        let replacedReminderIDs = deletedReminderIDs.union(sharedReminders.map(\.id))
         reminders.removeAll { replacedReminderIDs.contains($0.id) }
-        reminders.append(contentsOf: payload.reminders)
+        reminders.append(contentsOf: sharedReminders)
         await scheduleNotifications(requestingAuthorization: false)
         return missing
     }
@@ -382,14 +456,29 @@ final class AppStore {
     }
 
     func reloadPersistedData() async {
-        await purgeLegacySoftDeletesIfNeeded()
-        hasLoadedPersistedPets = false
-        hasLoadedPersistedRecords = false
-        hasLoadedPersistedReminders = false
-        await loadPersistedPetsIfNeeded()
-        await loadPersistedRecordsIfNeeded()
-        await loadPersistedRemindersIfNeeded()
+        await load { store in
+            await store.purgeLegacySoftDeletesIfNeeded()
+            store.hasLoadedPersistedPets = false
+            store.hasLoadedPersistedRecords = false
+            store.hasLoadedPersistedReminders = false
+        }
         await countDuplicatesIfNeeded()
+    }
+
+    /// Two loads never overlap: the app coming to the front and a notification
+    /// button can ask for the same data at the same moment.
+    private func load(preparing prepare: @escaping @MainActor (AppStore) async -> Void = { _ in }) async {
+        let previous = loadTask
+        let task = Task { @MainActor in
+            await previous?.value
+            await prepare(self)
+            await loadPersistedPetsIfNeeded()
+            await loadPersistedRecordsIfNeeded()
+            await loadPersistedRemindersIfNeeded()
+        }
+        loadTask = task
+        await task.value
+        if hasLoadedEverything, !isLoaded { isLoaded = true }
     }
 
     private func countDuplicatesIfNeeded() async {
@@ -441,12 +530,16 @@ final class AppStore {
 
         await refreshFamily(familyStore)
 
-        for (payload, zone) in familyStore.takeFetchedOwnedPets() {
+        for (payload, zone, fetchedAt) in familyStore.takeFetchedOwnedPets() {
             do {
                 let petID = payload.pet.id
-                guard let missing = try await applyOwnedFamilyPayload(payload, zone: zone) else { continue }
+                guard let missing = try await applyOwnedFamilyPayload(
+                    payload, zone: zone, fetchedAt: fetchedAt
+                ) else { continue }
                 // Only now, so that a failure above applies the deletions again.
-                try await FamilySharingLocalStore.shared.saveZoneCheckpoint(of: zone, for: petID)
+                try await FamilySharingLocalStore.shared.saveZoneCheckpoint(
+                    of: zone, for: petID, leftSomethingOut: missing.leftSomethingOut
+                )
                 guard zone.isMigrated else { continue }
                 let changes = try await changesUploading(missing, petID: petID, to: zone.location)
                 try await FamilySharingLocalStore.shared.enqueueMissing(changes)
@@ -462,6 +555,25 @@ final class AppStore {
         }
     }
 
+    var hasLoadedEverything: Bool {
+        hasLoadedPersistedPets && hasLoadedPersistedRecords && hasLoadedPersistedReminders
+    }
+
+    /// The same, for views that wait for it.
+    private(set) var isLoaded = false
+
+    /// Reads what is on this device, without the network, for work done while
+    /// the app is not on screen.
+    func loadForBackgroundWork() async {
+        guard !hasLoadedEverything || loadTask != nil else { return }
+        await load()
+    }
+
+    /// Waits until everything shown has been stored or taken back.
+    func finishWrites() async {
+        while writesInProgress > 0 { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
     func loadPersistedPetsIfNeeded() async {
         guard !hasLoadedPersistedPets, let petRepository else { return }
 
@@ -471,19 +583,29 @@ final class AppStore {
                 selectedPetID = activePets.first?.id
             }
             hasLoadedPersistedPets = true
+            hasReadPets = true
         } catch {
             petPersistenceMessage = L10n.string("读取宠物资料失败，请重新打开 App 后再试。")
         }
     }
 
+    /// Otherwise nothing would be read and count as everything.
+    private var hasPetsToReadFor: Bool { petRepository == nil || hasLoadedPersistedPets }
+
     func loadPersistedRecordsIfNeeded() async {
-        guard !hasLoadedPersistedRecords, let healthRecordRepository else { return }
+        guard !hasLoadedPersistedRecords, hasPetsToReadFor, let healthRecordRepository else { return }
 
         do {
             var persistedRecords: [HealthRecord] = []
-            for pet in pets {
-                persistedRecords.append(contentsOf: try await healthRecordRepository.listRecords(petID: pet.id))
-            }
+            var version: Int
+            repeat {
+                await finishWrites()
+                version = recordsVersion
+                persistedRecords = []
+                for pet in pets {
+                    persistedRecords.append(contentsOf: try await healthRecordRepository.listRecords(petID: pet.id))
+                }
+            } while version != recordsVersion || writesInProgress > 0
             records = persistedRecords
             hasLoadedPersistedRecords = true
         } catch {
@@ -492,19 +614,25 @@ final class AppStore {
     }
 
     func loadPersistedRemindersIfNeeded() async {
-        guard !hasLoadedPersistedReminders, let reminderRepository else { return }
+        guard !hasLoadedPersistedReminders, hasPetsToReadFor, let reminderRepository else { return }
 
         do {
             var persistedReminders: [ReminderItem] = []
-            for pet in pets {
-                persistedReminders.append(contentsOf: try await reminderRepository.listReminders(petID: pet.id))
-            }
+            var version: Int
+            repeat {
+                // A completion saved while this was reading must not be undone
+                // by the older list.
+                await finishWrites()
+                version = remindersVersion
+                persistedReminders = []
+                for pet in pets {
+                    persistedReminders.append(contentsOf: try await reminderRepository.listReminders(petID: pet.id))
+                }
+            } while version != remindersVersion || writesInProgress > 0
             reminders = persistedReminders
             hasLoadedPersistedReminders = true
-
-            // Without the pets nothing could be planned, and an empty plan would
-            // remove what is already scheduled.
-            if hasLoadedPersistedPets { try? await rescheduleNotifications() }
+            hasReadReminders = true
+            try? await rescheduleNotifications()
         } catch {
             reminderPersistenceMessage = L10n.string("读取提醒失败，请稍后重试。")
         }
@@ -552,6 +680,9 @@ final class AppStore {
         avatarData: Data? = nil,
         avatarPresetID: String? = nil
     ) async throws {
+        let changedIDs = [id]
+        beginChange(changedIDs)
+        defer { endChange(changedIDs) }
         guard let index = pets.firstIndex(where: { $0.id == id }) else { return }
         let originalPet = pets[index]
         var weightEntries = originalPet.weightEntries ?? []
@@ -585,6 +716,9 @@ final class AppStore {
     }
 
     func setPetProfileStatus(id: UUID, status: PetProfileStatus) async throws {
+        let changedIDs = [id]
+        beginChange(changedIDs)
+        defer { endChange(changedIDs) }
         ReviewPromptCenter.shared.clear()
         guard let index = pets.firstIndex(where: { $0.id == id }) else {
             throw WeightEntryValidationError.petNotFound
@@ -658,6 +792,9 @@ final class AppStore {
     }
 
     func deletePet(id: UUID) async throws {
+        let changedIDs = [id]
+        beginChange(changedIDs)
+        defer { endChange(changedIDs) }
         let deletedPet = pets.first { $0.id == id }
         let familyLocation: FamilyShareLocation? = if deletedPet != nil {
             await FamilySharingService.shared.ownedMutationLocation(for: id)
@@ -744,6 +881,9 @@ final class AppStore {
         notes: String? = nil,
         attachments: [HealthRecordAttachment] = []
     ) async throws {
+        let changedIDs = [id]
+        beginChange(changedIDs)
+        defer { endChange(changedIDs) }
         guard let entry = records.first(where: { $0.id == id }) else { return }
         let originalRecord = try await healthRecordRepository?.record(id: id) ?? entry
         let record = try validatedHealthRecord(
@@ -755,7 +895,7 @@ final class AppStore {
             providerName: providerName,
             costCents: costCents,
             currencyCode: currencyCode,
-            timeZoneIdentifier: originalRecord.timeZoneIdentifier,
+            timeZoneIdentifier: originalRecord.timeZone(afterMovingTo: occurredAt),
             notes: notes,
             attachments: attachments
         )
@@ -771,6 +911,9 @@ final class AppStore {
     }
 
     func deleteHealthRecord(id: UUID) async throws {
+        let changedIDs = [id] + reminders.filter { $0.sourceRecordID == id }.map(\.id)
+        beginChange(changedIDs)
+        defer { endChange(changedIDs) }
         let deletedRecord = records.first { $0.id == id }
         let linkedReminders = reminders.filter { $0.sourceRecordID == id }
         let familyLocation: FamilyShareLocation? = if let deletedRecord {
@@ -930,6 +1073,9 @@ final class AppStore {
         intervalValue: Int?,
         advanceDays: [Int]
     ) async throws {
+        let changedIDs = [id]
+        beginChange(changedIDs)
+        defer { endChange(changedIDs) }
         guard let index = reminders.firstIndex(where: { $0.id == id }) else { return }
         let originalReminder = reminders[index]
         let reminder = try validatedReminder(
@@ -942,8 +1088,9 @@ final class AppStore {
             scheduleType: scheduleType,
             intervalValue: intervalValue,
             advanceDays: advanceDays,
-            isEnabled: true,
-            lastCompletedAt: originalReminder.lastCompletedAt
+            isEnabled: originalReminder.staysFinished(as: scheduleType, dueAt: dueAt) ? false : true,
+            lastCompletedAt: originalReminder.lastCompletedAt,
+            keepingDueAt: originalReminder.dueAt
         )
 
         try await reminderRepository?.save(reminder)
@@ -958,52 +1105,40 @@ final class AppStore {
     }
 
     @discardableResult
-    func completeReminder(id: UUID) async throws -> Date? {
+    func completeReminder(
+        id: UUID, at completedAt: Date = .completionTime(), recordID: UUID = UUID()
+    ) async throws -> Date? {
         guard let index = reminders.firstIndex(where: { $0.id == id }) else { return nil }
         let originalReminder = reminders[index]
-        guard !originalReminder.isCompletionLocked() else {
+        guard !originalReminder.isCompletionLocked(at: completedAt) else {
             throw ReminderCompletionError.currentCycleAlreadyCompleted
         }
-        var reminder = reminders[index]
-        let completedAt = Date.completionTime()
-        reminder.lastCompletedAt = completedAt
-        let nextDueAt: Date?
-
-        if let calculatedDueAt = ReminderCalculator.nextDueDate(
-            after: completedAt,
-            scheduleType: reminder.scheduleType,
-            intervalValue: reminder.intervalValue,
-            preservingTimeFrom: reminder.dueAt
-        ) {
-            nextDueAt = calculatedDueAt
-            reminder.dueAt = calculatedDueAt
-            reminder.isEnabled = true
-        } else {
-            nextDueAt = nil
-            reminder.isEnabled = false
+        guard pets.contains(where: { $0.id == originalReminder.petID && $0.isActiveProfile }) else {
+            throw HealthRecordValidationError.petNotFound
         }
-
-        let completionRecord = try validatedHealthRecord(
-            id: UUID(),
-            petID: reminder.petID,
-            kind: reminder.kind,
-            title: reminder.title,
-            occurredAt: completedAt,
-            providerName: nil,
-            costCents: nil,
-            notes: HealthRecord.reminderCompletionNoteMarker,
-            attachments: []
-        )
+        let outcome = ReminderCompletionRule.complete(originalReminder, at: completedAt, recordID: recordID)
+        let reminder = outcome.reminder
+        let completionRecord = outcome.record
 
         unqueuedCompletionIDs.formUnion([id, completionRecord.id])
-        defer { unqueuedCompletionIDs.subtract([id, completionRecord.id]) }
+        beginChange([id, completionRecord.id])
+        defer {
+            unqueuedCompletionIDs.subtract([id, completionRecord.id])
+            endChange([id, completionRecord.id])
+        }
         // Optimistically update the UI so the completion action feels immediate.
+        let snapshot = ReminderCompletionSnapshot(
+            before: originalReminder, completed: reminder, record: completionRecord
+        )
+        writesInProgress += 1
+        recentCompletions[id] = snapshot
         reminders[index] = reminder
         var didPersistCompletionRecord = false
         do {
             try await healthRecordRepository?.save(completionRecord)
             didPersistCompletionRecord = healthRecordRepository != nil
             try await reminderRepository?.save(reminder)
+            writesInProgress -= 1
         } catch {
             if didPersistCompletionRecord {
                 try? await healthRecordRepository?.delete(recordID: completionRecord.id)
@@ -1011,26 +1146,86 @@ final class AppStore {
             if let rollbackIndex = reminders.firstIndex(where: { $0.id == id }) {
                 reminders[rollbackIndex] = originalReminder
             }
+            // Only now is what others may read true again.
+            writesInProgress -= 1
             throw error
         }
-        records.append(completionRecord)
-        await completionHistory.remember(ReminderCompletionSnapshot(
-            before: originalReminder,
-            completed: reminder,
-            record: completionRecord
-        ))
-        await scheduleNotifications(requestingAuthorization: false)
-        if let location = await FamilySharingService.shared.ownedMutationLocation(
-            for: originalReminder.petID
-        ) {
+        if !records.contains(where: { $0.id == completionRecord.id }) { records.append(completionRecord) }
+        // Queued right after it is stored: if the app were stopped in between,
+        // the next refresh would make the reminder due again.
+        func enqueue(at location: FamilyShareLocation) async {
             await enqueueFamilyChange(.complete(
-                reminder,
-                replacing: originalReminder,
-                record: completionRecord,
-                at: location
+                reminder, replacing: originalReminder, record: completionRecord, at: location
             ))
         }
-        return nextDueAt
+        // First, because an upload may correct what is remembered.
+        await completionHistory.remember(snapshot)
+        let known = try? await FamilySharingLocalStore.shared.ownedLocation(for: originalReminder.petID)
+        if let known { await enqueue(at: known) }
+        await scheduleNotifications(requestingAuthorization: false)
+        // Looked up online, which must not hold up the notifications.
+        if known == nil,
+           let location = await FamilySharingService.shared.ownedMutationLocation(for: originalReminder.petID) {
+            await enqueue(at: location)
+        }
+        return outcome.nextDueAt
+    }
+
+    /// Moves the completion described by `plan` to another day. The record is
+    /// kept and only its date changes; the next cycle is counted from that day.
+    @discardableResult
+    func changeReminderCompletion(_ plan: ReminderUndoPlan, to completedAt: Date) async throws -> ReminderItem {
+        let changedIDs = [plan.completed.id] + (plan.record.map { [$0.id] } ?? [])
+        beginChange(changedIDs)
+        defer { endChange(changedIDs) }
+        guard let index = reminders.firstIndex(where: { $0.id == plan.completed.id }) else {
+            throw ReminderUndoError.noLongerLatest
+        }
+        let original = reminders[index]
+        let move = try plan.moving(original, to: completedAt)
+        let changed = move.reminder
+        writesInProgress += 1
+        recentCompletions[changed.id] = move.snapshot
+        reminders[index] = changed
+
+        var movedRecord: HealthRecord?
+        var originalRecord: HealthRecord?
+        do {
+            // The record first: if the app is stopped in between, the reminder
+            // still matches its snapshot and the day can be changed again.
+            if let record = plan.record, var complete = try await healthRecordWithAttachments(id: record.id) {
+                originalRecord = complete
+                complete.occurredAt = completedAt
+                complete.timeZoneIdentifier = TimeZone.autoupdatingCurrent.identifier
+                try await healthRecordRepository?.save(complete)
+                movedRecord = Self.withoutAttachmentData(complete)
+            }
+            try await reminderRepository?.save(changed)
+            writesInProgress -= 1
+        } catch {
+            try? await reminderRepository?.save(original)
+            if let originalRecord { try? await healthRecordRepository?.save(originalRecord) }
+            if let rollbackIndex = reminders.firstIndex(where: { $0.id == original.id }) {
+                reminders[rollbackIndex] = original
+            }
+            // Only now is what others may read true again.
+            writesInProgress -= 1
+            throw error
+        }
+        if let movedRecord, let index = records.firstIndex(where: { $0.id == movedRecord.id }) {
+            records[index] = movedRecord
+        }
+        await completionHistory.remember(move.snapshot)
+        await scheduleNotifications(requestingAuthorization: false)
+        if let location = await FamilySharingService.shared.ownedMutationLocation(for: changed.petID) {
+            let change = FamilyPendingChange.moveCompletion(
+                expecting: original, to: changed, seen: plan.record, moved: movedRecord, at: location
+            )
+            if (try? await FamilySharingLocalStore.shared.moveUnsentCompletion(change)) != true {
+                await enqueueFamilyChange(change)
+            }
+        }
+        return changed
     }
 
     func reminderUndoPlan(for reminderID: UUID) async -> ReminderUndoPlan? {
@@ -1049,6 +1244,9 @@ final class AppStore {
     /// family's copy follows once it has been checked for later changes.
     @discardableResult
     func undoReminderCompletion(_ plan: ReminderUndoPlan, deletingRecord: Bool) async throws -> ReminderItem {
+        let changedIDs = [plan.completed.id] + (plan.record.map { [$0.id] } ?? [])
+        beginChange(changedIDs)
+        defer { endChange(changedIDs) }
         guard !plan.recordIsAmbiguous else { throw ReminderUndoError.ambiguousRecord }
         guard let index = reminders.firstIndex(where: { $0.id == plan.completed.id }),
               let restored = ReminderUndo.restoring(
@@ -1062,6 +1260,7 @@ final class AppStore {
         let deletedRecord = deletingRecord
             ? try plan.recordToDelete(records: records, reminders: reminders) : nil
 
+        writesInProgress += 1
         // Applied before the first suspension, so a second tap finds nothing
         // left to undo.
         reminders[index] = restored
@@ -1076,11 +1275,14 @@ final class AppStore {
                 try await healthRecordRepository?.save(detached)
                 keptRecord = (complete, detached)
             }
+            writesInProgress -= 1
         } catch {
             try? await reminderRepository?.save(original)
             if let rollbackIndex = reminders.firstIndex(where: { $0.id == original.id }) {
                 reminders[rollbackIndex] = original
             }
+            // Only now is what others may read true again.
+            writesInProgress -= 1
             throw error
         }
         if let deletedRecord {
@@ -1109,6 +1311,9 @@ final class AppStore {
     }
 
     func deleteReminder(id: UUID) async throws {
+        let changedIDs = [id]
+        beginChange(changedIDs)
+        defer { endChange(changedIDs) }
         let deletedReminder = reminders.first { $0.id == id }
         let familyLocation: FamilyShareLocation? = if let deletedReminder {
             await FamilySharingService.shared.ownedMutationLocation(for: deletedReminder.petID)
@@ -1219,6 +1424,9 @@ final class AppStore {
     }
 
     private func persistUpdatedPet(_ pet: Pet, replacing basePet: Pet) async throws {
+        let changedIDs = [pet.id]
+        beginChange(changedIDs)
+        defer { endChange(changedIDs) }
         try await petRepository?.save(pet)
         replaceListed(pet)
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: pet.id) {
@@ -1288,7 +1496,8 @@ final class AppStore {
         intervalValue: Int?,
         advanceDays: [Int],
         isEnabled: Bool,
-        lastCompletedAt: Date?
+        lastCompletedAt: Date?,
+        keepingDueAt originalDueAt: Date? = nil
     ) throws -> ReminderItem {
         guard pets.contains(where: { $0.id == petID && $0.isActiveProfile }) else {
             throw ReminderValidationError.petNotFound
@@ -1297,7 +1506,9 @@ final class AppStore {
         guard !trimmedTitle.isEmpty else {
             throw ReminderValidationError.titleRequired
         }
-        guard dueAt >= Calendar.current.startOfDay(for: Date()) else {
+        // An overdue reminder may be renamed without giving up its date.
+        guard dueAt >= Calendar.current.startOfDay(for: Date())
+            || originalDueAt.map({ Calendar.current.isDate(dueAt, inSameDayAs: $0) }) == true else {
             throw ReminderValidationError.dateInPast
         }
         if scheduleType != .oneOff {
@@ -1317,7 +1528,7 @@ final class AppStore {
             sourceRecordID: sourceRecordID,
             title: trimmedTitle,
             kind: kind,
-            dueAt: dueAt,
+            dueAt: MonthlyAnchor.picked(dueAt, replacing: originalDueAt),
             scheduleType: scheduleType,
             intervalValue: scheduleType == .oneOff ? nil : intervalValue,
             advanceDays: normalizedAdvanceDays,

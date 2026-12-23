@@ -33,6 +33,11 @@ enum MarketingDemoData {
             forKey: AppUnitSystem.storageKey
         )
 
+        if isTodayScene {
+            installTodayScene(in: container)
+            return
+        }
+
         let context = ModelContext(container)
         let calendar = Calendar(identifier: .gregorian)
         let today = calendar.startOfDay(for: Date())
@@ -221,6 +226,7 @@ enum MarketingDemoData {
         guard PersistenceController.isMarketingDemo else {
             return FamilySharingStore()
         }
+        if isTodayScene { return makeTodayFamilyStore() }
         if isCreativeAssetScene {
             return FamilySharingStore(restoredSharedPets: [])
         }

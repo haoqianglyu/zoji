@@ -45,14 +45,24 @@ struct ReminderRowAction: View {
     let sharedPet: FamilySharedPet?
     let flow: ReminderCompletionFlow
 
+    /// Ticked today for an earlier day: done, not waiting to be done again.
+    private var wasTickedToday: Bool {
+        guard let snapshot = store.recentCompletions(with: familyStore)[reminder.id],
+              Date.isSameMoment(snapshot.completed.lastCompletedAt, reminder.lastCompletedAt),
+              let tomorrow = Calendar.current.date(
+                  byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())
+              ) else { return false }
+        return reminder.dueAt >= tomorrow && snapshot.tappedAt.map(Calendar.current.isDateInToday) == true
+    }
+
     var body: some View {
         if flow.isBusy(reminder) {
             ProgressView()
                 .controlSize(.small)
                 .frame(minWidth: 48)
-        } else if !reminder.isCompletionLocked() {
+        } else if !reminder.isCompletionLocked(), !wasTickedToday {
             Button(L10n.string("完成")) {
-                flow.requestCompletion(reminder, sharedPet: sharedPet, store: store, familyStore: familyStore)
+                flow.complete(reminder, sharedPet: sharedPet, store: store, familyStore: familyStore)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)

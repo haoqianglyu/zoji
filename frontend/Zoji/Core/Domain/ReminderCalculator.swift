@@ -33,13 +33,29 @@ enum ReminderCalculator {
 
 /// One local notification of a reminder.
 struct PlannedReminderNotification: Equatable, Sendable {
-    let reminderID: UUID
-    let petID: UUID
+    let reminder: ReminderItem
     let petName: String
-    let title: String
     /// Positive values are days before the due date; negative values are days overdue.
     let advanceDay: Int
     let alertAt: Date
+    /// Whether this device may tick the reminder off.
+    var canComplete = true
+    /// The extra alert after "remind me later".
+    var isSnooze = false
+
+    /// Not one of the first three repeats of something due within two months.
+    fileprivate(set) var isExtraRepeat = false
+
+    var reminderID: UUID { reminder.id }
+
+    fileprivate var key: String { "\(reminderID.uuidString).\(isSnooze ? "later" : String(advanceDay))" }
+}
+
+/// A pet that someone else shares, whose reminders ring on this device as well.
+struct FamilyAlertSource: Equatable, Sendable {
+    let petName: String
+    let canComplete: Bool
+    let reminders: [ReminderItem]
 }
 
 /// Decides which notifications to schedule. iOS keeps at most 64 per app, so all
@@ -61,31 +77,77 @@ enum ReminderNotificationPlanner {
     static func plan(
         for reminders: [ReminderItem],
         petNames: [UUID: String],
+        family: [FamilyAlertSource] = [],
+        snoozes: [ReminderSnooze] = [],
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> Plan {
-        let candidates = reminders.flatMap { reminder -> [PlannedReminderNotification] in
-            guard reminder.isEnabled, let petName = petNames[reminder.petID] else { return [] }
-            return alertDays(for: reminder, now: now, calendar: calendar).map { day in
-                PlannedReminderNotification(
-                    reminderID: reminder.id,
-                    petID: reminder.petID,
-                    petName: petName,
-                    title: reminder.title,
+        let own = reminders.compactMap { reminder in
+            petNames[reminder.petID].map { Source(reminder: reminder, petName: $0, canComplete: true) }
+        }
+        let ownIDs = Set(own.map(\.reminder.id))
+        let shared = family.flatMap { source in
+            source.reminders.filter { !ownIDs.contains($0.id) }.map {
+                Source(reminder: $0, petName: source.petName, canComplete: source.canComplete)
+            }
+        }
+        let candidates = (own + shared).filter(\.reminder.isEnabled).flatMap { source in
+            let horizon = calendar.date(byAdding: .month, value: 2, to: now) ?? now
+            var repeats = 0
+            let days = alertDays(for: source.reminder, now: now, calendar: calendar).map { day in
+                var alert = PlannedReminderNotification(
+                    reminder: source.reminder,
+                    petName: source.petName,
                     advanceDay: day.advanceDay,
-                    alertAt: day.alertAt
+                    alertAt: day.alertAt,
+                    canComplete: source.canComplete
+                )
+                if day.advanceDay < 0 { repeats += 1 }
+                alert.isExtraRepeat = repeats > 3 || repeats > 0 && source.reminder.dueAt > horizon
+                return alert
+            }
+            let later = snoozes.first { $0.isWaiting(for: source.reminder, now: now) }.map { snooze in
+                PlannedReminderNotification(
+                    reminder: source.reminder,
+                    petName: source.petName,
+                    advanceDay: -daysOverdue(source.reminder, at: snooze.alertAt, calendar: calendar),
+                    alertAt: snooze.alertAt,
+                    canComplete: source.canComplete,
+                    isSnooze: true
                 )
             }
+            return days + (later.map { [$0] } ?? [])
         }
         let sorted = candidates.sorted {
             // A fixed order among simultaneous alerts, so the choice is stable.
             ($0.alertAt, -$0.advanceDay, $0.reminderID.uuidString)
                 < ($1.alertAt, -$1.advanceDay, $1.reminderID.uuidString)
         }
+        // Whoever asked to be reminded later is, whatever else is due before.
+        let later = sorted.filter(\.isSnooze).prefix(maximumCount)
+        let others = sorted.filter { !$0.isSnooze }
+        let slots = maximumCount - later.count
+        // No first alert has to wait for the repeats of something else. What is
+        // left over goes to the repeats that come first.
+        let ordered = others.filter { !$0.isExtraRepeat } + others.filter(\.isExtraRepeat)
+        let planned = Set((later + ordered.prefix(slots)).map(\.key))
         return Plan(
-            notifications: Array(sorted.prefix(maximumCount)),
-            leavesOutAlerts: sorted.dropFirst(maximumCount).contains { $0.advanceDay >= 0 }
+            notifications: sorted.filter { planned.contains($0.key) },
+            leavesOutAlerts: ordered.dropFirst(slots).contains { $0.advanceDay >= 0 }
         )
+    }
+
+    private struct Source {
+        let reminder: ReminderItem
+        let petName: String
+        let canComplete: Bool
+    }
+
+    /// Calendar days, so an alert put off until the next morning says one day.
+    private static func daysOverdue(_ reminder: ReminderItem, at date: Date, calendar: Calendar) -> Int {
+        max(0, calendar.dateComponents(
+            [.day], from: calendar.startOfDay(for: reminder.dueAt), to: calendar.startOfDay(for: date)
+        ).day ?? 0)
     }
 
     /// The chosen days before and on the due date, then 1, 3 and 7 days after it
@@ -155,36 +217,17 @@ struct LocalReminderNotificationScheduler: ReminderNotificationScheduling, @unch
     }
 
     private func identifier(for notification: PlannedReminderNotification) -> String {
-        "\(identifierPrefix)\(notification.reminderID.uuidString).\(notification.advanceDay)"
+        identifierPrefix + notification.key
     }
 
     private func request(for notification: PlannedReminderNotification) -> UNNotificationRequest {
-        let petName = notification.petName
-        let advanceDay = notification.advanceDay
-        let content = UNMutableNotificationContent()
-        let localizedReminderTitle = L10n.dynamic(notification.title)
-        content.title = L10n.string("Zoji 健康提醒")
-        content.body = if advanceDay < 0 {
-            L10n.usesEnglish
-                ? "\(petName)’s “\(localizedReminderTitle)” is \(-advanceDay) \(advanceDay == -1 ? "day" : "days") overdue"
-                : "\(petName) 的“\(localizedReminderTitle)”已逾期 \(-advanceDay) 天"
-        } else if advanceDay == 0 {
-            String(
-                localized: "今天该为 \(petName) 安排：\(localizedReminderTitle)",
-                locale: L10n.locale
-            )
-        } else {
-            String(
-                localized: "\(petName) 的“\(localizedReminderTitle)”还有 \(advanceDay) 天",
-                locale: L10n.locale
-            )
-        }
-        content.sound = .default
-        content.userInfo = [
-            "reminderID": notification.reminderID.uuidString,
-            "petID": notification.petID.uuidString
-        ]
-
+        let content = ReminderNotificationContent.make(
+            reminder: notification.reminder,
+            petName: notification.petName,
+            advanceDay: notification.advanceDay,
+            alertAt: notification.alertAt,
+            canComplete: notification.canComplete
+        )
         let components = Calendar.current.dateComponents(
             [.year, .month, .day, .hour, .minute],
             from: notification.alertAt
