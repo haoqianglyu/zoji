@@ -113,7 +113,7 @@ private struct CurrencyCosts: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(RegionalFormat.currencyString(minorUnits: group.totalMinorUnits, code: group.code))
+            Text(RegionalFormat.shortCurrencyString(minorUnits: group.totalMinorUnits, code: group.code))
                 .font(.system(.largeTitle, design: .rounded, weight: .heavy))
                 .minimumScaleFactor(0.6)
             ForEach(group.kindAmounts) { item in
@@ -121,7 +121,7 @@ private struct CurrencyCosts: View {
                     HStack {
                         Text(item.kind.displayName)
                         Spacer(minLength: 8)
-                        Text(RegionalFormat.currencyString(minorUnits: item.minorUnits, code: group.code))
+                        Text(RegionalFormat.shortCurrencyString(minorUnits: item.minorUnits, code: group.code))
                             .fontWeight(.bold)
                     }
                     .font(.subheadline)

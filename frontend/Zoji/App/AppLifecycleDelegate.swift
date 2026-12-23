@@ -28,6 +28,15 @@ enum ReminderNotificationRouter {
     }
 }
 
+/// Ordinary iPhones stay upright. A foldable opens on a nearly square display
+/// that is used both ways round, so it may turn.
+enum SupportedOrientations {
+    static func mask(forDisplay size: CGSize) -> UIInterfaceOrientationMask {
+        let ratio = max(size.width, size.height) / max(1, min(size.width, size.height))
+        return ratio < 1.7 ? .allButUpsideDown : .portrait
+    }
+}
+
 final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
     func application(
         _ application: UIApplication,
@@ -35,6 +44,14 @@ final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UN
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        let size = (window?.windowScene?.screen ?? UIScreen.main).nativeBounds.size
+        return SupportedOrientations.mask(forDisplay: size)
     }
 
     func userNotificationCenter(
