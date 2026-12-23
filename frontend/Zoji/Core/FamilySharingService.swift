@@ -312,6 +312,9 @@ enum FamilyPendingChangeKind: String, Codable, Sendable {
     /// Exists only in this device's queue. On the server an undo is an ordinary
     /// change to the reminder and an ordinary deletion of the record.
     case undoReminderCompletion
+    /// Exists only in this device's queue. On the server it is an ordinary
+    /// change to the reminder and to the record.
+    case moveReminderCompletion
 }
 
 struct FamilyPendingChange: Codable, Identifiable, Sendable {
@@ -391,6 +394,7 @@ struct FamilyPendingChange: Codable, Identifiable, Sendable {
         case .saveReminder, .deleteReminder: return "\(scope)|reminder|\(entityID)"
         case .completeReminder: return "\(scope)|completion|\(healthRecord?.id.uuidString ?? id.uuidString)"
         case .undoReminderCompletion: return "\(scope)|undo-completion|\(id)"
+        case .moveReminderCompletion: return "\(scope)|move-completion|\(id)"
         }
     }
 
@@ -469,6 +473,21 @@ struct FamilyPendingChange: Codable, Identifiable, Sendable {
              petID: current.petID, entityID: current.id, pet: nil, basePet: nil,
              healthRecord: record?.withoutAttachmentData(), baseHealthRecord: nil,
              reminder: restored, baseReminder: current)
+    }
+
+    /// `baseReminder` and `baseHealthRecord` are what the server must still have.
+    static func moveCompletion(
+        expecting current: ReminderItem,
+        to moved: ReminderItem,
+        seen record: HealthRecord?,
+        moved movedRecord: HealthRecord?,
+        at location: FamilyShareLocation
+    ) -> Self {
+        Self(id: UUID(), createdAt: Date(), kind: .moveReminderCompletion, location: location,
+             petID: current.petID, entityID: current.id, pet: nil, basePet: nil,
+             healthRecord: movedRecord?.withoutAttachmentData(),
+             baseHealthRecord: record?.withoutAttachmentData(),
+             reminder: moved, baseReminder: current)
     }
 }
 
@@ -592,7 +611,7 @@ actor FamilySharingLocalStore {
         guard change.kind == .saveReminder,
               let index = pendingChanges.firstIndex(where: { $0.id == earlier.id }) else { return false }
         return pendingChanges[index...].contains {
-            ($0.kind == .completeReminder || $0.kind == .undoReminderCompletion)
+            [.completeReminder, .undoReminderCompletion, .moveReminderCompletion].contains($0.kind)
                 && $0.location == change.location && $0.entityID == change.entityID
         }
     }
@@ -632,6 +651,35 @@ actor FamilySharingLocalStore {
     ///
     /// - Returns: `false` when the completion may have been sent, or when a
     ///   later queued edit builds on it. The undo then has to be queued.
+    /// Rewrites a completion that is still waiting in the queue, so the family
+    /// only ever sees it on the right day.
+    func moveUnsentCompletion(_ move: FamilyPendingChange) throws -> Bool {
+        try loadIfNeeded()
+        guard let moved = move.reminder,
+              let index = pendingChanges.firstIndex(where: {
+                  $0.kind == .completeReminder && $0.location == move.location && $0.entityID == move.entityID
+                      && Date.isSameMoment($0.reminder?.lastCompletedAt, move.baseReminder?.lastCompletedAt)
+              }) else { return false }
+        let completion = pendingChanges[index]
+        let isBuiltUpon = pendingChanges[(index + 1)...].contains {
+            $0.location == move.location
+                && ($0.entityID == move.entityID || $0.entityID == completion.healthRecord?.id)
+        }
+        guard !possiblySentIDs.contains(completion.id), !isBuiltUpon,
+              let base = completion.baseReminder,
+              let record = move.healthRecord, record.id == completion.healthRecord?.id else { return false }
+        pendingChanges[index] = FamilyPendingChange.complete(
+            moved, replacing: base, record: record, at: completion.location
+        )
+        do {
+            try persistPendingChanges()
+        } catch {
+            pendingChanges[index] = completion
+            throw error
+        }
+        return true
+    }
+
     func cancelUnsentCompletion(reversedBy undo: FamilyPendingChange) throws -> Bool {
         try loadIfNeeded()
         guard let completedAt = undo.baseReminder?.lastCompletedAt,
@@ -1691,6 +1739,8 @@ actor FamilySharingService {
                 deleting: change.healthRecord,
                 location: change.location
             )
+        case .moveReminderCompletion:
+            return try await uploadReminderCompletionMove(change)
         }
         return nil
     }
@@ -2168,6 +2218,59 @@ actor FamilySharingService {
     /// Reverses a completion on the family's copy, unless anyone changed it
     /// since. If the deletion at the end fails, the change stays queued and the
     /// next attempt finishes it.
+    private func uploadReminderCompletionMove(_ change: FamilyPendingChange) async throws -> ReminderUndoRefusal? {
+        guard let moved = change.reminder, let expected = change.baseReminder else {
+            throw FamilySharingError.invalidPayload
+        }
+        let zoneID = change.location.zoneID
+        let database = database(for: change.location.databaseScope)
+        for attempt in 0 ..< 2 {
+            guard let cloudReminder = try await existingRecord(
+                id: Self.reminderID(for: moved.id, zoneID: zoneID), in: database
+            ), let data = cloudReminder[RecordSchema.bodyData] as? Data else { return .dayNotChanged }
+            var cloudRecord: CKRecord?
+            var serverRecord: HealthRecord?
+            if let seen = change.baseHealthRecord {
+                let zoneRecords = try await fetchAllRecords(
+                    zoneID: zoneID, in: database, desiredKeys: RecordSchema.metadataKeys
+                )
+                cloudRecord = zoneRecords[Self.healthRecordID(for: seen.id, zoneID: zoneID)]
+                serverRecord = try healthRecordMetadata(id: seen.id, zoneID: zoneID, from: zoneRecords)
+            }
+            switch ReminderUndo.resolveMove(
+                server: try decoder.decode(ReminderItem.self, from: data),
+                expected: expected, moved: moved,
+                seenRecord: change.baseHealthRecord, movedRecord: change.healthRecord, serverRecord: serverRecord
+            ) {
+            case .refused: return .dayNotChanged
+            case .alreadyDone: return nil
+            case .apply: break
+            }
+            cloudReminder[RecordSchema.bodyData] = try encoder.encode(moved) as CKRecordValue
+            cloudReminder[RecordSchema.updatedAt] = Date() as CKRecordValue
+            var saving = [cloudReminder]
+            if let cloudRecord, var body = serverRecord, let movedRecord = change.healthRecord {
+                body.occurredAt = movedRecord.occurredAt
+                body.timeZoneIdentifier = movedRecord.timeZoneIdentifier
+                // Attachments are records of their own and stay as they are.
+                body.attachments = []
+                cloudRecord[RecordSchema.bodyData] = try encoder.encode(body) as CKRecordValue
+                cloudRecord[RecordSchema.updatedAt] = Date() as CKRecordValue
+                saving.append(cloudRecord)
+            }
+            do {
+                let result = try await database.modifyRecords(
+                    saving: saving, deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: true
+                )
+                for record in saving { try Self.validateSaveResult(result.saveResults, recordID: record.recordID) }
+                return nil
+            } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
+                continue
+            }
+        }
+        return .dayNotChanged
+    }
+
     private func uploadReminderCompletionUndo(
         expecting expected: ReminderItem,
         restoring restored: ReminderItem,
@@ -3191,6 +3294,7 @@ final class FamilySharingStore {
         // Saving other fields must not bring that older state back.
         var reminder = reminder
         if let baseReminder { reminder.lastCompletedAt = baseReminder.lastCompletedAt }
+        reminder.dueAt = MonthlyAnchor.picked(reminder.dueAt, replacing: baseReminder?.dueAt)
         updated.payload.reminders.removeAll { $0.id == reminder.id }
         updated.payload.reminders.append(reminder)
         try await applyOptimistic(
@@ -3239,8 +3343,8 @@ final class FamilySharingStore {
         return outcome.nextDueAt
     }
 
-    /// Moves a completion made on this device to another day, as two ordinary
-    /// edits, so older versions and the merge rules need nothing new.
+    /// Moves a completion made on this device to another day. The reminder and
+    /// its record travel as one change, which is dropped if anyone touched them.
     func changeReminderCompletion(
         _ plan: ReminderUndoPlan,
         to completedAt: Date,
@@ -3255,21 +3359,28 @@ final class FamilySharingStore {
             throw ReminderUndoError.noLongerLatest
         }
         let current = updated.payload.reminders[index]
-        let changed = try plan.moving(current, to: completedAt)
+        let move = try plan.moving(current, to: completedAt)
+        let changed = move.reminder
         updated.payload.reminders[index] = changed
-
-        var recordChange: FamilyPendingChange?
         if let recordIndex = updated.payload.records.firstIndex(where: { $0.id == plan.record?.id }) {
-            let original = updated.payload.records[recordIndex]
-            var moved = original
-            moved.occurredAt = completedAt
-            moved.timeZoneIdentifier = TimeZone.autoupdatingCurrent.identifier
-            updated.payload.records[recordIndex] = moved
-            recordChange = .save(moved, replacing: original, at: updated.location)
-            await completionHistory.remember(plan.snapshot(completed: changed, record: moved))
+            updated.payload.records[recordIndex].occurredAt = completedAt
+            updated.payload.records[recordIndex].timeZoneIdentifier = TimeZone.autoupdatingCurrent.identifier
         }
-        try await applyOptimistic(updated, change: .save(changed, replacing: current, at: updated.location))
-        if let recordChange { try await applyOptimistic(updated, change: recordChange) }
+        await completionHistory.remember(move.snapshot)
+
+        let change = FamilyPendingChange.moveCompletion(
+            expecting: current, to: changed, seen: plan.record,
+            moved: plan.movedRecord(to: completedAt), at: updated.location
+        )
+        if (try? await localStore.moveUnsentCompletion(change)) == true {
+            replace(updated)
+            if updated.location.databaseScope == .shared {
+                try? await localStore.upsertCachedPet(updated)
+            }
+            startSync()
+        } else {
+            try await applyOptimistic(updated, change: change)
+        }
         return changed
     }
 
@@ -3575,6 +3686,8 @@ final class FamilySharingStore {
                 }
             case .undoReminderCompletion:
                 values[index].payload = Self.applyingUndo(change, to: values[index].payload)
+            case .moveReminderCompletion:
+                values[index].payload = Self.applyingMove(change, to: values[index].payload)
             }
         }
         return sorted(values)
@@ -3602,6 +3715,27 @@ final class FamilySharingStore {
         case .apply(let deletesRecord), .alreadyDone(let deletesRecord):
             payload.reminders[index] = restored
             if deletesRecord { payload.records.removeAll { $0.id == change.healthRecord?.id } }
+        }
+        return payload
+    }
+
+    nonisolated static func applyingMove(
+        _ change: FamilyPendingChange,
+        to payload: FamilyPetSharePayload
+    ) -> FamilyPetSharePayload {
+        guard let moved = change.reminder, let expected = change.baseReminder,
+              let index = payload.reminders.firstIndex(where: { $0.id == expected.id }) else { return payload }
+        let recordIndex = payload.records.firstIndex { $0.id == change.healthRecord?.id }
+        guard ReminderUndo.resolveMove(
+            server: payload.reminders[index], expected: expected, moved: moved,
+            seenRecord: change.baseHealthRecord, movedRecord: change.healthRecord,
+            serverRecord: recordIndex.map { payload.records[$0] }
+        ) == .apply else { return payload }
+        var payload = payload
+        payload.reminders[index] = moved
+        if let recordIndex, let record = change.healthRecord {
+            payload.records[recordIndex].occurredAt = record.occurredAt
+            payload.records[recordIndex].timeZoneIdentifier = record.timeZoneIdentifier
         }
         return payload
     }
