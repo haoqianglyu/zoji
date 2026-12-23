@@ -23,7 +23,7 @@ struct WeightTrendPreviewCard: View {
                         .font(.headline)
                     if let weight = pet.weightKilograms {
                         HStack(spacing: 8) {
-                            Text(RegionalFormat.massString(fromKilograms: weight))
+                            Text(RegionalFormat.massString(fromKilograms: weight, species: pet.species))
                                 .font(.subheadline.weight(.semibold))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.72)
@@ -48,14 +48,14 @@ struct WeightTrendPreviewCard: View {
                     Chart(entries.suffix(8)) { entry in
                         LineMark(
                             x: .value(L10n.string("日期"), entry.measuredAt),
-                            y: .value(L10n.string("体重"), RegionalFormat.displayedMass(fromKilograms: entry.kilograms))
+                            y: .value(L10n.string("体重"), RegionalFormat.displayedMass(fromKilograms: entry.kilograms, species: pet.species))
                         )
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(theme.accent)
 
                         AreaMark(
                             x: .value(L10n.string("日期"), entry.measuredAt),
-                            y: .value(L10n.string("体重"), RegionalFormat.displayedMass(fromKilograms: entry.kilograms))
+                            y: .value(L10n.string("体重"), RegionalFormat.displayedMass(fromKilograms: entry.kilograms, species: pet.species))
                         )
                         .interpolationMethod(.catmullRom)
                         .foregroundStyle(
@@ -89,15 +89,17 @@ struct WeightTrendPreviewCard: View {
 
     private var deltaText: String? {
         guard let deltaKilograms else { return nil }
-        let displayed = RegionalFormat.displayedMass(fromKilograms: abs(deltaKilograms))
+        let displayed = RegionalFormat.displayedMass(fromKilograms: abs(deltaKilograms), species: pet.species)
             .formatted(.number.precision(.fractionLength(0 ... 2)).locale(L10n.locale))
-        let sign = deltaKilograms > 0.000_1 ? "+" : deltaKilograms < -0.000_1 ? "−" : ""
-        return "\(sign)\(displayed) \(RegionalFormat.massUnitSymbol)"
+        let threshold = pet.species == .bird ? 0.000_005 : 0.000_1
+        let sign = deltaKilograms > threshold ? "+" : deltaKilograms < -threshold ? "−" : ""
+        return "\(sign)\(displayed) \(RegionalFormat.massUnitSymbol(for: pet.species))"
     }
 
     private var deltaColor: Color {
         guard let deltaKilograms else { return .secondary }
-        return abs(deltaKilograms) < 0.000_1 ? .secondary : theme.accent
+        let threshold = pet.species == .bird ? 0.000_005 : 0.000_1
+        return abs(deltaKilograms) < threshold ? .secondary : theme.accent
     }
 }
 
@@ -159,6 +161,7 @@ struct WeightTrendView: View {
             WeightEntryEditorView(
                 petID: petID,
                 entry: presentation.entry,
+                species: pet?.species ?? .other,
                 sharedPet: sharedPet
             )
                 .environment(store)
@@ -230,7 +233,7 @@ struct WeightTrendView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("变化曲线")
                             .font(.headline)
-                        Text(RegionalFormat.massUnitSymbol)
+                        Text(RegionalFormat.massUnitSymbol(for: pet?.species))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -348,7 +351,7 @@ struct WeightTrendView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(RegionalFormat.massString(fromKilograms: weight))
+                            Text(RegionalFormat.massString(fromKilograms: weight, species: pet?.species))
                                 .font(.subheadline.weight(.semibold))
                         }
                     }
@@ -376,7 +379,7 @@ struct WeightTrendView: View {
                 .background(theme.accentSoft, in: Circle())
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(RegionalFormat.massString(fromKilograms: entry.kilograms))
+                Text(RegionalFormat.massString(fromKilograms: entry.kilograms, species: pet?.species))
                     .font(.headline)
                 Text(L10n.date(entry.measuredAt, dateStyle: .long, timeStyle: .omitted))
                     .font(.caption)
@@ -415,7 +418,7 @@ struct WeightTrendView: View {
 
     private var currentWeightText: String {
         guard let weight = pet?.weightKilograms else { return L10n.string("待补充") }
-        return RegionalFormat.massString(fromKilograms: weight)
+        return RegionalFormat.massString(fromKilograms: weight, species: pet?.species)
     }
 
     private var overallChangeText: String {
@@ -423,10 +426,11 @@ struct WeightTrendView: View {
               let first = entries.first,
               let last = entries.last else { return "—" }
         let delta = last.kilograms - first.kilograms
-        let displayed = RegionalFormat.displayedMass(fromKilograms: abs(delta))
+        let displayed = RegionalFormat.displayedMass(fromKilograms: abs(delta), species: pet?.species)
             .formatted(.number.precision(.fractionLength(0 ... 2)).locale(L10n.locale))
-        let sign = delta > 0.000_1 ? "+" : delta < -0.000_1 ? "−" : ""
-        return "\(sign)\(displayed) \(RegionalFormat.massUnitSymbol)"
+        let threshold = pet?.species == .bird ? 0.000_005 : 0.000_1
+        let sign = delta > threshold ? "+" : delta < -threshold ? "−" : ""
+        return "\(sign)\(displayed) \(RegionalFormat.massUnitSymbol(for: pet?.species))"
     }
 
     private var chartDomain: ClosedRange<Double> {
@@ -437,7 +441,7 @@ struct WeightTrendView: View {
     }
 
     private func displayedWeight(_ entry: WeightEntry) -> Double {
-        RegionalFormat.displayedMass(fromKilograms: entry.kilograms)
+        RegionalFormat.displayedMass(fromKilograms: entry.kilograms, species: pet?.species)
     }
 
     private func deletePendingEntry() {
@@ -503,6 +507,7 @@ private struct WeightEntryEditorView: View {
 
     let petID: UUID
     let entry: WeightEntry?
+    let species: PetSpecies
     let sharedPet: FamilySharedPet?
 
     @State private var weight: String
@@ -511,12 +516,13 @@ private struct WeightEntryEditorView: View {
     @State private var isSaving = false
     @FocusState private var weightIsFocused: Bool
 
-    init(petID: UUID, entry: WeightEntry?, sharedPet: FamilySharedPet? = nil) {
+    init(petID: UUID, entry: WeightEntry?, species: PetSpecies, sharedPet: FamilySharedPet? = nil) {
         self.petID = petID
         self.entry = entry
+        self.species = species
         self.sharedPet = sharedPet
         _weight = State(initialValue: entry.map {
-            RegionalFormat.massInputString(fromKilograms: $0.kilograms)
+            RegionalFormat.massInputString(fromKilograms: $0.kilograms, species: species)
         } ?? "")
         _measuredAt = State(initialValue: entry?.measuredAt ?? Date())
     }
@@ -531,7 +537,7 @@ private struct WeightEntryEditorView: View {
                                 .keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
                                 .focused($weightIsFocused)
-                            Text(RegionalFormat.massUnitSymbol)
+                            Text(RegionalFormat.massUnitSymbol(for: species))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -573,10 +579,16 @@ private struct WeightEntryEditorView: View {
 
     private func save() {
         guard let displayedValue = RegionalFormat.parseNumber(weight) else {
-            errorMessage = L10n.string("请输入正确的体重，例如 4.5。")
+            errorMessage = species == .bird
+                ? L10n.string("请输入正确的克数，例如 35.5。")
+                : L10n.string("请输入正确的体重，例如 4.5。")
             return
         }
-        let kilograms = RegionalFormat.kilograms(fromDisplayedMass: displayedValue)
+        let kilograms = RegionalFormat.kilograms(fromDisplayedMass: displayedValue, species: species)
+        if species == .bird, !(kilograms > 0 && kilograms <= 200) {
+            errorMessage = L10n.string("请检查体重数值，单位为克（g）。")
+            return
+        }
         isSaving = true
         Task {
             defer { isSaving = false }

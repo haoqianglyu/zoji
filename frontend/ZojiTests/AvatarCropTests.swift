@@ -6,6 +6,18 @@ import XCTest
 
 final class AvatarCropTests: XCTestCase {
     @MainActor
+    func testPresetAvatarResourcesAreBundledAndSpeciesMatchBreedCatalog() throws {
+        XCTAssertEqual(Set(PetAvatarPreset.all.map(\.id)).count, PetAvatarPreset.all.count)
+        for preset in PetAvatarPreset.all {
+            let image = try XCTUnwrap(UIImage(named: preset.assetName), preset.assetName)
+            XCTAssertEqual(image.size.width, image.size.height, preset.assetName)
+            XCTAssertGreaterThanOrEqual(image.size.width, 512, preset.assetName)
+            XCTAssertTrue(PetBreedCatalog.breeds(for: preset.species).contains(preset.breed), preset.id)
+        }
+        XCTAssertFalse(PetAvatarPreset.all.filter { $0.species == .bird }.isEmpty)
+    }
+
+    @MainActor
     func testOffCenterCropExportsOnlyTheSelectedRegion() throws {
         let image = stripedImage(size: CGSize(width: 600, height: 200))
         let data = try XCTUnwrap(AvatarImageProcessor.crop(image, to: CGRect(x: 400, y: 0, width: 200, height: 200)))

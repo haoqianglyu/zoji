@@ -1112,7 +1112,7 @@ struct FamilySharedPetDetailView: View {
                     LabeledContent("生日", value: L10n.date(birthday, dateStyle: .long, timeStyle: .omitted))
                 }
                 if let weight = sharedPet.pet.weightKilograms {
-                    LabeledContent("体重", value: RegionalFormat.massString(fromKilograms: weight))
+                    LabeledContent("体重", value: RegionalFormat.massString(fromKilograms: weight, species: sharedPet.pet.species))
                 }
                 if sharedPet.canEdit {
                     Button {
