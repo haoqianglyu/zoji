@@ -42,6 +42,12 @@
 		B10000000000000000000029 /* AvatarCropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000029 /* AvatarCropView.swift */; };
 		B1000000000000000000002A /* AvatarCropTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000002A /* AvatarCropTests.swift */; };
 		B683FAB085992DFF561438E0 /* Pods_ZojiTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D9C8A869DEDF052FDBAA562 /* Pods_ZojiTests.framework */; };
+		B30260000000000000000001 /* ReminderUndo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000001 /* ReminderUndo.swift */; };
+		B30260000000000000000002 /* ReminderBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000002 /* ReminderBanner.swift */; };
+		B30260000000000000000003 /* ReminderText.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000003 /* ReminderText.swift */; };
+		B30260000000000000000004 /* ReminderCompletionFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000004 /* ReminderCompletionFlow.swift */; };
+		B30260000000000000000005 /* ReminderCompletionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000005 /* ReminderCompletionViews.swift */; };
+		B30260000000000000000006 /* ReminderUndoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30260000000000000000006 /* ReminderUndoTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -100,6 +106,12 @@
 		F20000000000000000000001 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		F20000000000000000000002 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		F20000000000000000000003 /* Secrets.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig.example; sourceTree = "<group>"; };
+		F30260000000000000000001 /* ReminderUndo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderUndo.swift; sourceTree = "<group>"; };
+		F30260000000000000000002 /* ReminderBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderBanner.swift; sourceTree = "<group>"; };
+		F30260000000000000000003 /* ReminderText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderText.swift; sourceTree = "<group>"; };
+		F30260000000000000000004 /* ReminderCompletionFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionFlow.swift; sourceTree = "<group>"; };
+		F30260000000000000000005 /* ReminderCompletionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionViews.swift; sourceTree = "<group>"; };
+		F30260000000000000000006 /* ReminderUndoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderUndoTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -201,6 +213,7 @@
 			children = (
 				F10000000000000000000004 /* Models.swift */,
 				F10000000000000000000005 /* ReminderCalculator.swift */,
+				F30260000000000000000001 /* ReminderUndo.swift */,
 				F1000000000000000000001E /* DataBackup.swift */,
 			);
 			path = Domain;
@@ -236,6 +249,7 @@
 			isa = PBXGroup;
 			children = (
 				G1000000000000000000000A /* Home */,
+				G30260000000000000000001 /* Reminders */,
 				G1000000000000000000000B /* Records */,
 				G1000000000000000000000C /* Hospitals */,
 				G1000000000000000000000F /* Profile */,
@@ -274,6 +288,7 @@
 			isa = PBXGroup;
 			children = (
 				F10000000000000000000010 /* ReminderCalculatorTests.swift */,
+				F30260000000000000000006 /* ReminderUndoTests.swift */,
 				F1000000000000000000001F /* PersistenceRepositoryTests.swift */,
 				F1000000000000000000002A /* AvatarCropTests.swift */,
 			);
@@ -315,6 +330,17 @@
 				F20000000000000000000003 /* Secrets.xcconfig.example */,
 			);
 			path = Config;
+			sourceTree = "<group>";
+		};
+		G30260000000000000000001 /* Reminders */ = {
+			isa = PBXGroup;
+			children = (
+				F30260000000000000000002 /* ReminderBanner.swift */,
+				F30260000000000000000003 /* ReminderText.swift */,
+				F30260000000000000000004 /* ReminderCompletionFlow.swift */,
+				F30260000000000000000005 /* ReminderCompletionViews.swift */,
+			);
+			path = Reminders;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -486,6 +512,11 @@
 				B10000000000000000000009 /* AppTheme.swift in Sources */,
 				B1000000000000000000000A /* ZojiCard.swift in Sources */,
 				B1000000000000000000000B /* HomeView.swift in Sources */,
+				B30260000000000000000001 /* ReminderUndo.swift in Sources */,
+				B30260000000000000000002 /* ReminderBanner.swift in Sources */,
+				B30260000000000000000003 /* ReminderText.swift in Sources */,
+				B30260000000000000000004 /* ReminderCompletionFlow.swift in Sources */,
+				B30260000000000000000005 /* ReminderCompletionViews.swift in Sources */,
 				B10000000000000000000025 /* WeightTrendView.swift in Sources */,
 				B10000000000000000000026 /* MedicalRecordRecognitionService.swift in Sources */,
 				B1000000000000000000000C /* RecordsView.swift in Sources */,
@@ -503,6 +534,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B10000000000000000000010 /* ReminderCalculatorTests.swift in Sources */,
+				B30260000000000000000006 /* ReminderUndoTests.swift in Sources */,
 				B1000000000000000000001F /* PersistenceRepositoryTests.swift in Sources */,
 				B1000000000000000000002A /* AvatarCropTests.swift in Sources */,
 			);

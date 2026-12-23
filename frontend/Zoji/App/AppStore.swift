@@ -44,6 +44,7 @@ final class AppStore {
     @ObservationIgnored private let healthRecordRepository: (any HealthRecordRepository)?
     @ObservationIgnored private let reminderRepository: (any ReminderRepository)?
     @ObservationIgnored private let notificationScheduler: any ReminderNotificationScheduling
+    @ObservationIgnored private let completionHistory: ReminderCompletionHistory
     @ObservationIgnored private var hasLoadedPersistedPets = false
     @ObservationIgnored private var hasLoadedPersistedRecords = false
     @ObservationIgnored private var hasLoadedPersistedReminders = false
@@ -59,7 +60,8 @@ final class AppStore {
         petRepository: (any PetRepository)? = nil,
         healthRecordRepository: (any HealthRecordRepository)? = nil,
         reminderRepository: (any ReminderRepository)? = nil,
-        notificationScheduler: any ReminderNotificationScheduling = NoOpReminderNotificationScheduler()
+        notificationScheduler: any ReminderNotificationScheduling = NoOpReminderNotificationScheduler(),
+        completionHistory: ReminderCompletionHistory = .shared
     ) {
         self.selectedPetID = selectedPetID
         self.pets = pets
@@ -70,6 +72,7 @@ final class AppStore {
         self.healthRecordRepository = healthRecordRepository
         self.reminderRepository = reminderRepository
         self.notificationScheduler = notificationScheduler
+        self.completionHistory = completionHistory
     }
 
     var selectedPet: Pet? {
@@ -845,6 +848,11 @@ final class AppStore {
             throw error
         }
         records.append(completionRecord)
+        await completionHistory.remember(ReminderCompletionSnapshot(
+            before: originalReminder,
+            completed: reminder,
+            record: completionRecord
+        ))
         if reminder.isEnabled {
             await scheduleNotifications(for: reminder, requestingAuthorization: false)
         } else {
@@ -863,6 +871,81 @@ final class AppStore {
         return nextDueAt
     }
 
+    func reminderUndoPlan(for reminderID: UUID) async -> ReminderUndoPlan? {
+        let snapshot = await completionHistory.snapshot(reminderID: reminderID)
+        guard let reminder = reminders.first(where: { $0.id == reminderID }) else { return nil }
+        return ReminderUndoPlan(reminder: reminder, records: records, reminders: reminders, snapshot: snapshot)
+    }
+
+    func reminder(completedBy record: HealthRecord) async -> ReminderItem? {
+        let snapshot = await completionHistory.snapshot(recordID: record.id)
+        return ReminderUndo.reminder(completedBy: record, in: reminders, snapshot: snapshot)
+    }
+
+    /// Takes back the completion described by `plan`: the reminder, the record
+    /// and the notifications. The owner may take back anyone's completion; the
+    /// family's copy follows once it has been checked for later changes.
+    @discardableResult
+    func undoReminderCompletion(_ plan: ReminderUndoPlan, deletingRecord: Bool) async throws -> ReminderItem {
+        guard let index = reminders.firstIndex(where: { $0.id == plan.completed.id }),
+              let restored = ReminderUndo.restoring(
+                  reminders[index],
+                  completed: plan.completed,
+                  before: plan.before
+              ) else {
+            throw ReminderUndoError.noLongerLatest
+        }
+        let original = reminders[index]
+        let deletedRecord = deletingRecord && !plan.recordIsReferenced ? plan.record : nil
+
+        // Applied before the first suspension, so a second tap finds nothing
+        // left to undo.
+        reminders[index] = restored
+        var keptRecord: (original: HealthRecord, detached: HealthRecord)?
+        do {
+            try await reminderRepository?.save(restored)
+            if let deletedRecord {
+                try await healthRecordRepository?.delete(recordID: deletedRecord.id)
+            } else if let record = plan.record,
+                      let complete = try await healthRecordWithAttachments(id: record.id),
+                      let detached = complete.detachedFromReminderCompletion() {
+                try await healthRecordRepository?.save(detached)
+                keptRecord = (complete, detached)
+            }
+        } catch {
+            try? await reminderRepository?.save(original)
+            if let rollbackIndex = reminders.firstIndex(where: { $0.id == original.id }) {
+                reminders[rollbackIndex] = original
+            }
+            throw error
+        }
+        if let deletedRecord {
+            records.removeAll { $0.id == deletedRecord.id }
+        } else if let keptRecord, let index = records.firstIndex(where: { $0.id == keptRecord.detached.id }) {
+            records[index] = Self.withoutAttachmentData(keptRecord.detached)
+        }
+        await completionHistory.forget(reminderID: restored.id)
+        if restored.isEnabled {
+            await scheduleNotifications(for: restored, requestingAuthorization: false)
+        } else {
+            await notificationScheduler.removeNotifications(reminderID: restored.id)
+        }
+        if let location = await FamilySharingService.shared.ownedMutationLocation(for: restored.petID) {
+            await enqueueFamilyUndo(.undoCompletion(
+                expecting: original,
+                restoring: restored,
+                deleting: deletedRecord,
+                at: location
+            ))
+            if let keptRecord {
+                await enqueueFamilyChange(
+                    .save(keptRecord.detached, replacing: keptRecord.original, at: location)
+                )
+            }
+        }
+        return restored
+    }
+
     func deleteReminder(id: UUID) async throws {
         let deletedReminder = reminders.first { $0.id == id }
         let familyLocation: FamilyShareLocation? = if let deletedReminder {
@@ -871,9 +954,20 @@ final class AppStore {
         try await reminderRepository?.delete(reminderID: id)
         await notificationScheduler.removeNotifications(reminderID: id)
         reminders.removeAll { $0.id == id }
+        await completionHistory.forget(reminderID: id)
         if let deletedReminder, let familyLocation {
             await enqueueFamilyChange(.delete(deletedReminder, at: familyLocation))
         }
+    }
+
+    private func enqueueFamilyUndo(_ change: FamilyPendingChange) async {
+        do {
+            // A completion that never left this device needs no undo.
+            if try await FamilySharingLocalStore.shared.cancelUnsentCompletion(reversedBy: change) { return }
+        } catch {
+            // Queued below instead, which has the same result.
+        }
+        await enqueueFamilyChange(change)
     }
 
     private func enqueueFamilyChange(_ change: FamilyPendingChange) async {

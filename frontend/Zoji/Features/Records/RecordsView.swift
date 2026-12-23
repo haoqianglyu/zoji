@@ -32,6 +32,7 @@ struct RecordsView: View {
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
     @Environment(\.appColorTheme) private var theme
+    @State private var completionFlow = ReminderCompletionFlow()
     @State private var query = ""
     @State private var editor: HealthRecordEditorPresentation?
     @State private var lifeEditor: HealthRecordEditorPresentation?
@@ -215,6 +216,7 @@ struct RecordsView: View {
                 placement: .navigationBarDrawer(displayMode: .always),
                 prompt: "搜索文字、类型或地点"
             )
+            .reminderCompletionFlow(completionFlow)
             .navigationTitle("记录")
             .navigationDestination(isPresented: $isMarketingHealthRecordPresented) {
                 let recordID = UUID(uuidString: "C0C2F7A3-2E88-4F7C-9404-7C811914E001")!
@@ -2329,6 +2331,8 @@ struct HealthRecordDetailView: View {
     @State private var isConfirmingDeletion = false
     @State private var loadedRecord: HealthRecord?
     @State private var hasLoadedAttachmentData = false
+    @State private var completionFlow = ReminderCompletionFlow()
+    @State private var completedReminder: ReminderItem?
 
     private var record: HealthRecord? {
         loadedRecord ?? store.records.first { $0.id == recordID }
@@ -2387,6 +2391,13 @@ struct HealthRecordDetailView: View {
                         }
                     }
 
+                    ReminderCompletionRecordSection(
+                        sharedPet: nil,
+                        flow: completionFlow,
+                        onUndone: { dismiss() },
+                        reminder: completedReminder
+                    )
+
                     if hasLoadedAttachmentData, !record.attachments.isEmpty {
                         Section(record.kind == .life ? "照片" : "附件") {
                             LazyVGrid(
@@ -2410,6 +2421,10 @@ struct HealthRecordDetailView: View {
                 }
                 .scrollContentBackground(.hidden)
                 .background(theme.background)
+                .task(id: store.reminders.map(\.lastCompletedAt)) {
+                    completedReminder = await store.reminder(completedBy: record)
+                }
+                .reminderCompletionFlow(completionFlow, showsBanner: false)
                 .navigationTitle(record.kind == .life ? "生活记录" : "记录详情")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
