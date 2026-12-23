@@ -3107,8 +3107,10 @@ final class FamilySharingStore {
             // Legacy snapshot migration is maintenance work. It must not block
             // the visible sharing-state check with another full CloudKit pass.
             ownedShareMigrationTask?.cancel()
-            // Read before the old snapshot is applied to the local records, and
-            // only for these pets, because it reads all of their attachments.
+            // An old snapshot must not replace local edits that the migration is
+            // about to upload, so these pets are applied from the next refresh
+            // on. Only their attachments are read here.
+            for petID in owned.unmigratedPetIDs { ownedZoneStates.removeValue(forKey: petID) }
             var unmigratedPayloads: [FamilyPetSharePayload] = []
             for pet in privatePets where owned.unmigratedPetIDs.contains(pet.id) {
                 if let payload = try? await loadPayload(pet) { unmigratedPayloads.append(payload) }
