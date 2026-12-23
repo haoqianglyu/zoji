@@ -1,0 +1,1139 @@
+import PDFKit
+import PhotosUI
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+struct HealthRecordEditorPresentation: Identifiable {
+    let id = UUID()
+    let record: HealthRecord?
+    let petID: UUID
+    let sharedPet: FamilySharedPet?
+
+    init(record: HealthRecord?, petID: UUID, sharedPet: FamilySharedPet? = nil) {
+        self.record = record
+        self.petID = petID
+        self.sharedPet = sharedPet
+    }
+}
+
+struct HealthRecordEditorView: View {
+    @Environment(\.appColorTheme) private var theme
+
+    private enum SelectionSheet: String, Identifiable {
+        case pet
+        case recordKind
+        case currency
+
+        var id: String { rawValue }
+    }
+
+    private enum FocusedField: Hashable {
+        case title
+        case details
+        case provider
+        case cost
+    }
+
+    @Environment(AppStore.self) private var store
+    @Environment(FamilySharingStore.self) private var familyStore
+    @Environment(\.dismiss) private var dismiss
+
+    let record: HealthRecord?
+    private let sharedPet: FamilySharedPet?
+    @State private var petID: UUID
+    @State private var kind: RecordKind
+    @State private var title: String
+    @State private var occurredAt: Date
+    @State private var providerName: String
+    @State private var costAmount: String
+    @State private var currencyCode: String
+    @State private var notes: String
+    @State private var attachments: [HealthRecordAttachment]
+    @State private var selectedAttachmentPhotos: [PhotosPickerItem] = []
+    @State private var isImportingPDFs = false
+    @State private var previewedPDF: HealthRecordAttachment?
+    @State private var isLoadingAttachments = false
+    @State private var attachmentProcessingMessage: String?
+    @State private var recognizingAttachmentID: UUID?
+    @State private var recognitionTask: Task<Void, Never>?
+    @State private var recognitionMessage: String?
+    @State private var setsReminder = false
+    @State private var reminderDueAt: Date
+    @State private var reminderRepeatOption: ReminderRepeatOption = .none
+    @State private var reminderCustomIntervalDays = "20"
+    @State private var reminderAdvanceDays: Set<Int> = [1, 0]
+    @State private var linkedReminderID: UUID?
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+    @State private var errorTitle = L10n.string("无法保存")
+    @State private var selectionSheet: SelectionSheet?
+    @State private var showsAdvancedReminderSettings = false
+    @FocusState private var focusedField: FocusedField?
+
+    init(record: HealthRecord?, initialPetID: UUID, sharedPet: FamilySharedPet? = nil) {
+        self.record = record
+        self.sharedPet = sharedPet
+        let initialKind = record?.kind ?? .vaccine
+        _petID = State(initialValue: record?.petID ?? initialPetID)
+        _kind = State(initialValue: initialKind)
+        _title = State(initialValue: record?.title ?? initialKind.defaultTitle)
+        _occurredAt = State(initialValue: record?.occurredAt ?? Date())
+        _providerName = State(initialValue: record?.providerName ?? "")
+        _notes = State(initialValue: record?.localizedNotes ?? "")
+        _attachments = State(initialValue: record?.attachments ?? [])
+        _reminderDueAt = State(initialValue: Calendar.current.date(byAdding: .month, value: 1, to: Date())!)
+        let initialCurrencyCode = record?.currencyCode
+            ?? (record?.costCents == nil ? RegionalFormat.defaultCurrencyCode : "CNY")
+        _currencyCode = State(initialValue: RegionalFormat.normalizedCurrencyCode(initialCurrencyCode))
+        if let minorUnits = record?.costCents {
+            _costAmount = State(
+                initialValue: RegionalFormat.currencyInputString(
+                    minorUnits: minorUnits,
+                    code: initialCurrencyCode
+                )
+            )
+        } else {
+            _costAmount = State(initialValue: "")
+        }
+    }
+
+    private var selectedSpecies: PetSpecies? {
+        sharedPet?.pet.species ?? store.pets.first(where: { $0.id == petID })?.species
+    }
+
+    private var availableKinds: [RecordKind] {
+        RecordKind.healthCases(for: selectedSpecies, preserving: record?.kind)
+    }
+
+    private func updateDefaultKind() {
+        guard record == nil, !availableKinds.contains(kind) else { return }
+        let usesDefaultTitle = title.isEmpty || title == kind.defaultTitle
+        kind = selectedSpecies?.defaultRecordKind ?? .vaccine
+        if usesDefaultTitle { title = kind.defaultTitle }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                recordObjectSection
+                recordContentSection
+                supplementalInformationSection
+                nextReminderSection
+                attachmentsSection
+            }
+            .scrollContentBackground(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+            .background(theme.background)
+            .background {
+                KeyboardDismissTapBridge {
+                    focusedField = nil
+                }
+            }
+            .navigationTitle(record == nil ? "添加健康记录" : "编辑健康记录")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { save() }
+                        .fontWeight(.semibold)
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                }
+            }
+            .onChange(of: kind) { oldValue, newValue in
+                if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    || title == oldValue.defaultTitle {
+                    title = newValue.defaultTitle
+                }
+            }
+            .onChange(of: title) { _, value in
+                if value.count > 80 { title = String(value.prefix(80)) }
+            }
+            .onChange(of: notes) { _, value in
+                if value.count > 5_000 { notes = String(value.prefix(5_000)) }
+            }
+            .onChange(of: selectedAttachmentPhotos) { _, items in
+                loadImages(from: items)
+            }
+            .task {
+                updateDefaultKind()
+                restoreLinkedReminderIfNeeded()
+            }
+            .onChange(of: petID) { _, _ in updateDefaultKind() }
+            .onDisappear {
+                recognitionTask?.cancel()
+                recognitionTask = nil
+            }
+            .fileImporter(
+                isPresented: $isImportingPDFs,
+                allowedContentTypes: [.pdf],
+                allowsMultipleSelection: true,
+                onCompletion: importPDFs
+            )
+            .sheet(item: $previewedPDF) { attachment in
+                HealthRecordPDFPreview(attachment: attachment)
+            }
+            .sheet(item: $selectionSheet) { sheet in
+                selectionView(for: sheet)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showsAdvancedReminderSettings) {
+                HealthRecordReminderSettingsView(
+                    dueAt: $reminderDueAt,
+                    repeatOption: $reminderRepeatOption,
+                    customIntervalDays: $reminderCustomIntervalDays,
+                    advanceDays: $reminderAdvanceDays
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+            .interactiveDismissDisabled(isSaving)
+            .alert(errorTitle, isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )) {
+                Button("知道了", role: .cancel) { }
+            } message: {
+                Text(errorMessage ?? "请检查填写内容。")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var recordObjectSection: some View {
+        if sharedPet == nil, record == nil, store.activePets.count > 1 {
+            Section("记录对象") {
+                Button {
+                    focusedField = nil
+                    selectionSheet = .pet
+                } label: {
+                    selectionRow(
+                        title: "宠物档案",
+                        value: store.pets.first(where: { $0.id == petID })?.name ?? L10n.string("未知")
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var recordContentSection: some View {
+        Section("记录内容") {
+            Button {
+                focusedField = nil
+                selectionSheet = .recordKind
+            } label: {
+                selectionRow(
+                    title: "类型",
+                    value: kind.displayName,
+                    systemImage: kind.symbol
+                )
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("记录名称")
+                TextField(kind.titlePrompt, text: $title)
+                    .textInputAutocapitalization(.never)
+                    .focused($focusedField, equals: .title)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 11)
+                    .background(
+                        theme.surfaceMuted,
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    )
+            }
+
+            detailsEditor
+            DatePicker("发生日期", selection: $occurredAt, in: ...Date(), displayedComponents: .date)
+        }
+    }
+
+    private var supplementalInformationSection: some View {
+        Section {
+            TextField("医院/机构（选填）", text: $providerName)
+                .focused($focusedField, equals: .provider)
+
+            HStack {
+                TextField("费用（选填）", text: $costAmount)
+                    .keyboardType(.decimalPad)
+                    .focused($focusedField, equals: .cost)
+                Button {
+                    focusedField = nil
+                    selectionSheet = .currency
+                } label: {
+                    HStack(spacing: 7) {
+                        Text(RegionalFormat.currencyPickerLabel(for: currencyCode))
+                            .foregroundStyle(theme.accent)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.bold())
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        } header: {
+            Text("补充信息")
+        } footer: {
+            Text("记录会先安全保存在这台设备，开启 iCloud 后自动同步。")
+        }
+    }
+
+    private var nextReminderSection: some View {
+        Section {
+            Toggle("设置下次提醒", isOn: $setsReminder)
+
+            if setsReminder {
+                DatePicker(
+                    "提醒日期",
+                    selection: $reminderDueAt,
+                    in: Calendar.current.startOfDay(for: Date())...,
+                    displayedComponents: .date
+                )
+
+                Picker("常用周期", selection: $reminderRepeatOption) {
+                    ForEach(quickReminderOptions) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                Button {
+                    focusedField = nil
+                    showsAdvancedReminderSettings = true
+                } label: {
+                    selectionRow(
+                        title: "更多设置",
+                        value: L10n.date(reminderDueAt, dateStyle: .omitted, timeStyle: .shortened)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        } header: {
+            Text("下次提醒")
+        } footer: {
+            if setsReminder {
+                Text("提醒会关联到本条记录；时间、完整周期和提前通知可在更多设置中调整。")
+            }
+        }
+    }
+
+    private var quickReminderOptions: [ReminderRepeatOption] {
+        var options: [ReminderRepeatOption] = [.none, .weekly, .every30Days, .monthly, .yearly]
+        if !options.contains(reminderRepeatOption) {
+            options.append(reminderRepeatOption)
+        }
+        return options
+    }
+
+    private var attachmentsSection: some View {
+        Section {
+            attachmentEditor
+        } header: {
+            Text("附件")
+        } footer: {
+            Text("最多 9 个、总计 75 MB。文字识别仅在点击扫描按钮后于本机进行；多张图片可连续识别，保存前请核对内容。")
+        }
+    }
+
+    private var detailsEditor: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("详情")
+            TextEditor(text: $notes)
+                .focused($focusedField, equals: .details)
+                .frame(minHeight: 112)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .background(
+                    theme.surfaceMuted,
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                )
+                .overlay(alignment: .topLeading) {
+                    if notes.isEmpty {
+                        Text(selectedSpecies == .bird && (kind.isBirdCare || kind == .custom)
+                             ? "记录食物、饮水、清洁情况或观察到的变化…"
+                             : "详细记录症状、诊断、用药和医生建议…")
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 16)
+                            .allowsHitTesting(false)
+                    }
+            }
+        }
+    }
+
+    private func selectionRow(
+        title: LocalizedStringKey,
+        value: String,
+        systemImage: String? = nil
+    ) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .foregroundStyle(.primary)
+            Spacer(minLength: 12)
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .foregroundStyle(theme.accent)
+            }
+            Text(value)
+                .foregroundStyle(theme.accent)
+                .lineLimit(1)
+            Image(systemName: "chevron.right")
+                .font(.caption.bold())
+                .foregroundStyle(.tertiary)
+        }
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func selectionView(for sheet: SelectionSheet) -> some View {
+        switch sheet {
+        case .pet:
+            HealthRecordPetSelectionView(pets: store.activePets, selection: $petID)
+        case .recordKind:
+            HealthRecordKindSelectionView(selection: $kind, kinds: availableKinds)
+        case .currency:
+            HealthRecordCurrencySelectionView(selection: $currencyCode)
+        }
+    }
+
+    @ViewBuilder
+    private var attachmentEditor: some View {
+        if !attachments.isEmpty {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
+                spacing: 8
+            ) {
+                ForEach(attachments) { attachment in
+                    attachmentTile(attachment)
+                }
+            }
+        } else {
+            HStack(spacing: 12) {
+                Image(systemName: "paperclip")
+                    .font(.title2)
+                    .foregroundStyle(theme.accent)
+                    .frame(width: 46, height: 46)
+                    .background(theme.accentSoft, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("添加图片或 PDF")
+                        .font(.headline)
+                    Text("添加后可点击图片上的扫描按钮识别文字")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+
+        if attachments.count < HealthRecordAttachmentPolicy.maximumCount {
+            HStack(spacing: 10) {
+                PhotosPicker(
+                    selection: $selectedAttachmentPhotos,
+                    maxSelectionCount: HealthRecordAttachmentPolicy.maximumCount - attachments.count,
+                    matching: .images
+                ) {
+                    Label("图片", systemImage: "photo")
+                }
+                .buttonStyle(.bordered)
+
+                Button {
+                    isImportingPDFs = true
+                } label: {
+                    Label("PDF", systemImage: "doc.richtext")
+                }
+                .buttonStyle(.bordered)
+            }
+            .disabled(recognizingAttachmentID != nil || isLoadingAttachments)
+        }
+
+        if attachments.filter({ $0.kind == .image }).count > 1 {
+            Button {
+                recognizeAllImageAttachments()
+            } label: {
+                Label("识别全部图片", systemImage: "text.viewfinder")
+            }
+            .buttonStyle(.bordered)
+            .disabled(recognizingAttachmentID != nil || isLoadingAttachments)
+        }
+
+        if isLoadingAttachments {
+            HStack(spacing: 9) {
+                ProgressView()
+                Text("正在处理附件…")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        } else if let attachmentProcessingMessage {
+            Label(attachmentProcessingMessage, systemImage: "checkmark.circle.fill")
+                .font(.footnote)
+                .foregroundStyle(theme.accent)
+        }
+
+        if recognizingAttachmentID != nil {
+            HStack(spacing: 9) {
+                ProgressView()
+                Text("正在识别病例文字…")
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        } else if let recognitionMessage {
+            Label(recognitionMessage, systemImage: "checkmark.circle.fill")
+                .font(.footnote)
+                .foregroundStyle(theme.accent)
+        }
+
+        if !attachments.isEmpty {
+            HStack {
+                Text("已添加 \(attachments.count)/\(HealthRecordAttachmentPolicy.maximumCount)")
+                Spacer()
+                Text("共 \(HealthRecordAttachmentPolicy.formattedByteCount(attachments.reduce(0) { $0 + $1.data.count }))")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func attachmentTile(_ attachment: HealthRecordAttachment) -> some View {
+        ZStack(alignment: .topTrailing) {
+            theme.surfaceMuted
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                Group {
+                    switch attachment.kind {
+                    case .image:
+                        if let image = UIImage(data: attachment.data) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            attachmentFallback(symbol: "photo.badge.exclamationmark", title: "图片无法预览")
+                        }
+                    case .pdf:
+                        Button {
+                            previewedPDF = attachment
+                        } label: {
+                            if let thumbnail = Self.pdfThumbnail(from: attachment.data) {
+                                Image(uiImage: thumbnail)
+                                    .resizable()
+                                    .scaledToFill()
+                            } else {
+                                attachmentFallback(symbol: "doc.richtext", title: attachment.originalName)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            Button {
+                attachments.removeAll { $0.id == attachment.id }
+                attachmentProcessingMessage = nil
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title3)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, Color.black.opacity(0.58))
+            }
+            .padding(7)
+            .accessibilityLabel("移除附件")
+
+            VStack(spacing: 0) {
+                Spacer()
+                HStack {
+                    Text(HealthRecordAttachmentPolicy.formattedByteCount(attachment.data.count))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(.black.opacity(0.58), in: Capsule())
+                    Spacer()
+
+                    if attachment.kind == .image {
+                        Button {
+                            recognizeAttachment(attachment)
+                        } label: {
+                            Group {
+                                if recognizingAttachmentID == attachment.id {
+                                    ProgressView()
+                                        .tint(.white)
+                                } else {
+                                    Image(systemName: "text.viewfinder")
+                                }
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(.black.opacity(0.58), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(recognizingAttachmentID != nil || isLoadingAttachments)
+                        .accessibilityLabel("识别文字")
+                    }
+                }
+            }
+            .padding(7)
+        }
+    }
+
+    private func attachmentFallback(symbol: String, title: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.title)
+                .foregroundStyle(theme.accent)
+            Text(L10n.dynamic(title))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func save() {
+        Task {
+            isSaving = true
+            defer { isSaving = false }
+
+            do {
+                let costCents = try parsedCostCents()
+                let linkedReminderInterval = try validatedLinkedReminderInterval()
+                let savedRecordID: UUID
+                if let sharedPet {
+                    let savedRecord = HealthRecord(
+                        id: record?.id ?? UUID(),
+                        petID: petID,
+                        kind: kind,
+                        title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                        occurredAt: occurredAt,
+                        providerName: providerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? nil : providerName.trimmingCharacters(in: .whitespacesAndNewlines),
+                        costCents: costCents,
+                        currencyCode: currencyCode,
+                        timeZoneIdentifier: record?.timeZoneIdentifier
+                            ?? TimeZone.autoupdatingCurrent.identifier,
+                        notes: notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? nil : notes.trimmingCharacters(in: .whitespacesAndNewlines),
+                        attachments: attachments
+                    )
+                    guard !savedRecord.title.isEmpty else {
+                        throw HealthRecordValidationError.titleRequired
+                    }
+                    guard savedRecord.occurredAt <= Date() else {
+                        throw HealthRecordValidationError.dateInFuture
+                    }
+                    try HealthRecordAttachmentPolicy.validate(savedRecord.attachments)
+                    try await familyStore.saveHealthRecord(savedRecord, in: sharedPet)
+                    savedRecordID = savedRecord.id
+                } else if let record {
+                    try await store.updateHealthRecord(
+                        id: record.id,
+                        kind: kind,
+                        title: title,
+                        occurredAt: occurredAt,
+                        providerName: providerName,
+                        costCents: costCents,
+                        currencyCode: currencyCode,
+                        notes: notes,
+                        attachments: attachments
+                    )
+                    savedRecordID = record.id
+                } else {
+                    let savedRecord = try await store.addHealthRecord(
+                        petID: petID,
+                        kind: kind,
+                        title: title,
+                        occurredAt: occurredAt,
+                        providerName: providerName,
+                        costCents: costCents,
+                        currencyCode: currencyCode,
+                        notes: notes,
+                        attachments: attachments
+                    )
+                    savedRecordID = savedRecord.id
+                }
+                try await saveLinkedReminder(
+                    recordID: savedRecordID,
+                    intervalValue: linkedReminderInterval
+                )
+                if sharedPet == nil {
+                    familyStore.selectPrivatePet()
+                }
+                dismiss()
+            } catch {
+                errorTitle = L10n.string("无法保存")
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func restoreLinkedReminderIfNeeded() {
+        guard let record, linkedReminderID == nil else { return }
+        let reminders = sharedPet?.reminders ?? store.reminders
+        guard let reminder = reminders.first(where: { $0.sourceRecordID == record.id && $0.isEnabled }) else {
+            return
+        }
+        linkedReminderID = reminder.id
+        setsReminder = true
+        reminderDueAt = max(reminder.dueAt, Calendar.current.startOfDay(for: Date()))
+        reminderRepeatOption = ReminderRepeatOption(reminder: reminder)
+        if reminderRepeatOption == .customDays, let intervalValue = reminder.intervalValue {
+            reminderCustomIntervalDays = String(intervalValue)
+        }
+        reminderAdvanceDays = Set(reminder.advanceDays)
+    }
+
+    private func validatedLinkedReminderInterval() throws -> Int? {
+        guard setsReminder else { return nil }
+        guard !reminderAdvanceDays.isEmpty else {
+            throw ReminderValidationError.invalidAdvanceDays
+        }
+        return try reminderIntervalValue()
+    }
+
+    private func saveLinkedReminder(recordID: UUID, intervalValue: Int?) async throws {
+        if let sharedPet {
+            if setsReminder {
+                let reminder = ReminderItem(
+                    id: linkedReminderID ?? UUID(),
+                    petID: petID,
+                    sourceRecordID: recordID,
+                    title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                    kind: kind,
+                    dueAt: reminderDueAt,
+                    scheduleType: reminderRepeatOption.scheduleType,
+                    intervalValue: intervalValue,
+                    advanceDays: Array(reminderAdvanceDays).sorted(by: >),
+                    isEnabled: true,
+                    lastCompletedAt: sharedPet.reminders.first(where: { $0.id == linkedReminderID })?.lastCompletedAt
+                )
+                try await familyStore.saveReminder(reminder, in: sharedPet)
+            } else if let linkedReminderID,
+                      let reminder = sharedPet.reminders.first(where: { $0.id == linkedReminderID }) {
+                try await familyStore.deleteReminder(reminder, in: sharedPet)
+            }
+            return
+        }
+
+        if setsReminder {
+            if let linkedReminderID {
+                try await store.updateReminder(
+                    id: linkedReminderID,
+                    petID: petID,
+                    title: title,
+                    kind: kind,
+                    dueAt: reminderDueAt,
+                    scheduleType: reminderRepeatOption.scheduleType,
+                    intervalValue: intervalValue,
+                    advanceDays: Array(reminderAdvanceDays)
+                )
+            } else {
+                try await store.addReminder(
+                    petID: petID,
+                    sourceRecordID: recordID,
+                    title: title,
+                    kind: kind,
+                    dueAt: reminderDueAt,
+                    scheduleType: reminderRepeatOption.scheduleType,
+                    intervalValue: intervalValue,
+                    advanceDays: Array(reminderAdvanceDays)
+                )
+            }
+        } else if let linkedReminderID {
+            try await store.deleteReminder(id: linkedReminderID)
+        }
+    }
+
+    private func reminderIntervalValue() throws -> Int? {
+        guard reminderRepeatOption == .customDays else {
+            return reminderRepeatOption.intervalValue
+        }
+        guard let days = Int(reminderCustomIntervalDays), (1 ... 3650).contains(days) else {
+            throw ReminderValidationError.invalidInterval
+        }
+        return days
+    }
+
+    private func parsedCostCents() throws -> Int? {
+        let trimmed = costAmount.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        guard let minorUnits = RegionalFormat.minorUnits(from: trimmed, code: currencyCode) else {
+            throw HealthRecordValidationError.costOutOfRange
+        }
+        return minorUnits
+    }
+
+    struct ProcessedCaseImage: Sendable {
+        let data: Data
+        let sourceByteCount: Int
+    }
+
+    private struct PDFLoadResult: Sendable {
+        let attachment: HealthRecordAttachment?
+        let failureReason: String?
+    }
+
+    private func loadImages(from items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        attachmentProcessingMessage = nil
+        recognitionMessage = nil
+        isLoadingAttachments = true
+
+        Task {
+            defer {
+                isLoadingAttachments = false
+                selectedAttachmentPhotos = []
+            }
+
+            var newAttachments: [HealthRecordAttachment] = []
+            var failedCount = 0
+            var failureReasons: [String] = []
+            var sourceByteCount = 0
+            var storedByteCount = 0
+            var currentTotalBytes = attachments.reduce(0) { $0 + $1.data.count }
+            let availableSlots = max(0, HealthRecordAttachmentPolicy.maximumCount - attachments.count)
+
+            for item in items.prefix(availableSlots) {
+                do {
+                    guard let sourceData = try await item.loadTransferable(type: Data.self) else {
+                        throw HealthRecordAttachmentValidationError.unreadableImage
+                    }
+                    let processed = try await Task.detached(priority: .userInitiated) {
+                        try Self.processCaseImage(sourceData)
+                    }.value
+                    try HealthRecordAttachmentPolicy.validateAddition(
+                        kind: .image,
+                        byteCount: processed.data.count,
+                        currentCount: attachments.count + newAttachments.count,
+                        currentBytes: currentTotalBytes
+                    )
+
+                    newAttachments.append(HealthRecordAttachment(data: processed.data))
+                    sourceByteCount += processed.sourceByteCount
+                    storedByteCount += processed.data.count
+                    currentTotalBytes += processed.data.count
+                } catch {
+                    failedCount += 1
+                    let reason = error.localizedDescription
+                    if !failureReasons.contains(reason) {
+                        failureReasons.append(reason)
+                    }
+                }
+            }
+
+            attachments.append(contentsOf: newAttachments)
+            if !newAttachments.isEmpty {
+                if sourceByteCount > storedByteCount {
+                    attachmentProcessingMessage = String(localized: "已添加 \(newAttachments.count) 张，压缩 \(HealthRecordAttachmentPolicy.formattedByteCount(sourceByteCount)) → \(HealthRecordAttachmentPolicy.formattedByteCount(storedByteCount))", locale: L10n.locale)
+                } else {
+                    attachmentProcessingMessage = String(localized: "已添加 \(newAttachments.count) 张图片", locale: L10n.locale)
+                }
+            }
+            if failedCount > 0 {
+                let reasons = failureReasons.prefix(2).joined(separator: "；")
+                errorMessage = String(localized: "有 \(failedCount) 张图片未添加：\(reasons)", locale: L10n.locale)
+            }
+        }
+    }
+
+    private func recognizeAttachment(_ attachment: HealthRecordAttachment) {
+        guard attachment.kind == .image, recognizingAttachmentID == nil else { return }
+        recognizingAttachmentID = attachment.id
+        recognitionMessage = nil
+
+        recognitionTask?.cancel()
+        recognitionTask = Task {
+            defer { recognizingAttachmentID = nil }
+            do {
+                let result = try await MedicalRecordRecognitionService.recognize(imageData: attachment.data)
+                try Task.checkCancellation()
+                guard attachments.contains(where: { $0.id == attachment.id }) else { return }
+                applyRecognitionResult(result)
+            } catch is CancellationError {
+                return
+            } catch {
+                errorTitle = L10n.string("无法识别")
+                errorMessage = String(
+                    localized: "无法识别这张图片：\(error.localizedDescription)",
+                    locale: L10n.locale
+                )
+            }
+        }
+    }
+
+    private func recognizeAllImageAttachments() {
+        let imageAttachments = attachments.filter { $0.kind == .image }
+        guard imageAttachments.count > 1, recognizingAttachmentID == nil else { return }
+        recognitionMessage = nil
+
+        recognitionTask?.cancel()
+        recognitionTask = Task {
+            var recognizedCount = 0
+            var failedCount = 0
+            var failureReasons: [String] = []
+            defer { recognizingAttachmentID = nil }
+
+            for attachment in imageAttachments {
+                do {
+                    try Task.checkCancellation()
+                    guard attachments.contains(where: { $0.id == attachment.id }) else { continue }
+                    recognizingAttachmentID = attachment.id
+                    let result = try await MedicalRecordRecognitionService.recognize(imageData: attachment.data)
+                    try Task.checkCancellation()
+                    guard attachments.contains(where: { $0.id == attachment.id }) else { continue }
+                    applyRecognitionResult(result)
+                    recognizedCount += 1
+                } catch is CancellationError {
+                    return
+                } catch {
+                    failedCount += 1
+                    let reason = error.localizedDescription
+                    if !failureReasons.contains(reason) {
+                        failureReasons.append(reason)
+                    }
+                }
+            }
+
+            if recognizedCount == 0 {
+                errorTitle = L10n.string("无法识别")
+                if let reason = failureReasons.first {
+                    errorMessage = String(
+                        localized: "这些图片均未识别成功：\(reason)",
+                        locale: L10n.locale
+                    )
+                } else {
+                    errorMessage = L10n.string("这些图片均未识别成功，请选择更清晰的图片重试。")
+                }
+            } else if failedCount > 0 {
+                recognitionMessage = String(
+                    localized: "识别完成：\(recognizedCount) 张；未成功：\(failedCount) 张",
+                    locale: L10n.locale
+                )
+            } else {
+                recognitionMessage = String(
+                    localized: "识别完成：\(recognizedCount) 张，已合并到详情",
+                    locale: L10n.locale
+                )
+            }
+        }
+    }
+
+    private func importPDFs(_ result: Result<[URL], Error>) {
+        do {
+            let urls = try result.get()
+            attachmentProcessingMessage = nil
+            let availableSlots = max(0, HealthRecordAttachmentPolicy.maximumCount - attachments.count)
+            guard availableSlots > 0 else {
+                errorMessage = HealthRecordAttachmentValidationError.tooManyAttachments.localizedDescription
+                return
+            }
+
+            isLoadingAttachments = true
+            Task {
+                defer { isLoadingAttachments = false }
+                let selectedURLs = Array(urls.prefix(availableSlots))
+                let loadedResults = await Task.detached(priority: .userInitiated) {
+                    selectedURLs.map(Self.loadPDFAttachment(from:))
+                }.value
+                var accepted: [HealthRecordAttachment] = []
+                var failureReasons = loadedResults.compactMap(\.failureReason)
+                var currentTotalBytes = attachments.reduce(0) { $0 + $1.data.count }
+
+                for loaded in loadedResults.compactMap(\.attachment) {
+                    do {
+                        try HealthRecordAttachmentPolicy.validateAddition(
+                            kind: .pdf,
+                            byteCount: loaded.data.count,
+                            currentCount: attachments.count + accepted.count,
+                            currentBytes: currentTotalBytes
+                        )
+                        accepted.append(loaded)
+                        currentTotalBytes += loaded.data.count
+                    } catch {
+                        failureReasons.append(error.localizedDescription)
+                    }
+                }
+
+                let omittedCount = max(0, urls.count - selectedURLs.count)
+                if omittedCount > 0 {
+                    failureReasons.append("另有 \(omittedCount) 个文件超出 9 个附件上限。")
+                }
+
+                attachments.append(contentsOf: accepted)
+                if !accepted.isEmpty {
+                    let addedBytes = accepted.reduce(0) { $0 + $1.data.count }
+                    attachmentProcessingMessage = String(localized: "已添加 \(accepted.count) 个 PDF，共 \(HealthRecordAttachmentPolicy.formattedByteCount(addedBytes))", locale: L10n.locale)
+                }
+
+                if !failureReasons.isEmpty {
+                    let uniqueReasons = failureReasons.reduce(into: [String]()) { result, reason in
+                        if !result.contains(reason) { result.append(reason) }
+                    }
+                    errorMessage = String(localized: "有 \(failureReasons.count) 个 PDF 未添加：\(uniqueReasons.prefix(2).joined(separator: "；"))", locale: L10n.locale)
+                }
+            }
+        } catch {
+            errorMessage = L10n.string("无法导入 PDF，请重新选择。")
+        }
+    }
+
+    nonisolated private static func loadPDFAttachment(from url: URL) -> PDFLoadResult {
+        let canAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if canAccess { url.stopAccessingSecurityScopedResource() }
+        }
+
+        if let resourceValues = try? url.resourceValues(forKeys: [.fileSizeKey]),
+           let fileSize = resourceValues.fileSize,
+           fileSize > HealthRecordAttachmentPolicy.maximumPDFBytes {
+            return PDFLoadResult(
+                attachment: nil,
+                failureReason: HealthRecordAttachmentValidationError.pdfTooLarge.localizedDescription
+            )
+        }
+
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+            return PDFLoadResult(
+                attachment: nil,
+                failureReason: HealthRecordAttachmentValidationError.unreadablePDF.localizedDescription
+            )
+        }
+        guard data.count <= HealthRecordAttachmentPolicy.maximumPDFBytes else {
+            return PDFLoadResult(
+                attachment: nil,
+                failureReason: HealthRecordAttachmentValidationError.pdfTooLarge.localizedDescription
+            )
+        }
+        guard let document = PDFDocument(data: data),
+              document.pageCount > 0,
+              !document.isLocked
+        else {
+            return PDFLoadResult(
+                attachment: nil,
+                failureReason: HealthRecordAttachmentValidationError.unreadablePDF.localizedDescription
+            )
+        }
+
+        return PDFLoadResult(
+            attachment: HealthRecordAttachment(
+                kind: .pdf,
+                data: data,
+                originalName: String(url.lastPathComponent.prefix(120))
+            ),
+            failureReason: nil
+        )
+    }
+
+    nonisolated static func pdfThumbnail(from data: Data) -> UIImage? {
+        guard let document = PDFDocument(data: data), let page = document.page(at: 0) else { return nil }
+        return page.thumbnail(of: CGSize(width: 360, height: 360), for: .mediaBox)
+    }
+
+    private func applyRecognitionResult(_ result: MedicalRecordRecognitionResult) {
+        let trimmedText = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty else {
+            recognitionMessage = L10n.string("没有识别到清晰文字，请尝试更清晰的图片")
+            return
+        }
+
+        var filledFields: [String] = []
+        let existingNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if existingNotes.isEmpty {
+            notes = String(trimmedText.prefix(5_000))
+            filledFields.append(L10n.string("详情"))
+        } else if !existingNotes.contains(trimmedText), notes.count < 5_000 {
+            let separator = "\n\n"
+            let remainingCount = max(0, 5_000 - notes.count - separator.count)
+            if remainingCount > 0 {
+                notes += separator + String(trimmedText.prefix(remainingCount))
+                filledFields.append(L10n.string("详情（已追加）"))
+            }
+        }
+
+        if (title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || title == kind.defaultTitle),
+           let diagnosis = result.suggestedTitle {
+            title = String(diagnosis.prefix(40))
+            filledFields.append(L10n.string("记录名称"))
+        }
+
+        if providerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let provider = result.suggestedProvider {
+            providerName = provider
+            filledFields.append(L10n.string("医院/机构"))
+        }
+
+        if costAmount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           let cost = result.suggestedCost {
+            costAmount = RegionalFormat.numberInputString(cost)
+            filledFields.append(L10n.string("费用"))
+        }
+
+        if filledFields.isEmpty {
+            recognitionMessage = L10n.string("文字识别完成；已有内容未被覆盖")
+        } else {
+            let fieldSummary = filledFields.joined(separator: L10n.usesEnglish ? ", " : "、")
+            recognitionMessage = String(localized: "已辅助填写：\(fieldSummary)", locale: L10n.locale)
+        }
+    }
+
+    nonisolated static func processCaseImage(_ data: Data) throws -> ProcessedCaseImage {
+        guard data.count <= HealthRecordAttachmentPolicy.maximumImageSourceBytes else {
+            throw HealthRecordAttachmentValidationError.imageSourceTooLarge
+        }
+        guard let image = UIImage(data: data) else {
+            throw HealthRecordAttachmentValidationError.unreadableImage
+        }
+        let currentMaximum = max(image.size.width, image.size.height)
+        let pixelCount = image.size.width * image.size.height
+        guard currentMaximum > 0, pixelCount <= 80_000_000 else {
+            throw HealthRecordAttachmentValidationError.imageSourceTooLarge
+        }
+
+        let startingDimension = min(
+            currentMaximum,
+            CGFloat(HealthRecordAttachmentPolicy.maximumImageDimension)
+        )
+        let dimensionCandidates = [startingDimension, startingDimension * 0.82, startingDimension * 0.67]
+        let compressionQualities: [CGFloat] = [0.86, 0.76, 0.66, 0.54]
+        var smallestData: Data?
+
+        for maximumDimension in dimensionCandidates {
+            let ratio = maximumDimension / currentMaximum
+            let targetSize = CGSize(
+                width: max(1, image.size.width * ratio),
+                height: max(1, image.size.height * ratio)
+            )
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            let resized = UIGraphicsImageRenderer(size: targetSize, format: format).image { _ in
+                UIColor.white.setFill()
+                UIRectFill(CGRect(origin: .zero, size: targetSize))
+                image.draw(in: CGRect(origin: .zero, size: targetSize))
+            }
+
+            for quality in compressionQualities {
+                guard let candidate = resized.jpegData(compressionQuality: quality) else { continue }
+                if smallestData == nil || candidate.count < smallestData!.count {
+                    smallestData = candidate
+                }
+                if candidate.count <= HealthRecordAttachmentPolicy.preferredStoredImageBytes {
+                    return ProcessedCaseImage(data: candidate, sourceByteCount: data.count)
+                }
+            }
+        }
+
+        guard let smallestData,
+              smallestData.count <= HealthRecordAttachmentPolicy.maximumStoredImageBytes else {
+            throw HealthRecordAttachmentValidationError.imageTooLarge
+        }
+        return ProcessedCaseImage(data: smallestData, sourceByteCount: data.count)
+    }
+
+}
