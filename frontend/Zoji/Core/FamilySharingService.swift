@@ -386,6 +386,15 @@ struct FamilyPendingChange: Codable, Identifiable, Sendable {
         }
     }
 
+    /// Whether this one must wait until `earlier` is uploaded.
+    func depends(on earlier: Self) -> Bool {
+        location == earlier.location && !changedEntityIDs.isDisjoint(with: earlier.changedEntityIDs)
+    }
+
+    private var changedEntityIDs: Set<UUID> {
+        Set([entityID, healthRecord?.id].compactMap { $0 })
+    }
+
     static func save(_ pet: Pet, at location: FamilyShareLocation) -> Self {
         Self(id: UUID(), createdAt: Date(), kind: .savePet, location: location,
              petID: pet.id, entityID: pet.id, pet: pet, basePet: nil,
@@ -677,9 +686,28 @@ actor FamilySharingLocalStore {
         try persistCache()
     }
 
-    func nextPendingChange() throws -> FamilyPendingChange? {
+    func nextPendingChange(skipping failed: [FamilyPendingChange] = []) throws -> FamilyPendingChange? {
         try loadIfNeeded()
-        return pendingChanges.first
+        var waiting = failed
+        for change in pendingChanges {
+            guard waiting.contains(where: { $0.id == change.id || change.depends(on: $0) }) else { return change }
+            waiting.append(change)
+        }
+        return nil
+    }
+
+    /// The reminder is gone, but what was done still belongs in the timeline.
+    func replaceCompletionWithItsRecord(_ completion: FamilyPendingChange) throws {
+        try loadIfNeeded()
+        guard let index = pendingChanges.firstIndex(where: { $0.id == completion.id }) else { return }
+        let change = completion.healthRecord.map { FamilyPendingChange.save($0, at: completion.location) }
+        if let change, !pendingChanges.contains(where: { $0.coalescingKey == change.coalescingKey }) {
+            pendingChanges[index] = change
+        } else {
+            // A later edit or deletion of the record is queued and covers it.
+            pendingChanges.remove(at: index)
+        }
+        try persistPendingChanges()
     }
 
     func markCompleted(_ id: UUID) throws {
@@ -1122,62 +1150,63 @@ enum FamilySyncRecovery: Equatable, Sendable {
 actor FamilySharingUploadCoordinator {
     static let shared = FamilySharingUploadCoordinator()
 
+    private let store: FamilySharingLocalStore
+    private let upload: @Sendable (FamilyPendingChange) async throws -> Void
     private var activeTask: Task<FamilySyncAttempt, Never>?
+
+    init(
+        store: FamilySharingLocalStore = .shared,
+        upload: @escaping @Sendable (FamilyPendingChange) async throws -> Void = {
+            try await FamilySharingService.shared.uploadPendingChange($0)
+        }
+    ) {
+        self.store = store
+        self.upload = upload
+    }
 
     func synchronize() async -> FamilySyncAttempt {
         if let activeTask {
             return await activeTask.value
         }
 
-        let task = Task<FamilySyncAttempt, Never> {
+        let task = Task<FamilySyncAttempt, Never> { [store, upload] in
             var recoveries: [FamilySyncRecovery] = []
-            while !Task.isCancelled {
-                do {
-                    guard let change = try await FamilySharingLocalStore.shared.nextPendingChange() else {
-                        return FamilySyncAttempt(
-                            remainingCount: 0,
-                            errorDescription: nil,
-                            recoveries: recoveries
-                        )
-                    }
-                    try await FamilySharingService.shared.uploadPendingChange(change)
-                    try await FamilySharingLocalStore.shared.markCompleted(change.id)
-                } catch {
-                    if let change = try? await FamilySharingLocalStore.shared.nextPendingChange(),
-                       let recovery = FamilySharingService.syncRecovery(
-                           for: error,
-                           location: change.location
-                       ) {
-                        do {
-                            try await FamilySharingLocalStore.shared.discardPendingChanges(
+            // Tried again at the next synchronization. Until then they only
+            // hold back changes to the same entry.
+            var failedChanges: [FamilyPendingChange] = []
+            var errorDescription: String?
+            do {
+                while !Task.isCancelled,
+                      let change = try await store.nextPendingChange(skipping: failedChanges) {
+                    do {
+                        try await upload(change)
+                        try await store.markCompleted(change.id)
+                    } catch {
+                        if let recovery = FamilySharingService.syncRecovery(for: error, location: change.location) {
+                            try await store.discardPendingChanges(
                                 at: change.location,
                                 removingCachedPet: recovery.isShareUnavailable
                             )
-                        } catch {
-                            let remaining = (try? await FamilySharingLocalStore.shared.pendingCount()) ?? 1
-                            return FamilySyncAttempt(
-                                remainingCount: remaining,
-                                errorDescription: error.localizedDescription,
-                                recoveries: recoveries
-                            )
+                            if !recoveries.contains(recovery) {
+                                recoveries.append(recovery)
+                            }
+                        } else if (error as? FamilySharingError) == .sharedReminderNotFound {
+                            try await store.replaceCompletionWithItsRecord(change)
+                        } else if FamilySharingService.affectsEveryUpload(error) {
+                            throw error
+                        } else {
+                            failedChanges.append(change)
+                            errorDescription = errorDescription ?? error.localizedDescription
                         }
-                        if !recoveries.contains(recovery) {
-                            recoveries.append(recovery)
-                        }
-                        continue
                     }
-                    let remaining = (try? await FamilySharingLocalStore.shared.pendingCount()) ?? 1
-                    return FamilySyncAttempt(
-                        remainingCount: remaining,
-                        errorDescription: error.localizedDescription,
-                        recoveries: recoveries
-                    )
                 }
+            } catch {
+                errorDescription = error.localizedDescription
             }
-            let remaining = (try? await FamilySharingLocalStore.shared.pendingCount()) ?? 0
+            let unknownCount = errorDescription == nil ? 0 : 1
             return FamilySyncAttempt(
-                remainingCount: remaining,
-                errorDescription: nil,
+                remainingCount: (try? await store.pendingCount()) ?? unknownCount,
+                errorDescription: errorDescription,
                 recoveries: recoveries
             )
         }
@@ -1304,6 +1333,10 @@ actor FamilySharingService {
         for error: Error,
         location: FamilyShareLocation
     ) -> FamilySyncRecovery? {
+        // The pet is not in the zone, so it was never shared or no longer is.
+        if (error as? FamilySharingError) == .sharedPetNotFound {
+            return .shareUnavailable(location)
+        }
         let codes = cloudKitErrorCodes(in: error)
         if codes.contains(where: { $0 == .zoneNotFound || $0 == .unknownItem }) {
             return .shareUnavailable(location)
@@ -1312,6 +1345,17 @@ actor FamilySharingService {
             return .writePermissionRevoked(location)
         }
         return nil
+    }
+
+    /// Whether the next change would fail for the same reason, such as being
+    /// offline, so that trying it is pointless.
+    nonisolated static func affectsEveryUpload(_ error: Error) -> Bool {
+        if error is CancellationError || error is URLError { return true }
+        let codes: Set<CKError.Code> = [
+            .networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited, .zoneBusy,
+            .notAuthenticated, .accountTemporarilyUnavailable, .operationCancelled,
+        ]
+        return cloudKitErrorCodes(in: error).contains(where: codes.contains)
     }
 
     private nonisolated static func cloudKitErrorCodes(in error: Error) -> [CKError.Code] {
@@ -1710,7 +1754,10 @@ actor FamilySharingService {
             try? await FamilySharingLocalStore.shared.registerOwned([petID: candidate])
             return candidate
         } catch {
-            return candidate
+            // Without an account a change could wait forever, with its photos.
+            // Offline it is queued: another device may have shared the pet, and
+            // the upload drops the change if nobody has.
+            return Self.cloudKitErrorCodes(in: error).contains(.notAuthenticated) ? nil : candidate
         }
     }
 
@@ -3403,6 +3450,10 @@ final class FamilySharingStore {
 
             switch recovery {
             case .shareUnavailable:
+                // The owner's pet was not shared after all, so nothing stopped.
+                if location.databaseScope == .ownerPrivate, !ownedSharedPets.contains(where: {
+                    $0.location == location
+                }) { continue }
                 unavailableNames.append(petName)
                 sharedPets.removeAll { $0.location == location }
                 if selectedSharedPetID == existing?.id {
@@ -3439,6 +3490,7 @@ final class FamilySharingStore {
                 ? "“\(names)” is now view-only. Unsynced changes can no longer be submitted."
                 : "“\(names)”已变为仅查看，未上传的修改无法提交")
         }
+        guard !messages.isEmpty else { return }
         statusMessage = messages.joined(separator: L10n.usesEnglish ? "; " : "；")
     }
 
