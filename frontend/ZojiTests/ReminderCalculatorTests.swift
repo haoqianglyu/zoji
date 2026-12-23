@@ -1,3 +1,4 @@
+import CloudKit
 import XCTest
 import UIKit
 import Vision
@@ -542,6 +543,105 @@ final class FamilyPetMergeTests: XCTestCase {
 }
 
 final class FamilyPendingQueueStorageTests: XCTestCase {
+    /// Runs the queue with uploads that fail as given, and returns what was tried.
+    private func synchronize(
+        _ changes: [FamilyPendingChange],
+        failing errors: [UUID: any Error & Sendable]
+    ) async throws -> (attempt: FamilySyncAttempt, tried: [UUID], remaining: [UUID]) {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ZojiFamilyQueueTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FamilySharingLocalStore(directory: directory)
+        for change in changes { try await store.enqueue(change) }
+        let log = UploadLog()
+        let coordinator = FamilySharingUploadCoordinator(store: store) { change in
+            await log.append(change.id)
+            if let error = errors[change.id] { throw error }
+        }
+        let attempt = await coordinator.synchronize()
+        return (attempt, await log.ids, try await store.allPendingChanges().map(\.id))
+    }
+
+    private actor UploadLog {
+        private(set) var ids: [UUID] = []
+        func append(_ id: UUID) { ids.append(id) }
+    }
+
+    private func location(_ name: String) -> FamilyShareLocation {
+        FamilyShareLocation(zoneName: name, zoneOwnerName: "owner", databaseScope: .ownerPrivate)
+    }
+
+    private func makeReminder() -> ReminderItem {
+        ReminderItem(id: UUID(), petID: UUID(), title: "疫苗", kind: .vaccine, dueAt: Date())
+    }
+
+    func testChangeOfAnUnsharedPetDoesNotBlockOtherPets() async throws {
+        let unshared = FamilyPendingChange.save(Pet(id: UUID(), name: "a", species: .cat), at: location("a"))
+        let shared = FamilyPendingChange.save(Pet(id: UUID(), name: "b", species: .cat), at: location("b"))
+        let result = try await synchronize(
+            [unshared, shared], failing: [unshared.id: FamilySharingError.sharedPetNotFound]
+        )
+        XCTAssertEqual(result.tried, [unshared.id, shared.id])
+        XCTAssertTrue(result.remaining.isEmpty)
+        XCTAssertNil(result.attempt.errorDescription)
+        XCTAssertEqual(result.attempt.recoveries, [.shareUnavailable(location("a"))])
+    }
+
+    func testCompletionOfADeletedReminderIsDroppedAlone() async throws {
+        let reminder = makeReminder()
+        let completion = FamilyPendingChange.complete(
+            reminder, replacing: reminder, record: makeRecord(attachmentData: Data([1])), at: location("a")
+        )
+        let other = FamilyPendingChange.save(makeReminder(), at: location("a"))
+        let result = try await synchronize(
+            [completion, other], failing: [completion.id: FamilySharingError.sharedReminderNotFound]
+        )
+        XCTAssertEqual(result.tried, [completion.id, other.id])
+        XCTAssertTrue(result.remaining.isEmpty)
+        XCTAssertTrue(result.attempt.recoveries.isEmpty)
+    }
+
+    func testFailingChangeStaysQueuedAndHoldsBackOnlyItsOwnEntry() async throws {
+        let reminder = makeReminder()
+        let completion = FamilyPendingChange.complete(
+            reminder, replacing: reminder, record: makeRecord(attachmentData: Data([1])), at: location("a")
+        )
+        let laterEdit = FamilyPendingChange.save(reminder, at: location("a"))
+        let other = FamilyPendingChange.save(makeReminder(), at: location("a"))
+        let result = try await synchronize(
+            [completion, laterEdit, other], failing: [completion.id: FamilySharingError.invalidPayload]
+        )
+        XCTAssertEqual(result.tried, [completion.id, other.id])
+        XCTAssertEqual(result.remaining, [completion.id, laterEdit.id])
+        XCTAssertEqual(result.attempt.remainingCount, 2)
+        XCTAssertNotNil(result.attempt.errorDescription)
+    }
+
+    func testBeingOfflineStopsAtTheFirstChange() async throws {
+        let first = FamilyPendingChange.save(makeReminder(), at: location("a"))
+        let second = FamilyPendingChange.save(makeReminder(), at: location("b"))
+        let result = try await synchronize([first, second], failing: [first.id: CKError(.networkUnavailable)])
+        XCTAssertEqual(result.tried, [first.id])
+        XCTAssertEqual(result.remaining, [first.id, second.id])
+        XCTAssertNotNil(result.attempt.errorDescription)
+    }
+
+    func testPetsConfirmedAsUnsharedAreRememberedUntilTheyAreShared() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ZojiFamilyUnsharedTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let petID = UUID()
+        let store = FamilySharingLocalStore(directory: directory)
+        let before = try await store.isKnownUnshared(petID)
+        XCTAssertFalse(before)
+        try await store.reconcileOwned([:], checkedPetIDs: [petID])
+        let relaunched = try await FamilySharingLocalStore(directory: directory).isKnownUnshared(petID)
+        XCTAssertTrue(relaunched)
+        try await store.registerOwned([petID: location("a")])
+        let afterSharing = try await store.isKnownUnshared(petID)
+        XCTAssertFalse(afterSharing)
+    }
+
     func testQueueExternalizesAttachmentBytesAndRestoresThem() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("zoji-family-queue-\(UUID().uuidString)", isDirectory: true)
