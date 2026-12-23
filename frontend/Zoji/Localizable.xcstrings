@@ -9357,13 +9357,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only the person who completed it and the owner can undo this."
+            "value" : "Only the device that completed it and the owner can undo this."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只有点完成的人和拥有者可以撤回。"
+            "value" : "只有点完成的那台设备和拥有者可以撤回。"
           }
         }
       }

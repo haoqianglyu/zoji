@@ -280,6 +280,7 @@ final class AppStore {
         }
         await familyStore.refresh(privatePayloads: payloads)
 
+        guard familyStore.didRefreshOwnedPets else { return }
         for ownedSharedPet in familyStore.ownedSharedPets {
             do {
                 try await applyOwnedFamilyPayload(ownedSharedPet.payload)
@@ -523,6 +524,7 @@ final class AppStore {
             }
             throw error
         }
+        await completionHistory.forget(petID: id)
         pets.removeAll { $0.id == id }
         reminders.removeAll { $0.petID == id }
         records.removeAll { $0.petID == id }
@@ -801,7 +803,7 @@ final class AppStore {
             throw ReminderCompletionError.currentCycleAlreadyCompleted
         }
         var reminder = reminders[index]
-        let completedAt = Date()
+        let completedAt = Date.completionTime()
         reminder.lastCompletedAt = completedAt
         let nextDueAt: Date?
 
@@ -924,7 +926,9 @@ final class AppStore {
         } else if let keptRecord, let index = records.firstIndex(where: { $0.id == keptRecord.detached.id }) {
             records[index] = Self.withoutAttachmentData(keptRecord.detached)
         }
-        await completionHistory.forget(reminderID: restored.id)
+        // The snapshot stays: if the family's copy refuses the undo, the
+        // completion comes back and can be undone again. Until then it no
+        // longer matches the reminder and is ignored.
         if restored.isEnabled {
             await scheduleNotifications(for: restored, requestingAuthorization: false)
         } else {

@@ -1945,8 +1945,22 @@ struct ReminderEditorView: View {
         }
     }
 
+    /// The date to save. If the reminder was completed or undone while this page
+    /// was open and the date was not touched here, the newer one is kept.
+    private var dueAtToSave: Date {
+        guard let reminder, dueAt == max(reminder.dueAt, Calendar.current.startOfDay(for: Date())) else { return dueAt }
+        let live = sharedPet.map { shared in
+            familyStore.sharedPets.first { $0.id == shared.id }?.reminders ?? []
+        } ?? store.reminders
+        guard let current = live.first(where: { $0.id == reminder.id }), current.dueAt != reminder.dueAt else {
+            return dueAt
+        }
+        return current.dueAt
+    }
+
     private func save() {
         guard let petID else { return }
+        let dueAt = dueAtToSave
         isSaving = true
         Task {
             do {

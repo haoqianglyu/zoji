@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// Reminders being completed or undone right now, on any screen. Two screens
+/// can show the same reminder, and an undo must not overtake its completion.
+@MainActor
+@Observable
+final class ReminderActivity {
+    static let shared = ReminderActivity()
+    private var busyIDs: Set<UUID> = []
+
+    func contains(_ id: UUID) -> Bool { busyIDs.contains(id) }
+    func begin(_ id: UUID) -> Bool { busyIDs.insert(id).inserted }
+    func end(_ id: UUID) { busyIDs.remove(id) }
+}
+
 /// Completes and undoes reminders for whichever screen owns it, including the
 /// questions that sometimes have to be asked first.
 @MainActor
@@ -21,7 +34,6 @@ final class ReminderCompletionFlow {
         let onFinished: (() -> Void)?
     }
 
-    fileprivate(set) var busyIDs: Set<UUID> = []
     var early: EarlyCompletion?
     var recordQuestion: UndoRequest?
     var dateQuestion: UndoRequest?
@@ -41,7 +53,7 @@ final class ReminderCompletionFlow {
 
     func setOwnCompletions(_ completions: [UUID: Date]) { ownCompletions = completions }
 
-    func isBusy(_ reminder: ReminderItem) -> Bool { busyIDs.contains(reminder.id) }
+    func isBusy(_ reminder: ReminderItem) -> Bool { ReminderActivity.shared.contains(reminder.id) }
 
     // MARK: Completing
 
@@ -74,9 +86,9 @@ final class ReminderCompletionFlow {
         store: AppStore,
         familyStore: FamilySharingStore
     ) {
-        guard busyIDs.insert(reminder.id).inserted else { return }
+        guard ReminderActivity.shared.begin(reminder.id) else { return }
         Task {
-            defer { busyIDs.remove(reminder.id) }
+            defer { ReminderActivity.shared.end(reminder.id) }
             do {
                 let nextDueAt: Date? = if let sharedPet {
                     try await familyStore.completeReminder(reminder, in: sharedPet)
@@ -112,14 +124,14 @@ final class ReminderCompletionFlow {
         familyStore: FamilySharingStore,
         onFinished: (() -> Void)? = nil
     ) {
-        guard busyIDs.insert(reminder.id).inserted else { return }
+        guard ReminderActivity.shared.begin(reminder.id) else { return }
         Task {
             let plan = if let sharedPet {
                 await familyStore.reminderUndoPlan(for: reminder.id, in: sharedPet)
             } else {
                 await store.reminderUndoPlan(for: reminder.id)
             }
-            busyIDs.remove(reminder.id)
+            ReminderActivity.shared.end(reminder.id)
             guard let plan else {
                 errorMessage = ReminderUndoError.noLongerLatest.localizedDescription
                 return
@@ -143,9 +155,9 @@ final class ReminderCompletionFlow {
     }
 
     func undo(_ request: UndoRequest, store: AppStore, familyStore: FamilySharingStore) {
-        guard busyIDs.insert(request.reminder.id).inserted else { return }
+        guard ReminderActivity.shared.begin(request.reminder.id) else { return }
         Task {
-            defer { busyIDs.remove(request.reminder.id) }
+            defer { ReminderActivity.shared.end(request.reminder.id) }
             do {
                 let restored = if let sharedPet = request.sharedPet {
                     try await familyStore.undoReminderCompletion(

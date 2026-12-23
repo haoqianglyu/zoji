@@ -346,7 +346,7 @@ final class ReminderUndoTests: XCTestCase {
     func testUndoOfALosingSimultaneousCompletionIsRefused() {
         let winner = makeFamilyCompletion()
         var loser = winner
-        loser.completed.lastCompletedAt = winner.completed.lastCompletedAt! + 1
+        loser.completed.lastCompletedAt = winner.completed.lastCompletedAt! + 2
         loser.record = completionRecord(at: loser.completed.lastCompletedAt!)
         var server = FamilyCopy(reminder: winner.completed, records: [winner.record])
         XCTAssertEqual(server.receive(undo(loser)), .reminderChanged)
@@ -379,7 +379,8 @@ final class ReminderUndoTests: XCTestCase {
         let queue = FamilySharingLocalStore(directory: directory)
         let change = completion(family)
         try await queue.enqueue(change)
-        await queue.markSending(change.id)
+        let upload = try await queue.beginNextUpload()
+        XCTAssertEqual(upload?.isFirstAttempt, true)
         let whileSending = try await queue.cancelUnsentCompletion(reversedBy: undo(family))
         XCTAssertFalse(whileSending)
         await queue.markNotSent(change.id)
@@ -391,6 +392,121 @@ final class ReminderUndoTests: XCTestCase {
         let relaunched = FamilySharingLocalStore(directory: directory)
         let afterRelaunch = try await relaunched.cancelUnsentCompletion(reversedBy: undo(family))
         XCTAssertFalse(afterRelaunch)
+        // Failing offline later says nothing about that earlier attempt.
+        let retry = try await relaunched.beginNextUpload()
+        XCTAssertEqual(retry?.isFirstAttempt, false)
+    }
+
+    func testEditsKeepTheirPlaceAroundCompletionsAndUndos() async throws {
+        let family = makeFamilyCompletion()
+        let queue = FamilySharingLocalStore(directory: directory)
+        func renamed(_ reminder: ReminderItem, _ title: String) -> ReminderItem {
+            var reminder = reminder
+            reminder.title = title
+            return reminder
+        }
+        // Completed, renamed, undone and renamed again, all offline.
+        let completedRenamed = renamed(family.completed, "一")
+        let restored = renamed(family.before, "一")
+        try await queue.enqueue(completion(family))
+        try await queue.enqueue(.save(completedRenamed, replacing: family.completed, at: location))
+        try await queue.enqueue(.undoCompletion(
+            expecting: completedRenamed, restoring: restored, deleting: family.record, at: location
+        ))
+        try await queue.enqueue(.save(renamed(restored, "二"), replacing: restored, at: location))
+        try await queue.enqueue(.save(renamed(restored, "三"), replacing: renamed(restored, "二"), at: location))
+
+        let changes = try await queue.allPendingChanges()
+        XCTAssertEqual(changes.map(\.kind), [.completeReminder, .saveReminder, .undoReminderCompletion, .saveReminder])
+        var server = FamilyCopy(reminder: family.before, records: [])
+        for change in changes { XCTAssertNil(server.receive(change)) }
+        XCTAssertEqual(server.reminder, renamed(family.before, "三"))
+        XCTAssertTrue(server.records.isEmpty)
+    }
+
+    /// The family's copy keeps whole seconds only. A completion must still be
+    /// recognised after going there and back.
+    func testUndoStillMatchesAfterTheSharedFormatDropsFractions() async throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        func shared<Value: Codable>(_ value: Value) throws -> Value {
+            try decoder.decode(Value.self, from: encoder.encode(value))
+        }
+
+        let reminder = makeReminder(due: Date().addingTimeInterval(-3_600.4), lastCompletedAt: Date().addingTimeInterval(-9_999_999.7))
+        let env = makeEnvironment([reminder])
+        _ = try await env.store.completeReminder(id: reminder.id)
+        let completed = env.store.reminders[0]
+        let record = env.store.records[0]
+        let plan = try await undoPlan(env.store, reminder.id)
+
+        var server = try FamilyCopy(reminder: shared(completed), records: [shared(record)])
+        let change = FamilyPendingChange.undoCompletion(
+            expecting: completed, restoring: plan.before, deleting: record, at: location
+        )
+        XCTAssertNil(server.receive(change))
+        XCTAssertTrue(server.reminder.hasSameState(as: reminder))
+        XCTAssertTrue(server.records.isEmpty)
+
+        // After a refresh this device holds the rounded copy and still knows
+        // the completion as its own.
+        let snapshot = await ReminderCompletionHistory(directory: directory).snapshot(reminderID: reminder.id)
+        let refreshed = try XCTUnwrap(ReminderUndoPlan(
+            reminder: shared(completed), records: [shared(record)], reminders: [], snapshot: snapshot
+        ))
+        XCTAssertEqual(refreshed.dateSource, .known)
+        XCTAssertFalse(refreshed.recordWasEdited)
+        XCTAssertEqual(completed.lastCompletedAt, try shared(completed).lastCompletedAt)
+    }
+
+    func testRefusedUndoCanBeTriedAgain() async throws {
+        let family = makeFamilyCompletion()
+        let history = ReminderCompletionHistory(directory: directory)
+        await history.remember(ReminderCompletionSnapshot(
+            before: family.before, completed: family.completed, record: family.record
+        ))
+        let queue = FamilySharingLocalStore(directory: directory)
+        let store = makeFamilyStore(role: .editor, family: family, history: history, queue: queue)
+        let first = await store.reminderUndoPlan(for: family.completed.id, in: store.sharedPets[0])
+        try await store.undoReminderCompletion(XCTUnwrap(first), deletingRecord: true, in: store.sharedPets[0])
+        let afterUndo = await store.reminderUndoPlan(for: family.completed.id, in: store.sharedPets[0])
+        XCTAssertNil(afterUndo)
+
+        // The family's version came back, renamed by someone else.
+        var renamed = family.completed
+        renamed.title = "家人改的名字"
+        store.sharedPets[0].payload.reminders = [renamed]
+        store.sharedPets[0].payload.records = [family.record]
+        let second = await store.reminderUndoPlan(for: family.completed.id, in: store.sharedPets[0])
+        XCTAssertEqual(second?.dateSource, .known)
+    }
+
+    /// A page left open while someone else undid the completion.
+    func testSavingAnOldPageDoesNotRedoTheCompletion() async throws {
+        let family = makeFamilyCompletion()
+        let queue = FamilySharingLocalStore(directory: directory)
+        let store = makeFamilyStore(
+            role: .editor, family: family, history: ReminderCompletionHistory(directory: directory), queue: queue
+        )
+        store.sharedPets[0].payload.reminders = [family.before]
+        var edited = family.completed
+        edited.title = "新名字"
+        try await store.saveReminder(edited, in: store.sharedPets[0])
+        XCTAssertEqual(store.sharedPets[0].reminders[0].title, "新名字")
+        XCTAssertEqual(store.sharedPets[0].reminders[0].lastCompletedAt, family.before.lastCompletedAt)
+    }
+
+    func testHistoryIsClearedWithThePet() async {
+        let family = makeFamilyCompletion()
+        let history = ReminderCompletionHistory(directory: directory)
+        await history.remember(ReminderCompletionSnapshot(
+            before: family.before, completed: family.completed, record: family.record
+        ))
+        await history.forget(petID: petID)
+        let remaining = await ReminderCompletionHistory(directory: directory).completionDates()
+        XCTAssertTrue(remaining.isEmpty)
     }
 
     func testCompletionWithLaterEditsOrAKeptRecordIsNotCancelled() async throws {
@@ -575,6 +691,15 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertTrue(asks(4, .oneOff, nil))
     }
 
+    func testAReminderIsWorkedOnOnceAtATime() {
+        let id = UUID()
+        XCTAssertTrue(ReminderActivity.shared.begin(id))
+        XCTAssertFalse(ReminderActivity.shared.begin(id))
+        ReminderActivity.shared.end(id)
+        XCTAssertTrue(ReminderActivity.shared.begin(id))
+        ReminderActivity.shared.end(id)
+    }
+
     func testQuickUndoLastsADay() {
         XCTAssertTrue(makeReminder(due: days(30), lastCompletedAt: hours(-23)).offersQuickUndo())
         XCTAssertFalse(makeReminder(due: days(30), lastCompletedAt: hours(-25)).offersQuickUndo())
@@ -700,6 +825,12 @@ final class ReminderUndoTests: XCTestCase {
                 guard reminder.lastCompletedAt == change.baseReminder!.lastCompletedAt else { return nil }
                 reminder = change.reminder!
                 records.append(change.healthRecord!)
+                return nil
+            }
+            if change.kind == .saveReminder {
+                reminder = FamilySharingService.mergingReminderChange(
+                    server: reminder, desired: change.reminder!, base: change.baseReminder
+                )
                 return nil
             }
             switch ReminderUndo.resolve(

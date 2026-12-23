@@ -58,6 +58,13 @@ actor ReminderCompletionHistory {
         save(values)
     }
 
+    func forget(petID: UUID) {
+        let values = load()
+        let remaining = values.filter { $0.value.before.petID != petID }
+        guard remaining.count != values.count else { return }
+        save(remaining)
+    }
+
     private func load() -> [UUID: ReminderCompletionSnapshot] {
         if let snapshots { return snapshots }
         let values = (try? Data(contentsOf: fileURL))
@@ -164,8 +171,12 @@ struct ReminderUndoPlan: Hashable, Sendable {
         var before = reminder
         before.isEnabled = true
         before.lastCompletedAt = previous?.occurredAt
-        // Completing a one-off reminder never moves its date.
-        guard reminder.scheduleType != .oneOff else { return (before, .known) }
+        // Completing a one-off reminder never moves its date, and a record with
+        // the same name must come from a different reminder.
+        guard reminder.scheduleType != .oneOff else {
+            before.lastCompletedAt = nil
+            return (before, .known)
+        }
 
         if let previous, let dueAt = ReminderCalculator.nextDueDate(
             after: previous.occurredAt,
@@ -234,8 +245,14 @@ enum ReminderUndo {
     ) -> Resolution {
         let isRetry = server.hasSameState(as: restored)
         guard isRetry || server.hasSameState(as: expected) else { return .refused(.reminderChanged) }
-        if let seenRecord, let serverRecord, !serverRecord.hasSameContent(as: seenRecord) {
-            return .refused(.recordChanged)
+        if let seenRecord {
+            if let serverRecord {
+                guard serverRecord.hasSameContent(as: seenRecord) else { return .refused(.recordChanged) }
+            } else if !isRetry {
+                // Deleted by someone, or never there because another phone's
+                // completion of the same second was the one that counted.
+                return .refused(.recordChanged)
+            }
         }
         let deletesRecord = seenRecord != nil && serverRecord != nil
         return isRetry ? .alreadyDone(deletesRecord: deletesRecord) : .apply(deletesRecord: deletesRecord)
@@ -338,11 +355,18 @@ extension HealthRecord {
 }
 
 extension Date {
-    /// Sync can round a date by a fraction of a millisecond.
+    /// The family's copy stores whole seconds, so a completion is dated to the
+    /// second from the start and reads the same everywhere.
+    static func completionTime() -> Date {
+        Date(timeIntervalSinceReferenceDate: Date().timeIntervalSinceReferenceDate.rounded(.down))
+    }
+
+    /// Treats dates as equal when they differ only by the fraction of a second
+    /// that sharing drops.
     static func isSameMoment(_ lhs: Date?, _ rhs: Date?) -> Bool {
         switch (lhs, rhs) {
         case (nil, nil): true
-        case (let lhs?, let rhs?): abs(lhs.timeIntervalSince(rhs)) < 0.01
+        case (let lhs?, let rhs?): abs(lhs.timeIntervalSince(rhs)) < 1
         default: false
         }
     }
