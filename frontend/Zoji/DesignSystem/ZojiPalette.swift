@@ -33,6 +33,17 @@ extension AppColorTheme {
         })
     }
 
+    /// Text on the soft accent background of a badge.
+    var accentDeepText: Color {
+        Color(uiColor: UIColor { traits in
+            var color = UIColor(accent).resolvedColor(with: traits)
+            let background = UIColor(accentSoft).resolvedColor(with: traits)
+            let end: UIColor = traits.userInterfaceStyle == .dark ? .white : .black
+            while color.contrast(with: background) < 6 { color = color.mixed(with: end, by: 0.06) }
+            return color
+        })
+    }
+
     var secondaryText: Color {
         Color(uiColor: UIColor { traits in
             traits.userInterfaceStyle == .dark

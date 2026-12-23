@@ -19,7 +19,7 @@ struct DataPrivacyView: View {
             Section("数据保存") {
                 privacyRow(
                     title: "本地优先",
-                    detail: "新增和修改会先写入当前设备，即使暂时没有网络也能使用。",
+                    detail: "无需注册爪记账号。新增和修改会先写入当前设备，即使暂时没有网络也能使用。",
                     symbol: "iphone"
                 )
                 privacyRow(

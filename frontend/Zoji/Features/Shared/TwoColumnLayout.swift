@@ -1,0 +1,37 @@
+import SwiftUI
+
+/// One column on a narrow screen, two on a wide one.
+///
+/// The leading column keeps its identity when the width changes, so its scroll
+/// position and whatever is open in it stay put while the phone is folded.
+struct TwoColumnLayout<Leading: View, Trailing: View>: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    private let gutter: CGFloat = 32
+    @ViewBuilder var leading: (_ isTwoColumn: Bool) -> Leading
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        let isTwoColumn = horizontalSizeClass == .regular
+        GeometryReader { proxy in
+            HStack(spacing: isTwoColumn ? gutter : 0) {
+                leading(isTwoColumn)
+                    .frame(width: isTwoColumn ? leadingWidth(in: proxy) : proxy.size.width)
+                if isTwoColumn {
+                    trailing.frame(maxWidth: .infinity)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+    }
+
+    /// Puts the gap on the middle of the display, where it folds, even though
+    /// the tab bar beside the content takes width from one side only.
+    private func leadingWidth(in proxy: GeometryProxy) -> CGFloat {
+        let frame = proxy.frame(in: .global)
+        let displayWidth = frame.width + proxy.safeAreaInsets.leading + proxy.safeAreaInsets.trailing
+        let displayMinX = frame.minX - proxy.safeAreaInsets.leading
+        let ideal = displayMinX + displayWidth / 2 - gutter / 2 - frame.minX
+        let smallest = (frame.width - gutter) * 0.4
+        return min(max(ideal, smallest), frame.width - gutter - smallest)
+    }
+}

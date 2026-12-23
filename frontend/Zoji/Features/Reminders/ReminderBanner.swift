@@ -39,7 +39,7 @@ struct ReminderBanner: Identifiable {
     }
 
     static func moved(to day: Date, reminderID: UUID, sharedPetID: String?) -> Self {
-        let message = String(localized: "已完成 · 记为\(ReminderText.loggedDay(day))", locale: L10n.locale)
+        let message = String(localized: "已完成 · 记为\(ReminderText.loggedDay(day, midSentence: true))", locale: L10n.locale)
         return Self(
             message: message,
             announcement: message,

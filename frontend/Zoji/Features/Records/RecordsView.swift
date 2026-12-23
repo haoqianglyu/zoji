@@ -24,29 +24,180 @@ enum RecordTimelineScope: String, CaseIterable, Identifiable {
     }
 }
 
+/// One pet, all of it: who it is, its timeline, its weight and its costs.
 struct RecordsView: View {
+    @Environment(\.appColorTheme) private var theme
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
-    @Environment(\.appColorTheme) private var theme
-    @State private var completionFlow = ReminderCompletionFlow()
+    @Environment(AppNavigation.self) private var navigation
     @State private var query = ""
+    @State private var timelineScope = RecordTimelineScope.all
+    @State private var expandedDays: Set<String> = []
+    @State private var expenseYear: Int?
     @State private var editor: HealthRecordEditorPresentation?
     @State private var lifeEditor: HealthRecordEditorPresentation?
-    @State private var timelineScope = RecordTimelineScope.all
+    @State private var petEditor: PetEditorPresentation?
     @State private var recordPendingDeletion: HealthRecord?
-    @State private var selectedExpenseYear = Calendar.autoupdatingCurrent.component(.year, from: Date())
-    @State private var expenseReferenceDate = Date()
+    @State private var weightEditor: WeightEntryEditorPresentation?
+    @State private var weightPendingDeletion: WeightEntry?
     @State private var isMarketingHealthRecordPresented =
         PersistenceController.isMarketingHealthRecordScreenshot
 
-    private var selectedPet: SelectedPet? { store.selectedPet(using: familyStore) }
-    private var selectablePets: [SelectedPet] { store.selectablePets(using: familyStore) }
-    private var selectedRecords: [HealthRecord] { selectedPet?.records ?? [] }
+    private var pet: SelectedPet? { store.selectedPet(using: familyStore) }
 
-    private var filteredRecords: [HealthRecord] {
-        let scopedRecords = selectedRecords.filter(timelineScope.includes)
-        guard !query.isEmpty else { return scopedRecords }
-        return scopedRecords.filter { record in
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let pet {
+                    TwoColumnLayout { isTwoColumn in
+                        leadingColumn(pet, isTwoColumn: isTwoColumn)
+                    } trailing: {
+                        List {
+                            weightSections(pet)
+                            CostSections(records: pet.records, selectedYear: $expenseYear)
+                        }
+                        .recordsList()
+                        .refreshable { await refresh() }
+                    }
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        PetBar {
+                            if pet.canEdit { logButton(pet) }
+                        }
+                    }
+                } else {
+                    ScrollView {
+                        VStack(spacing: 24) {
+                            PetBar()
+                            Group {
+                                if store.initialCloudRestorePhase.isVisible {
+                                    InitialCloudRestoreBanner()
+                                } else {
+                                    EmptyPetState { petEditor = PetEditorPresentation(pet: nil) }
+                                }
+                            }
+                            .frame(maxWidth: 480)
+                            .padding(.horizontal, 20)
+                        }
+                    }
+                    .refreshable { await refresh() }
+                }
+            }
+            .background(theme.background)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $isMarketingHealthRecordPresented) {
+                let recordID = UUID(uuidString: "C0C2F7A3-2E88-4F7C-9404-7C811914E001")!
+                if let sharedPet = pet?.sharedPet {
+                    FamilySharedRecordDetailView(sharedPet: sharedPet, recordID: recordID)
+                } else {
+                    HealthRecordDetailView(recordID: recordID)
+                }
+            }
+        }
+        .modifier(sheets)
+        .modifier(alerts)
+        .onChange(of: pet?.id) { _, _ in
+            query = ""
+            expandedDays = []
+        }
+    }
+
+    private func refresh() async {
+        await store.reloadPersistedAndFamilyData(using: familyStore)
+        await familyStore.synchronizePendingChanges()
+    }
+
+    private func logButton(_ pet: SelectedPet) -> some View {
+        Button { navigation.quickLog = QuickLogForm(pet: pet, kind: nil) } label: {
+            Image(systemName: "plus")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(theme.accentText)
+                .frame(width: 44, height: 44)
+                .background(theme.surface, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("记一笔")
+    }
+
+    // MARK: Columns
+
+    private func leadingColumn(_ pet: SelectedPet, isTwoColumn: Bool) -> some View {
+        @Bindable var navigation = navigation
+        return List {
+            Section {
+                PetIdentityHeader(pet: pet)
+                    .listRowInsets(EdgeInsets(top: 8, leading: 2, bottom: 6, trailing: 0))
+                if !isTwoColumn {
+                    Picker("记录分类", selection: $navigation.recordsSection) {
+                        ForEach(AppNavigation.RecordsSection.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                }
+                if isTwoColumn || navigation.recordsSection == .timeline { searchAndScope }
+            }
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+
+            switch isTwoColumn ? .timeline : navigation.recordsSection {
+            case .timeline: timeline(pet)
+            case .weight: weightSections(pet)
+            case .costs: CostSections(records: pet.records, selectedYear: $expenseYear)
+            }
+        }
+        .recordsList()
+        .refreshable { await refresh() }
+    }
+
+    @ViewBuilder
+    private var searchAndScope: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").accessibilityHidden(true)
+            TextField("搜索文字、类型或地点", text: $query)
+                .foregroundStyle(.primary)
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 32, height: 40).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .foregroundStyle(theme.secondaryText)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 40)
+        .background(theme.surfaceMuted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+
+        FlowLayout {
+            ForEach([RecordTimelineScope.all, .health, .life]) { scope in
+                Button { withAnimation(.snappy(duration: 0.2)) { timelineScope = scope } } label: {
+                    Text(scope.displayName)
+                }
+                .buttonStyle(ChipButtonStyle(kind: .choice(isSelected: timelineScope == scope), minHeight: 34))
+                .frame(minHeight: 44)
+                .accessibilityAddTraits(timelineScope == scope ? .isSelected : [])
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+    }
+
+    private func weightSections(_ pet: SelectedPet) -> some View {
+        WeightSections(
+            pet: pet,
+            onLog: { navigation.quickLog = QuickLogForm(pet: pet, kind: .weight) },
+            onEdit: { weightEditor = WeightEntryEditorPresentation(entry: $0) },
+            onDelete: { weightPendingDeletion = $0 }
+        )
+    }
+
+    // MARK: Timeline
+
+    private func filtered(_ records: [HealthRecord]) -> [HealthRecord] {
+        let scoped = records.filter(timelineScope.includes)
+        guard !query.isEmpty else { return scoped }
+        return scoped.filter { record in
             record.title.localizedStandardContains(query)
                 || L10n.dynamic(record.title).localizedStandardContains(query)
                 || record.kind.displayName.localizedStandardContains(query)
@@ -55,251 +206,80 @@ struct RecordsView: View {
         }
     }
 
-    private var expenseYears: [Int] {
-        let calendar = Calendar.autoupdatingCurrent
-        return Set(selectedRecords.compactMap { record in
-            guard (record.costCents ?? 0) > 0 else { return nil }
-            return record.occurrenceYear(fallbackCalendar: calendar)
-        }).sorted(by: >)
-    }
-
-    private var effectiveExpenseYear: Int {
-        expenseYears.contains(selectedExpenseYear)
-            ? selectedExpenseYear
-            : (expenseYears.first ?? Calendar.autoupdatingCurrent.component(.year, from: expenseReferenceDate))
-    }
-
-    private var annualExpenseSummary: AnnualExpenseSummary? {
-        AnnualExpenseSummary(records: selectedRecords, year: effectiveExpenseYear)
-    }
-
-    private var monthSections: [HealthRecordMonthSection] {
-        let calendar = Calendar.current
-        let groups = Dictionary(grouping: filteredRecords) { record in
-            calendar.date(from: calendar.dateComponents([.year, .month], from: record.occurredAt))
-                ?? calendar.startOfDay(for: record.occurredAt)
+    @ViewBuilder
+    private func timeline(_ pet: SelectedPet) -> some View {
+        let records = filtered(pet.records)
+        // While searching, every match is worth its own line.
+        let entries = query.isEmpty ? TimelineEntry.entries(for: records) : records.map(TimelineEntry.record)
+        if records.isEmpty { emptyTimeline(pet) }
+        ForEach(TimelineMonth.months(for: entries)) { month in
+            Section {
+                ForEach(month.entries) { entry in
+                    switch entry {
+                    case .record(let record): recordRow(record, pet: pet)
+                    case .dailyCare(let day, let records):
+                        let isExpanded = expandedDays.contains(entry.id)
+                        Button {
+                            withAnimation(.snappy(duration: 0.25)) {
+                                if isExpanded { expandedDays.remove(entry.id) } else { expandedDays.insert(entry.id) }
+                            }
+                        } label: {
+                            DailyCareRow(day: day, records: records, isExpanded: isExpanded)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(isExpanded ? "已展开" : "已收起")
+                        .timelineRowInsets()
+                        if isExpanded {
+                            ForEach(records) { recordRow($0, pet: pet) }
+                        }
+                    }
+                }
+            } header: {
+                Text(month.month.formatted(.dateTime.year().month(.wide).locale(L10n.locale)))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(theme.secondaryText)
+                    .textCase(nil)
+            }
+            .listRowBackground(theme.surface)
         }
-        return groups
-            .map { HealthRecordMonthSection(month: $0.key, records: $0.value.sorted { $0.occurredAt > $1.occurredAt }) }
-            .sorted { $0.month > $1.month }
     }
 
-    var body: some View {
-        @Bindable var store = store
-
-        NavigationStack {
-            List {
-                if selectablePets.isEmpty {
-                    Section {
-                        ContentUnavailableView(
-                            "先添加宠物",
-                            systemImage: "pawprint.circle",
-                            description: Text("请先在首页创建宠物档案，再为它记录疫苗、驱虫和就医信息。")
-                        )
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
-                    }
-                } else {
-                    Section("记录对象") {
-                        petSwitcher
-                            .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
-                    }
-
-                    Section {
-                        Picker("记录范围", selection: $timelineScope) {
-                            ForEach(RecordTimelineScope.allCases) { scope in
-                                Text(scope.displayName).tag(scope)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                    }
-
-                    if timelineScope != .life, let annualExpenseSummary {
-                        Section("年度花费") {
-                            if expenseYears.count > 1 {
-                                Picker("统计年份", selection: Binding(
-                                    get: { effectiveExpenseYear },
-                                    set: { selectedExpenseYear = $0 }
-                                )) {
-                                    ForEach(expenseYears, id: \.self) { year in
-                                        Text(year.formatted(.number.grouping(.never).locale(L10n.locale)))
-                                            .tag(year)
-                                    }
-                                }
-                            }
-                            AnnualExpenseSummaryCard(summary: annualExpenseSummary)
-                        }
-                    }
-
-                    if filteredRecords.isEmpty {
-                        Section {
-                            ContentUnavailableView {
-                                Label(emptyStateTitle, systemImage: query.isEmpty ? emptyStateSymbol : "magnifyingglass")
-                            } description: {
-                                Text(emptyStateDescription)
-                            } actions: {
-                                if query.isEmpty,
-                                   let selectedPet,
-                                   selectedPet.canEdit {
-                                    Button(emptyStateActionTitle) {
-                                        presentNewRecord(for: selectedPet, prefersLife: timelineScope == .life)
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                }
-                            }
-                            .frame(maxWidth: .infinity)
-                            .listRowBackground(Color.clear)
-                        }
-                    } else {
-                        ForEach(monthSections) { section in
-                            Section {
-                                ForEach(section.records) { record in
-                                    NavigationLink {
-                                        if let sharedPet = selectedPet?.sharedPet {
-                                            FamilySharedRecordDetailView(sharedPet: sharedPet, recordID: record.id)
-                                        } else {
-                                            HealthRecordDetailView(recordID: record.id)
-                                        }
-                                    } label: {
-                                        HealthRecordTimelineRow(record: record)
-                                    }
-                                    .swipeActions(edge: .trailing) {
-                                        if selectedPet?.canEdit == true {
-                                            Button(role: .destructive) {
-                                                recordPendingDeletion = record
-                                            } label: {
-                                                Label("删除", systemImage: "trash")
-                                            }
-
-                                            Button {
-                                                presentEditor(
-                                                    for: record,
-                                                    sharedPet: selectedPet?.sharedPet
-                                                )
-                                            } label: {
-                                                Label("编辑", systemImage: "pencil")
-                                            }
-                                            .tint(theme.accent)
-                                        }
-                                    }
-                                }
-                            } header: {
-                                Text(
-                                    section.month.formatted(
-                                        .dateTime
-                                            .year()
-                                            .month(.wide)
-                                            .locale(L10n.locale)
-                                    )
-                                )
-                            }
-                        }
-                    }
+    private func recordRow(_ record: HealthRecord, pet: SelectedPet) -> some View {
+        NavigationLink {
+            RecordDestination(record: record, pet: pet)
+        } label: {
+            HealthRecordTimelineRow(record: record)
+        }
+        .timelineRowInsets()
+        .swipeActions(edge: .trailing) {
+            if pet.canEdit {
+                Button(role: .destructive) { recordPendingDeletion = record } label: {
+                    Label("删除", systemImage: "trash")
                 }
-            }
-            .refreshable {
-                await store.reloadPersistedAndFamilyData(using: familyStore)
-                await familyStore.synchronizePendingChanges()
-            }
-            .task {
-                await refreshExpenseReferenceDateAtMidnight()
-            }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(theme.background)
-            .searchable(
-                text: $query,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: "搜索文字、类型或地点"
-            )
-            .reminderCompletionFlow(completionFlow)
-            .navigationTitle("记录")
-            .navigationDestination(isPresented: $isMarketingHealthRecordPresented) {
-                let recordID = UUID(uuidString: "C0C2F7A3-2E88-4F7C-9404-7C811914E001")!
-                if let sharedPet = selectedPet?.sharedPet {
-                    FamilySharedRecordDetailView(sharedPet: sharedPet, recordID: recordID)
-                } else {
-                    HealthRecordDetailView(recordID: recordID)
+                Button { presentEditor(for: record, sharedPet: pet.sharedPet) } label: {
+                    Label("编辑", systemImage: "pencil")
                 }
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            guard let selectedPet else { return }
-                            presentNewRecord(for: selectedPet, prefersLife: true)
-                        } label: {
-                            Label("记录生活", systemImage: "camera.fill")
-                        }
-
-                        Button {
-                            guard let selectedPet else { return }
-                            presentNewRecord(for: selectedPet, prefersLife: false)
-                        } label: {
-                            Label("添加健康记录", systemImage: "heart.text.clipboard")
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .fontWeight(.semibold)
-                    }
-                    .disabled(selectedPet == nil || selectedPet?.canEdit == false)
-                    .accessibilityLabel("新增记录")
-                }
-            }
-            .sheet(item: $editor) { presentation in
-                HealthRecordEditorView(
-                    record: presentation.record,
-                    initialPetID: presentation.petID,
-                    sharedPet: presentation.sharedPet
-                )
-                    .environment(store)
-            }
-            .sheet(item: $lifeEditor) { presentation in
-                LifeRecordEditorView(
-                    record: presentation.record,
-                    initialPetID: presentation.petID,
-                    sharedPet: presentation.sharedPet
-                )
-                .environment(store)
-            }
-            .alert(
-                "删除“\(recordPendingDeletion?.title ?? "这条记录")”？",
-                isPresented: Binding(
-                    get: { recordPendingDeletion != nil },
-                    set: { if !$0 { recordPendingDeletion = nil } }
-                )
-            ) {
-                Button("取消", role: .cancel) { recordPendingDeletion = nil }
-                Button("删除记录", role: .destructive) {
-                    guard let record = recordPendingDeletion else { return }
-                    deleteRecord(record)
-                }
-            } message: {
-                Text("删除后，该记录会从 \(selectedPet?.pet.name ?? "宠物") 的时间线中移除；如果它关联了提醒，提醒也会一并删除。")
-            }
-            .alert("记录操作失败", isPresented: Binding(
-                get: { store.recordPersistenceMessage != nil },
-                set: { if !$0 { store.recordPersistenceMessage = nil } }
-            )) {
-                Button("知道了", role: .cancel) { }
-            } message: {
-                Text(store.recordPersistenceMessage ?? "请稍后再试。")
+                .tint(theme.accentFill)
             }
         }
     }
 
-    private var petSwitcher: some View {
-        SelectedPetSwitcher(
-            pets: selectablePets,
-            selectedID: selectedPet?.id,
-            style: .capsule,
-            purpose: .records,
-            onSelect: { selection in
-                withAnimation(.snappy(duration: 0.25)) {
-                    store.select(selection, using: familyStore)
+    private func emptyTimeline(_ pet: SelectedPet) -> some View {
+        ContentUnavailableView {
+            Label(emptyStateTitle, systemImage: query.isEmpty ? emptyStateSymbol : "magnifyingglass")
+        } description: {
+            Text(emptyStateDescription)
+        } actions: {
+            if query.isEmpty, pet.canEdit {
+                Button(emptyStateActionTitle) {
+                    navigation.quickLog = QuickLogForm(pet: pet, kind: timelineScope == .life ? .photo : nil)
                 }
+                .buttonStyle(.borderedProminent)
             }
-        )
+        }
+        .frame(maxWidth: .infinity)
+        .listRowBackground(Color.clear)
     }
 
     private var emptyStateTitle: String {
@@ -331,24 +311,13 @@ struct RecordsView: View {
         timelineScope == .life ? L10n.string("记录今天") : L10n.string("添加第一条记录")
     }
 
-    private func presentNewRecord(for pet: SelectedPet, prefersLife: Bool) {
-        let presentation = HealthRecordEditorPresentation(
-            record: nil,
-            petID: pet.pet.id,
-            sharedPet: pet.sharedPet
-        )
-        if prefersLife {
-            lifeEditor = presentation
-        } else {
-            editor = presentation
-        }
-    }
+    // MARK: Editing
 
     private func deleteRecord(_ record: HealthRecord) {
         Task {
             defer { recordPendingDeletion = nil }
             do {
-                if let sharedPet = selectedPet?.sharedPet {
+                if let sharedPet = pet?.sharedPet {
                     try await familyStore.deleteHealthRecord(record, in: sharedPet)
                 } else {
                     try await store.deleteHealthRecord(id: record.id)
@@ -395,29 +364,111 @@ struct RecordsView: View {
         }
     }
 
-    private func refreshExpenseReferenceDateAtMidnight() async {
-        while !Task.isCancelled {
-            let calendar = Calendar.autoupdatingCurrent
-            let now = Date()
-            guard let nextDay = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else {
-                return
-            }
+    private func deleteWeight(_ entry: WeightEntry) {
+        guard let pet else { return }
+        Task {
             do {
-                try await Task.sleep(for: .seconds(max(nextDay.timeIntervalSince(now), 1)))
+                if let sharedPet = pet.sharedPet {
+                    try await familyStore.deleteWeightEntry(petID: pet.pet.id, entryID: entry.id, in: sharedPet)
+                } else {
+                    try await store.deleteWeightEntry(petID: pet.pet.id, entryID: entry.id)
+                }
             } catch {
-                return
-            }
-            let previousYear = calendar.component(.year, from: expenseReferenceDate)
-            expenseReferenceDate = Date()
-            let currentYear = calendar.component(.year, from: expenseReferenceDate)
-            if currentYear != previousYear {
-                selectedExpenseYear = currentYear
+                store.recordPersistenceMessage = error.localizedDescription
             }
         }
     }
+
+    private var sheets: some ViewModifier {
+        RecordsSheets(
+            pet: pet, editor: $editor, lifeEditor: $lifeEditor, petEditor: $petEditor, weightEditor: $weightEditor
+        )
+    }
+
+    private var alerts: some ViewModifier {
+        RecordsAlerts(
+            petName: pet?.pet.name,
+            record: $recordPendingDeletion, weight: $weightPendingDeletion,
+            onDeleteRecord: deleteRecord, onDeleteWeight: deleteWeight
+        )
+    }
 }
 
-#Preview {
-    RecordsView()
-        .environment(AppStore.preview)
+private extension View {
+    func recordsList() -> some View {
+        listStyle(.insetGrouped)
+            .listSectionSpacing(14)
+            .scrollContentBackground(.hidden)
+            .contentMargins(.top, 0, for: .scrollContent)
+            .scrollDismissesKeyboard(.interactively)
+    }
+
+    func timelineRowInsets() -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 58 }
+    }
+}
+
+/// The sheets live outside the columns, so an open form survives a layout change.
+private struct RecordsSheets: ViewModifier {
+    let pet: SelectedPet?
+    @Binding var editor: HealthRecordEditorPresentation?
+    @Binding var lifeEditor: HealthRecordEditorPresentation?
+    @Binding var petEditor: PetEditorPresentation?
+    @Binding var weightEditor: WeightEntryEditorPresentation?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $editor) {
+                HealthRecordEditorView(record: $0.record, initialPetID: $0.petID, sharedPet: $0.sharedPet)
+            }
+            .sheet(item: $lifeEditor) {
+                LifeRecordEditorView(record: $0.record, initialPetID: $0.petID, sharedPet: $0.sharedPet)
+            }
+            .sheet(item: $petEditor) { PetEditorView(pet: $0.pet) }
+            .sheet(item: $weightEditor) {
+                if let pet {
+                    WeightEntryEditorView(
+                        petID: pet.pet.id, entry: $0.entry, species: pet.pet.species, sharedPet: pet.sharedPet
+                    )
+                }
+            }
+    }
+}
+
+private struct RecordsAlerts: ViewModifier {
+    @Environment(AppStore.self) private var store
+    let petName: String?
+    @Binding var record: HealthRecord?
+    @Binding var weight: WeightEntry?
+    let onDeleteRecord: (HealthRecord) -> Void
+    let onDeleteWeight: (WeightEntry) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                "删除“\(record.map { L10n.dynamic($0.title) } ?? "这条记录")”？",
+                isPresented: Binding(get: { record != nil }, set: { if !$0 { record = nil } })
+            ) {
+                Button("取消", role: .cancel) { record = nil }
+                Button("删除记录", role: .destructive) { if let record { onDeleteRecord(record) } }
+            } message: {
+                Text("删除后，该记录会从 \(petName ?? "宠物") 的时间线中移除；如果它关联了提醒，提醒也会一并删除。")
+            }
+            .alert(
+                "删除这条体重记录？",
+                isPresented: Binding(get: { weight != nil }, set: { if !$0 { weight = nil } })
+            ) {
+                Button("取消", role: .cancel) { weight = nil }
+                Button("删除记录", role: .destructive) { if let weight { onDeleteWeight(weight) } }
+            }
+            .alert("记录操作失败", isPresented: Binding(
+                get: { store.recordPersistenceMessage != nil },
+                set: { if !$0 { store.recordPersistenceMessage = nil } }
+            )) {
+                Button("知道了", role: .cancel) { }
+            } message: {
+                Text(store.recordPersistenceMessage ?? "请稍后再试。")
+            }
+    }
 }

@@ -50,136 +50,91 @@ struct AnnualExpenseSummary: Sendable {
     }
 }
 
-struct AnnualExpenseSummaryCard: View {
+/// What was spent on the pet in one year, by kind. Currencies are never mixed.
+struct CostSections: View {
     @Environment(\.appColorTheme) private var theme
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    let summary: AnnualExpenseSummary
-    @State private var isExpanded = false
+    let records: [HealthRecord]
+    @Binding var selectedYear: Int?
+
+    private var years: [Int] {
+        Set(records.filter { ($0.costCents ?? 0) > 0 }.map { $0.occurrenceYear() }).sorted(by: >)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: isExpanded ? 14 : 0) {
-            Button {
-                withAnimation(.snappy(duration: 0.28)) {
-                    isExpanded.toggle()
-                }
-            } label: {
-                expenseHeader
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isButton)
-
-            if isExpanded {
-                Divider()
-
-                ForEach(summary.currencyGroups) { group in
-                    VStack(alignment: .leading, spacing: 10) {
-                        if summary.currencyGroups.count > 1 {
-                            Text(RegionalFormat.currencyString(minorUnits: group.totalMinorUnits, code: group.code))
-                                .font(.subheadline.bold())
-                                .foregroundStyle(theme.accentDeep)
+        let years = years
+        let year = selectedYear.flatMap { years.contains($0) ? $0 : nil }
+            ?? years.first ?? Calendar.autoupdatingCurrent.component(.year, from: Date())
+        Section {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    Text("\(String(year)) 年花费")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(theme.secondaryText)
+                    Spacer()
+                    if years.count > 1 {
+                        Picker("统计年份", selection: Binding(get: { year }, set: { selectedYear = $0 })) {
+                            ForEach(years, id: \.self) { Text(verbatim: String($0)).tag($0) }
                         }
-
-                        ForEach(group.kindAmounts) { item in
-                            VStack(spacing: 5) {
-                                HStack {
-                                    Label(item.kind.displayName, systemImage: item.kind.symbol)
-                                        .lineLimit(1)
-                                    Spacer(minLength: 8)
-                                    Text(RegionalFormat.currencyString(minorUnits: item.minorUnits, code: group.code))
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                .font(.caption)
-
-                                ProgressView(
-                                    value: Double(item.minorUnits),
-                                    total: Double(max(group.totalMinorUnits, 1))
-                                )
-                                .tint(theme.accent)
-                            }
-                        }
-                    }
-
-                    if group.id != summary.currencyGroups.last?.id {
-                        Divider()
+                        .labelsHidden()
                     }
                 }
-
-                Text("不同币种分别统计，不进行汇率换算。")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-
-                if summary.currencyGroups.contains(where: { $0.code == "XXX" }) {
-                    Text("部分记录的币种未知，已单独列出且未并入人民币。")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
+                if let summary = AnnualExpenseSummary(records: records, year: year) {
+                    ForEach(summary.currencyGroups) { group in
+                        CurrencyCosts(group: group)
+                    }
+                    notes(summary)
+                } else {
+                    Text("还没有花费").font(.headline)
+                    Text("记一笔时填上费用，这里会按年份和类型汇总。")
+                        .font(.footnote)
+                        .foregroundStyle(theme.secondaryText)
                 }
             }
+            .padding(.vertical, 8)
         }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .contain)
+        .listRowBackground(theme.surface)
     }
 
     @ViewBuilder
-    private var expenseHeader: some View {
-        if dynamicTypeSize >= .xxLarge {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    expenseIcon
-                    expenseIdentity
-                    Spacer(minLength: 8)
-                    expansionChevron
+    private func notes(_ summary: AnnualExpenseSummary) -> some View {
+        let lines = [
+            summary.currencyGroups.count > 1 ? L10n.string("不同币种分别统计，不进行汇率换算。") : nil,
+            summary.currencyGroups.contains { $0.code == "XXX" } ? L10n.string("部分记录的币种未知，已单独列出。") : nil
+        ].compactMap { $0 }
+        if !lines.isEmpty {
+            Text(lines.joined(separator: "\n")).font(.caption).foregroundStyle(theme.secondaryText)
+        }
+    }
+}
+
+private struct CurrencyCosts: View {
+    @Environment(\.appColorTheme) private var theme
+    let group: AnnualExpenseSummary.CurrencyGroup
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(RegionalFormat.shortCurrencyString(minorUnits: group.totalMinorUnits, code: group.code))
+                .font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                .minimumScaleFactor(0.6)
+            ForEach(group.kindAmounts) { item in
+                VStack(spacing: 6) {
+                    HStack {
+                        Text(item.kind.displayName)
+                        Spacer(minLength: 8)
+                        Text(RegionalFormat.shortCurrencyString(minorUnits: item.minorUnits, code: group.code))
+                            .fontWeight(.bold)
+                    }
+                    .font(.subheadline)
+                    GeometryReader { proxy in
+                        Capsule().fill(theme.surfaceMuted)
+                        Capsule().fill(theme.accentFill)
+                            .frame(width: proxy.size.width * CGFloat(item.minorUnits) / CGFloat(max(group.totalMinorUnits, 1)))
+                    }
+                    .frame(height: 8)
+                    .accessibilityHidden(true)
                 }
-                expenseTotals
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        } else {
-            HStack(spacing: 12) {
-                expenseIcon
-                expenseIdentity
-                Spacer(minLength: 10)
-                expenseTotals
-                expansionChevron
+                .accessibilityElement(children: .combine)
             }
         }
-    }
-
-    private var expenseIcon: some View {
-        Image(systemName: "chart.pie.fill")
-            .font(.headline)
-            .foregroundStyle(theme.accent)
-            .frame(width: 40, height: 40)
-            .background(theme.accentSoft, in: Circle())
-    }
-
-    private var expenseIdentity: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(summary.year.formatted(.number.grouping(.never).locale(L10n.locale)))
-                .font(.headline)
-            Text("\(summary.recordCount) 笔含费用记录")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var expenseTotals: some View {
-        VStack(alignment: dynamicTypeSize >= .xxLarge ? .leading : .trailing, spacing: 2) {
-            ForEach(summary.currencyGroups) { group in
-                Text(RegionalFormat.currencyString(minorUnits: group.totalMinorUnits, code: group.code))
-                    .font(.subheadline.bold())
-                    .foregroundStyle(theme.accentDeep)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-        }
-    }
-
-    private var expansionChevron: some View {
-        Image(systemName: "chevron.down")
-            .font(.caption.bold())
-            .foregroundStyle(.tertiary)
-            .rotationEffect(.degrees(isExpanded ? 180 : 0))
     }
 }

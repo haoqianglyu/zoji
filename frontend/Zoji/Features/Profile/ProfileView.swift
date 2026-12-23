@@ -7,6 +7,7 @@ struct ProfileView: View {
     @Environment(FamilySharingStore.self) private var familyStore
     @Environment(\.appColorTheme) private var theme
     @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
     @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.system
     @AppStorage(AppColorTheme.storageKey) private var colorTheme = AppColorTheme.warm
     @AppStorage(AppUnitSystem.storageKey) private var unitSystem = AppUnitSystem.system
@@ -19,21 +20,6 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    HStack(spacing: 14) {
-                        Image(systemName: "icloud.and.arrow.up.fill")
-                            .font(.system(size: 48))
-                            .foregroundStyle(theme.accent)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("本地优先存储").font(.headline)
-                            Text("无需注册爪记账号")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.vertical, 6)
-                }
-
                 Section("宠物") {
                     LabeledContent("已建立档案") {
                         Text(store.pets.count.formatted(.number.locale(L10n.locale)))
@@ -238,7 +224,13 @@ struct ProfileView: View {
             .background(theme.background)
             .tint(theme.accent)
             .animation(.easeInOut(duration: 0.22), value: theme)
-            .navigationTitle("我的")
+            .navigationTitle("设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }.fontWeight(.semibold)
+                }
+            }
             .sheet(isPresented: $isThemePickerPresented) {
                 ColorThemePickerSheet(selection: $colorTheme)
             }
