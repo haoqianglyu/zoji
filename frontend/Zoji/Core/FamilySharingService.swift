@@ -1831,15 +1831,21 @@ actor FamilySharingService {
 
     /// Migrates old snapshot shares without overwriting edits already made in the
     /// structured records by another family member.
-    func refreshOwnedShares(payloads: [FamilyPetSharePayload]) async {
-        let sharedIDs = await ownedSharedPetIDs(payloads.map(\.pet.id))
-        for payload in payloads where sharedIDs.contains(payload.pet.id) {
-            let zoneID = Self.zoneID(for: payload.pet.id)
-            let shareID = Self.shareRecordID(for: payload.pet.id, zoneID: zoneID)
+    ///
+    /// - Parameter loadPayload: reads every attachment of the pet, so it is
+    ///   called only for a share that still has to be migrated.
+    func refreshOwnedShares(
+        pets: [Pet],
+        loadPayload: @escaping @Sendable (Pet) async throws -> FamilyPetSharePayload
+    ) async {
+        let sharedIDs = await ownedSharedPetIDs(pets.map(\.id))
+        for pet in pets where sharedIDs.contains(pet.id) {
+            let zoneID = Self.zoneID(for: pet.id)
+            let shareID = Self.shareRecordID(for: pet.id, zoneID: zoneID)
             guard let share = try? await existingRecord(id: shareID, in: privateDatabase) as? CKShare,
                   (share[RecordSchema.contentReady] as? Int64) != 1 else { continue }
             do {
-                try await seedMissingStructuredRecords(payload: payload, zoneID: zoneID)
+                try await seedMissingStructuredRecords(payload: loadPayload(pet), zoneID: zoneID)
                 share[RecordSchema.contentReady] = Int64(1) as CKRecordValue
                 let result = try await privateDatabase.modifyRecords(
                     saving: [share],
@@ -3040,7 +3046,10 @@ final class FamilySharingStore {
         }
     }
 
-    func refresh(privatePayloads: [FamilyPetSharePayload]) async {
+    func refresh(
+        privatePets: [Pet],
+        loadPayload: @escaping @Sendable (Pet) async throws -> FamilyPetSharePayload
+    ) async {
         // App Store screenshot fixtures are intentionally in-memory and must not
         // be replaced by the developer account's live CloudKit state.
         guard !PersistenceController.isMarketingDemo else { return }
@@ -3050,14 +3059,17 @@ final class FamilySharingStore {
         }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.performRefresh(privatePayloads: privatePayloads)
+            await self.performRefresh(privatePets: privatePets, loadPayload: loadPayload)
         }
         refreshTask = task
         await task.value
         refreshTask = nil
     }
 
-    private func performRefresh(privatePayloads: [FamilyPetSharePayload]) async {
+    private func performRefresh(
+        privatePets: [Pet],
+        loadPayload: @escaping @Sendable (Pet) async throws -> FamilyPetSharePayload
+    ) async {
         guard PersistenceController.isCloudKitConfigured else { return }
         isRefreshing = true
         defer { isRefreshing = false }
@@ -3072,7 +3084,7 @@ final class FamilySharingStore {
         }
         async let ownedResult = asyncResult {
             try await FamilySharingService.shared.fetchOwnedSharedPets(
-                petNames: Dictionary(privatePayloads.map { ($0.pet.id, $0.pet.name) }, uniquingKeysWith: { $1 })
+                petNames: Dictionary(privatePets.map { ($0.id, $0.name) }, uniquingKeysWith: { $1 })
             )
         }
         let (receivedOutcome, ownedOutcome) = await (receivedResult, ownedResult)
@@ -3086,7 +3098,7 @@ final class FamilySharingStore {
                !sharedPets.contains(where: { $0.id == selectedSharedPetID }) {
                 self.selectedSharedPetID = nil
             }
-            if privatePayloads.isEmpty, selectedSharedPetID == nil {
+            if privatePets.isEmpty, selectedSharedPetID == nil {
                 selectedSharedPetID = sharedPets.first?.id
             }
         case .failure(let error):
@@ -3104,7 +3116,7 @@ final class FamilySharingStore {
             // the visible sharing-state check with another full CloudKit pass.
             ownedShareMigrationTask?.cancel()
             ownedShareMigrationTask = Task {
-                await FamilySharingService.shared.refreshOwnedShares(payloads: privatePayloads)
+                await FamilySharingService.shared.refreshOwnedShares(pets: privatePets, loadPayload: loadPayload)
             }
         case .failure(let error):
             refreshErrors.append(L10n.usesEnglish

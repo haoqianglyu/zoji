@@ -515,14 +515,7 @@ struct FamilySharingView: View {
             ownedSharedPetIDs = cachedIDs.intersection(store.pets.map(\.id))
             hasCheckedOwnedShares = true
         }
-        let payloads: [FamilyPetSharePayload]
-        do {
-            payloads = try await store.familySharePayloads()
-        } catch {
-            invitationError = String(localized: "读取共享附件失败：\(error.localizedDescription)", locale: L10n.locale)
-            return
-        }
-        await familyStore.refresh(privatePayloads: payloads)
+        await store.refreshFamily(familyStore)
         ownedSharedPetIDs = Set(familyStore.ownedSharedPets.map(\.pet.id))
             .intersection(store.pets.map(\.id))
         hasCheckedOwnedShares = true
