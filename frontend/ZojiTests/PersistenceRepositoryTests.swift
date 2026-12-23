@@ -1231,9 +1231,28 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         XCTAssertEqual(queued.map(\.kind), [.deleteHealthRecord, .saveHealthRecord])
         XCTAssertEqual(queued.map(\.entityID), [deleted.id, absent.id])
 
-        try await store.forgetDeletions(petIDs: [petID], entryIDs: [deleted.id, absent.id])
+        // Restoring one record does not bring back what the family deleted.
+        let familyDeletedID = UUID()
+        try await store.forgetDeletions(ofRestored: [petID: [deleted.id]])
         let remaining = try await store.allPendingChanges()
         XCTAssertEqual(remaining.map(\.entityID), [absent.id])
+        func fetch() async throws -> FamilyOwnedZoneState {
+            FamilyOwnedZoneState(
+                location: location,
+                presentRecordNames: [],
+                reportedDeletions: ["health_\(deleted.id)", "health_\(familyDeletedID)"],
+                sharedWeightEntryIDs: [],
+                previous: try await store.zoneCheckpoint(for: petID),
+                changeToken: nil
+            )
+        }
+        let zone = try await fetch()
+        XCTAssertTrue(zone.isMissing(.record, deleted.id))
+        XCTAssertTrue(zone.isDeleted(.record, familyDeletedID))
+        // It counts once: deleted again later, it is deleted.
+        try await store.saveZoneCheckpoint(of: zone, for: petID)
+        let later = try await fetch()
+        XCTAssertTrue(later.isDeleted(.record, deleted.id))
     }
 
     func testStoredDatesIgnoreFractionsOfASecond() {

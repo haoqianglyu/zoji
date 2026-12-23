@@ -166,10 +166,16 @@ final class AppStore {
     func importBackupArchive(_ archive: ZojiBackupArchive) async throws {
         try archive.validate()
         await familyReloadTask?.value
-        try? await FamilySharingLocalStore.shared.forgetDeletions(
-            petIDs: Set(archive.pets.map(\.id)),
-            entryIDs: Set(archive.records.map(\.id) + archive.reminders.map(\.id))
-        )
+        let restoredIDs = Dictionary(archive.pets.map { pet in
+            let records = archive.records.filter { $0.petID == pet.id }
+            return (pet.id, Set(
+                pet.sortedWeightEntries.map(\.id)
+                    + records.map(\.id)
+                    + records.flatMap { $0.attachments.map(\.id) }
+                    + archive.reminders.filter { $0.petID == pet.id }.map(\.id)
+            ))
+        }, uniquingKeysWith: { $0.union($1) })
+        try? await FamilySharingLocalStore.shared.forgetDeletions(ofRestored: restoredIDs)
 
         for pet in archive.pets {
             try await petRepository?.save(pet)

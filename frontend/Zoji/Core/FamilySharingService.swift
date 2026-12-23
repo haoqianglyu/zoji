@@ -471,13 +471,16 @@ struct FamilyZoneCheckpoint: Codable, Equatable, Sendable {
     /// Completion records that were not uploaded because someone else had
     /// already completed the reminder.
     var discardedRecordIDs: Set<UUID> = []
+    /// Entries the owner restored from a backup since. An earlier deletion no
+    /// longer applies to them.
+    var restoredIDs: Set<UUID> = []
 }
 
 /// What a fetch says about an owned zone beyond its contents. The shared copy
 /// may be outdated, so an entry it lacks is not a deleted entry: only
 /// `isDeleted` may remove something from the owner's device.
 struct FamilyOwnedZoneState: Sendable {
-    enum Entry: String {
+    enum Entry: String, CaseIterable {
         case record = "health"
         case attachment
         case reminder
@@ -513,6 +516,7 @@ struct FamilyOwnedZoneState: Sendable {
             .union((previous?.weightEntryIDs ?? []).map(Entry.weight.name))
             .union((previous?.discardedRecordIDs ?? []).map(Entry.record.name))
             .subtracting(present)
+            .subtracting((previous?.restoredIDs ?? []).flatMap { id in Entry.allCases.map { $0.name(id) } })
     }
 
     func isDeleted(_ entry: Entry, _ id: UUID) -> Bool { deleted.contains(entry.name(id)) }
@@ -641,14 +645,18 @@ actor FamilySharingLocalStore {
 
     /// Entries the owner is restoring from a backup must not be removed by an
     /// earlier deletion, queued here or reported by CloudKit.
-    func forgetDeletions(petIDs: Set<UUID>, entryIDs: Set<UUID>) throws {
+    func forgetDeletions(ofRestored entryIDs: [UUID: Set<UUID>]) throws {
         try loadIfNeeded()
         let count = pendingChanges.count
         pendingChanges.removeAll {
-            [.deleteHealthRecord, .deleteReminder].contains($0.kind) && entryIDs.contains($0.entityID)
+            [.deleteHealthRecord, .deleteReminder].contains($0.kind)
+                && entryIDs[$0.petID]?.contains($0.entityID) == true
         }
         if pendingChanges.count != count { try persistPendingChanges() }
-        try removeZoneCheckpoints(petIDs: petIDs)
+        for (petID, ids) in entryIDs {
+            zoneCheckpoints[petID, default: FamilyZoneCheckpoint()].restoredIDs.formUnion(ids)
+        }
+        try persistZoneCheckpoints()
     }
 
     func upsertCachedOwnedPet(_ pet: Pet, location: FamilyShareLocation) throws {
@@ -778,6 +786,7 @@ actor FamilySharingLocalStore {
             )
             checkpoint.discardedRecordIDs = current.discardedRecordIDs
                 .subtracting(zone.previous?.discardedRecordIDs ?? [])
+            checkpoint.restoredIDs = current.restoredIDs.subtracting(zone.previous?.restoredIDs ?? [])
         }
         zoneCheckpoints[petID] = checkpoint
         try persistZoneCheckpoints()
