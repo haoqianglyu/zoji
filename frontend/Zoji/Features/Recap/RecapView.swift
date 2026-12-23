@@ -31,7 +31,7 @@ struct RecapView: View {
     private struct Output {
         let key: RenderKey
         let photos: RecapPhotos
-        let coverPhoto: UIImage?
+        let coverPhoto: RecapCoverPhoto?
         let cover: UIImage
         let offersFull: Bool
         /// Drawn the first time the owner asks for it.
@@ -338,7 +338,7 @@ struct RecapView: View {
         let customPhoto = customPhotos[selection.id]
         let photos = await photos(for: selection, summary: summary, hasCustomCover: customPhoto != nil)
         guard !Task.isCancelled else { return }
-        let coverPhoto = customPhoto ?? photos.cover
+        let coverPhoto = customPhoto.map { RecapCoverPhoto(image: $0) } ?? photos.cover
         guard let cover = RecapRenderer.cover(
             card: card,
             photo: coverPhoto,

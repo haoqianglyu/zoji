@@ -2,6 +2,14 @@ import ImageIO
 import SwiftUI
 import UIKit
 
+/// The picture filling the upper part of the cover.
+struct RecapCoverPhoto: Sendable {
+    let image: UIImage
+    /// The app's own portraits are cropped at the bottom only, so ears and
+    /// crests stay whole. Photos are cropped around their center.
+    var isBuiltInAvatar = false
+}
+
 /// Photos resolved for one pet's recap.
 struct RecapPhotos: Sendable {
     struct GridPhoto: Identifiable, Sendable {
@@ -10,7 +18,7 @@ struct RecapPhotos: Sendable {
         let image: UIImage
     }
 
-    var cover: UIImage?
+    var cover: RecapCoverPhoto?
     var grid: [GridPhoto] = []
 }
 
@@ -24,9 +32,9 @@ enum RecapPhotoLoader {
     private static let maximumGridFailures = 8
 
     @MainActor
-    static func thumbnail(for selection: SelectedPet, summary: RecapSummary, store: AppStore) async -> UIImage? {
+    static func thumbnail(for selection: SelectedPet, summary: RecapSummary, store: AppStore) async -> RecapCoverPhoto? {
         let source = Source(selection: selection, store: store)
-        return await resolveCover(from: source, summary: summary, side: thumbnailSide).image
+        return await resolveCover(from: source, summary: summary, side: thumbnailSide).photo
     }
 
     /// - Parameter hasCustomCover: when the owner picked their own cover, no
@@ -40,7 +48,7 @@ enum RecapPhotoLoader {
     ) async -> RecapPhotos {
         let source = Source(selection: selection, store: store)
         let cover = await resolveCover(from: source, summary: summary, side: coverSide)
-        var result = RecapPhotos(cover: cover.image)
+        var result = RecapPhotos(cover: cover.photo)
         guard !summary.isMemorial else { return result }
 
         // Re-plan whenever an image cannot be read so another takes its place.
@@ -78,18 +86,19 @@ enum RecapPhotoLoader {
         from source: Source,
         summary: RecapSummary,
         side: CGFloat
-    ) async -> (image: UIImage?, attachmentID: UUID?) {
+    ) async -> (photo: RecapCoverPhoto?, attachmentID: UUID?) {
         let candidates = RecapPhotoPlan.coverCandidates(from: summary.photos)
         for photo in candidates.prefix(maximumCoverAttempts) {
             if let image = await source.image(for: photo, shorterSide: side) {
-                return (image, photo.attachmentID)
+                return (RecapCoverPhoto(image: image), photo.attachmentID)
             }
         }
         let pet = source.selection.pet
         if let data = pet.avatarData, let image = await decode(data, shorterSide: side) {
-            return (image, nil)
+            return (RecapCoverPhoto(image: image), nil)
         }
-        return (PetAvatarPreset.find(pet.avatarPresetID).flatMap { UIImage(named: $0.assetName) }, nil)
+        let builtIn = PetAvatarPreset.find(pet.avatarPresetID).flatMap { UIImage(named: $0.assetName) }
+        return (builtIn.map { RecapCoverPhoto(image: $0, isBuiltInAvatar: true) }, nil)
     }
 
     /// Reads image data for one load. The in-memory records are kept light, so

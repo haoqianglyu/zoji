@@ -62,7 +62,7 @@ final class RecapImageTests: XCTestCase {
             let photo = try XCTUnwrap(decoded)
             XCTAssertLessThanOrEqual(max(photo.size.width, photo.size.height), 4_096)
             let cover = try XCTUnwrap(RecapRenderer.cover(
-                card: makeCard(name: "测试"), photo: photo, fallbackSymbol: "cat.fill", theme: .mint
+                card: makeCard(name: "测试"), photo: RecapCoverPhoto(image: photo), fallbackSymbol: "cat.fill", theme: .mint
             ))
             XCTAssertEqual(cover.size, CGSize(width: 1_080, height: 1_440))
             // The photo reaches every corner of its area.
@@ -75,6 +75,41 @@ final class RecapImageTests: XCTestCase {
         }
         let unreadable = await RecapPhotoLoader.decode(Data([0, 1, 2]))
         XCTAssertNil(unreadable)
+    }
+
+    func testBuiltInAvatarsKeepTheirTopEdge() throws {
+        // Red only in the top 2%, which a centered crop would cut away.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 512, height: 512), format: format).image {
+            UIColor.blue.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 512, height: 512))
+            UIColor.red.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 512, height: 10))
+        }
+        for (isBuiltIn, expectsRed) in [(true, true), (false, false)] {
+            let cover = try XCTUnwrap(RecapRenderer.cover(
+                card: makeCard(name: "测试"),
+                photo: RecapCoverPhoto(image: image, isBuiltInAvatar: isBuiltIn),
+                fallbackSymbol: "cat.fill", theme: .mint
+            ))
+            var red: CGFloat = 0, blue: CGFloat = 0
+            try pixel(in: cover, x: 540, y: 4).getRed(&red, green: nil, blue: &blue, alpha: nil)
+            XCTAssertEqual(red > blue, expectsRed)
+        }
+    }
+
+    func testEveryBuiltInAvatarReachesTheCover() async throws {
+        XCTAssertEqual(PetAvatarPreset.all.count, 22)
+        for preset in PetAvatarPreset.all {
+            let pet = Pet(id: UUID(), name: "测试", species: preset.species, avatarPresetID: preset.id)
+            let store = AppStore(selectedPetID: pet.id, pets: [pet], reminders: [], records: [], hospitals: [])
+            let photos = await RecapPhotoLoader.photos(
+                for: .local(pet: pet, records: [], reminders: []),
+                summary: RecapSummary(pet: pet, records: []), hasCustomCover: false, store: store
+            )
+            XCTAssertEqual(photos.cover?.isBuiltInAvatar, true, preset.id)
+        }
     }
 
     func testUnreadablePhotosAreReplacedByReadableOnes() async throws {

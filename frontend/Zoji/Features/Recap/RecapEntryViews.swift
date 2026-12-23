@@ -31,7 +31,7 @@ struct RecapHomeCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(RecapHomeCard.dismissedKey) private var isDismissed = false
     @State private var presentation: RecapPresentation?
-    @State private var photo: UIImage?
+    @State private var photo: RecapCoverPhoto?
 
     let selection: SelectedPet
     let pets: [SelectedPet]

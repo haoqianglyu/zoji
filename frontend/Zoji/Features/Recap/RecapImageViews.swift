@@ -103,7 +103,7 @@ struct RecapTitleLayout: Equatable {
 
 struct RecapCoverView: View {
     let card: RecapCard
-    let photo: UIImage?
+    let photo: RecapCoverPhoto?
     let fallbackSymbol: String
     let theme: AppColorTheme
 
@@ -153,8 +153,8 @@ struct RecapCoverView: View {
     @ViewBuilder
     private func photoArea(_ palette: RecapPalette) -> some View {
         if let photo {
-            Color.clear.overlay {
-                Image(uiImage: photo)
+            Color.clear.overlay(alignment: photo.isBuiltInAvatar ? .top : .center) {
+                Image(uiImage: photo.image)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()
@@ -261,7 +261,7 @@ struct RecapCoverView: View {
 
 struct RecapFullView: View {
     let card: RecapCard
-    let photo: UIImage?
+    let photo: RecapCoverPhoto?
     let grid: [RecapPhotos.GridPhoto]
     let fallbackSymbol: String
     let theme: AppColorTheme
@@ -632,7 +632,7 @@ private struct RecapWeightChart: View {
 enum RecapRenderer {
     static func cover(
         card: RecapCard,
-        photo: UIImage?,
+        photo: RecapCoverPhoto?,
         fallbackSymbol: String,
         theme: AppColorTheme
     ) -> UIImage? {
@@ -642,7 +642,7 @@ enum RecapRenderer {
     static func fullRecap(
         card: RecapCard,
         photos: RecapPhotos,
-        cover: UIImage?,
+        cover: RecapCoverPhoto?,
         fallbackSymbol: String,
         theme: AppColorTheme
     ) -> UIImage? {
