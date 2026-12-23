@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var petEditor: PetEditorPresentation?
     @State private var recordEditor: HealthRecordEditorPresentation?
     @State private var reminderEditor: ReminderEditorPresentation?
+    @State private var quickLog: QuickLogForm?
     @State private var petPendingDeletion: Pet?
     @State private var profileStatusChange: HomePetStatusChange?
     @State private var completingReminderIDs: Set<UUID> = []
@@ -39,6 +40,11 @@ struct HomeView: View {
                             combinedPetSwitcher
                             if selectablePets.count > 1 {
                                 crossPetReminderCard
+                            }
+                            if selectedPet.canEdit {
+                                QuickLogRow(pet: selectedPet) { kind in
+                                    quickLog = QuickLogForm(pet: selectedPet, kind: kind)
+                                }
                             }
                             petProfileCard(selectedPet)
                             weightTrendCard(selectedPet)
@@ -83,6 +89,11 @@ struct HomeView: View {
             .sheet(item: $petEditor) { presentation in
                 PetEditorView(pet: presentation.pet)
                     .environment(store)
+            }
+            .sheet(item: $quickLog) { form in
+                QuickLogSheet(form: form) { pet in
+                    showReminderCompletion(String(localized: "已记下 · \(pet.pet.name)", locale: L10n.locale))
+                }
             }
             .sheet(item: $recordEditor) { presentation in
                 HealthRecordEditorView(
