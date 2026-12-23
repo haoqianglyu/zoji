@@ -1227,6 +1227,20 @@ final class FamilyPetSharePayloadTests: XCTestCase {
             .save(deleted, replacing: deleted, at: location),
             .save(absent, replacing: absent, at: location),
         ])
+        // The record of a completion that is queued, or was dropped as a duplicate.
+        let completion = HealthRecord(id: UUID(), petID: petID, kind: .custom, title: "c", occurredAt: Date())
+        let duplicate = HealthRecord(id: UUID(), petID: petID, kind: .custom, title: "d", occurredAt: Date())
+        let reminder = ReminderItem(id: UUID(), petID: petID, title: "c", kind: .custom, dueAt: Date())
+        let completionChange = FamilyPendingChange.complete(
+            reminder, replacing: reminder, record: completion, at: location
+        )
+        try await store.enqueue(completionChange)
+        try await store.noteDiscarded(recordID: duplicate.id, for: petID)
+        try await store.enqueueMissing([
+            .save(completion, replacing: completion, at: location),
+            .save(duplicate, replacing: duplicate, at: location),
+        ])
+        try await store.markCompleted(completionChange.id)
         let queued = try await store.allPendingChanges()
         XCTAssertEqual(queued.map(\.kind), [.deleteHealthRecord, .saveHealthRecord])
         XCTAssertEqual(queued.map(\.entityID), [deleted.id, absent.id])
@@ -1253,6 +1267,41 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         try await store.saveZoneCheckpoint(of: zone, for: petID)
         let later = try await fetch()
         XCTAssertTrue(later.isDeleted(.record, deleted.id))
+    }
+
+    /// Weight `a` was logged while nobody was in the share, so the shared copy
+    /// lacks it. Uploading `b` must not make `a` look uploaded.
+    func testOnlyWeightsThatReachTheSharedCopyCountAsUploaded() {
+        let a = WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_780_000_000), kilograms: 4)
+        let b = WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_780_100_000), kilograms: 5)
+        let server = Pet(id: UUID(), name: "a", species: .cat)
+        var base = server
+        base.weightEntries = [a]
+        var desired = server
+        desired.weightEntries = [a, b]
+        let uploaded = FamilySharingService.mergingPetChange(server: server, desired: desired, base: base)
+        XCTAssertEqual(uploaded.weightEntries, [b])
+
+        let zone = FamilyOwnedZoneState(
+            location: FamilyShareLocation(zoneName: "z", zoneOwnerName: "o", databaseScope: .ownerPrivate),
+            presentRecordNames: [], reportedDeletions: [],
+            sharedWeightEntryIDs: Set(uploaded.sortedWeightEntries.map(\.id)),
+            previous: FamilyZoneCheckpoint(weightEntryIDs: Set(uploaded.sortedWeightEntries.map(\.id))),
+            changeToken: nil
+        )
+        XCTAssertTrue(zone.isMissing(.weight, a.id))
+    }
+
+    func testDueDateEditAfterACompletionSurvivesTheMerge() {
+        let completedAt = Date(timeIntervalSince1970: 1_780_000_000.7)
+        var base = ReminderItem(id: UUID(), petID: UUID(), title: "a", kind: .vaccine, dueAt: completedAt)
+        base.lastCompletedAt = completedAt
+        var server = base
+        server.lastCompletedAt = Date(timeIntervalSince1970: 1_780_000_000)
+        var desired = base
+        desired.dueAt = completedAt.addingTimeInterval(86_400)
+        let merged = FamilySharingService.mergingReminderChange(server: server, desired: desired, base: base)
+        XCTAssertEqual(merged.dueAt, desired.dueAt)
     }
 
     func testStoredDatesIgnoreFractionsOfASecond() {

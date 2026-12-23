@@ -52,6 +52,8 @@ final class AppStore {
     @ObservationIgnored private var hasPurgedLegacySoftDeletes = false
     @ObservationIgnored private var hasCountedDuplicates = false
     @ObservationIgnored private var familyReloadTask: Task<Void, Never>?
+    /// Completion records that are stored but whose completion is not queued yet.
+    @ObservationIgnored private var unqueuedCompletionRecordIDs: Set<UUID> = []
 
     init(
         selectedPetID: UUID?,
@@ -319,7 +321,8 @@ final class AppStore {
             base.weightEntries?.removeAll { missing.weightIDs.contains($0.id) }
             if base != pet { changes.append(.save(pet, replacing: base, at: location)) }
         }
-        for id in missing.recordIDs.union(missing.attachmentIDs.keys) {
+        for id in missing.recordIDs.union(missing.attachmentIDs.keys)
+        where !unqueuedCompletionRecordIDs.contains(id) {
             // One above the attachment limit cannot be uploaded and stays here only.
             guard let record = try await healthRecordRepository?.record(id: id),
                   (try? HealthRecordAttachmentPolicy.validate(record.attachments)) != nil else { continue }
@@ -974,6 +977,8 @@ final class AppStore {
             attachments: []
         )
 
+        unqueuedCompletionRecordIDs.insert(completionRecord.id)
+        defer { unqueuedCompletionRecordIDs.remove(completionRecord.id) }
         // Optimistically update the UI so the completion action feels immediate.
         reminders[index] = reminder
         var didPersistCompletionRecord = false
