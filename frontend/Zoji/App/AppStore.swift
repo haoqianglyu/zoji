@@ -53,8 +53,9 @@ final class AppStore {
     @ObservationIgnored private var hasCountedDuplicates = false
     @ObservationIgnored private var familyReloadTask: Task<Void, Never>?
     @ObservationIgnored private var notificationTask: Task<Void, Error>?
-    /// Completion records that are stored but whose completion is not queued yet.
-    @ObservationIgnored private var unqueuedCompletionRecordIDs: Set<UUID> = []
+    /// Reminders that are being completed, and the records of these completions,
+    /// until the completion is queued for the family.
+    @ObservationIgnored private var unqueuedCompletionIDs: Set<UUID> = []
 
     init(
         selectedPetID: UUID?,
@@ -164,12 +165,23 @@ final class AppStore {
         return records.first { $0.id == id }
     }
 
+    /// Read from the store, which iCloud may have updated since the last reload.
     func familySharePayload(for pet: Pet) async throws -> FamilyPetSharePayload {
         FamilyPetSharePayload(
-            pet: pet,
+            pet: try await petRepository?.listPets().first { $0.id == pet.id } ?? pet,
             records: try await recordsWithAttachmentData(petID: pet.id),
-            reminders: reminders
+            reminders: try await reminderRepository?.listReminders(petID: pet.id) ?? reminders
         )
+    }
+
+    /// `nil` until the first iCloud restore is complete, because this device may
+    /// not have the latest content yet.
+    func localUpdateDates(petID: UUID) async throws -> [UUID: Date]? {
+        guard InitialCloudRestore.isComplete, let petRepository, let healthRecordRepository, let reminderRepository
+        else { return nil }
+        return try await petRepository.updateDates(petID: petID)
+            .merging(healthRecordRepository.updateDates(petID: petID)) { $1 }
+            .merging(reminderRepository.updateDates(petID: petID)) { $1 }
     }
 
     /// Refreshing needs only the pets. Reading all attachments of every pet
@@ -333,7 +345,7 @@ final class AppStore {
             if base != pet { changes.append(.save(pet, replacing: base, at: location)) }
         }
         for id in missing.recordIDs.union(missing.attachmentIDs.keys)
-        where !unqueuedCompletionRecordIDs.contains(id) {
+        where !unqueuedCompletionIDs.contains(id) {
             // One above the attachment limit cannot be uploaded and stays here only.
             guard let record = try await healthRecordRepository?.record(id: id),
                   (try? HealthRecordAttachmentPolicy.validate(record.attachments)) != nil else { continue }
@@ -346,7 +358,8 @@ final class AppStore {
         }
         if !missing.reminderIDs.isEmpty {
             let stored = try await reminderRepository?.listReminders(petID: petID) ?? []
-            for reminder in stored where missing.reminderIDs.contains(reminder.id) {
+            for reminder in stored
+            where missing.reminderIDs.contains(reminder.id) && !unqueuedCompletionIDs.contains(reminder.id) {
                 changes.append(.save(reminder, replacing: reminder, at: location))
             }
         }
@@ -713,8 +726,8 @@ final class AppStore {
         notes: String? = nil,
         attachments: [HealthRecordAttachment] = []
     ) async throws {
-        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
-        let originalRecord = try await healthRecordRepository?.record(id: id) ?? records[index]
+        guard let entry = records.first(where: { $0.id == id }) else { return }
+        let originalRecord = try await healthRecordRepository?.record(id: id) ?? entry
         let record = try validatedHealthRecord(
             id: id,
             petID: originalRecord.petID,
@@ -962,8 +975,8 @@ final class AppStore {
             attachments: []
         )
 
-        unqueuedCompletionRecordIDs.insert(completionRecord.id)
-        defer { unqueuedCompletionRecordIDs.remove(completionRecord.id) }
+        unqueuedCompletionIDs.formUnion([id, completionRecord.id])
+        defer { unqueuedCompletionIDs.subtract([id, completionRecord.id]) }
         // Optimistically update the UI so the completion action feels immediate.
         reminders[index] = reminder
         var didPersistCompletionRecord = false
