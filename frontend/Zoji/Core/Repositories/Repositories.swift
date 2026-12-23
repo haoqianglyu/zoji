@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftData
 
 protocol PetRepository: Sendable {
@@ -6,6 +7,10 @@ protocol PetRepository: Sendable {
     func save(_ pet: Pet) async throws
     func delete(petID: UUID) async throws
     func purgeLegacySoftDeletedEntities() async throws
+    /// Extra stored copies of entries that share an ID.
+    /// When each entry of the pet was last written on any of the user's devices.
+    func updateDates(petID: UUID) async throws -> [UUID: Date]
+    func duplicateCounts() async throws -> DuplicateCounts
 }
 
 protocol HealthRecordRepository: Sendable {
@@ -15,6 +20,10 @@ protocol HealthRecordRepository: Sendable {
     func delete(recordID: UUID) async throws
     func deleteAll(petID: UUID) async throws
     func purgeLegacySoftDeletedEntities() async throws
+    /// Extra stored copies of entries that share an ID.
+    /// When each entry of the pet was last written on any of the user's devices.
+    func updateDates(petID: UUID) async throws -> [UUID: Date]
+    func duplicateCounts() async throws -> DuplicateCounts
 }
 
 extension HealthRecordRepository {
@@ -32,18 +41,84 @@ protocol ReminderRepository: Sendable {
     func delete(reminderID: UUID) async throws
     func deleteAll(petID: UUID) async throws
     func purgeLegacySoftDeletedEntities() async throws
+    /// Extra stored copies of entries that share an ID.
+    /// When each entry of the pet was last written on any of the user's devices.
+    func updateDates(petID: UUID) async throws -> [UUID: Date]
+    func duplicateCounts() async throws -> DuplicateCounts
 }
 
 extension PetRepository {
+    func updateDates(petID: UUID) async throws -> [UUID: Date] { [:] }
     func purgeLegacySoftDeletedEntities() async throws { }
+    func duplicateCounts() async throws -> DuplicateCounts { DuplicateCounts() }
 }
 
 extension HealthRecordRepository {
+    func updateDates(petID: UUID) async throws -> [UUID: Date] { [:] }
     func purgeLegacySoftDeletedEntities() async throws { }
+    func duplicateCounts() async throws -> DuplicateCounts { DuplicateCounts() }
 }
 
 extension ReminderRepository {
+    func updateDates(petID: UUID) async throws -> [UUID: Date] { [:] }
     func purgeLegacySoftDeletedEntities() async throws { }
+    func duplicateCounts() async throws -> DuplicateCounts { DuplicateCounts() }
+}
+
+/// How many surplus copies the store holds. iCloud and family sharing can each
+/// deliver the same entry, and the store has no unique constraint. Only these
+/// numbers are kept, on this device, to decide whether cleaning up is worth it.
+struct DuplicateCounts: Codable, Equatable, Sendable {
+    static let storageKey = "zoji.duplicate-counts.v1"
+
+    var pets = 0
+    var records = 0
+    var attachments = 0
+    var reminders = 0
+
+    static func + (first: Self, second: Self) -> Self {
+        Self(
+            pets: first.pets + second.pets,
+            records: first.records + second.records,
+            attachments: first.attachments + second.attachments,
+            reminders: first.reminders + second.reminders
+        )
+    }
+
+    func store(in defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        defaults.set(data, forKey: Self.storageKey)
+        guard self != DuplicateCounts() else { return }
+        Logger(subsystem: "com.haoqianglyu.zoji", category: "Persistence").notice(
+            "Duplicate entries: \(pets) pets, \(records) records, \(attachments) attachments, \(reminders) reminders"
+        )
+    }
+
+    static func surplus(in ids: [UUID]) -> Int {
+        ids.count - Set(ids).count
+    }
+}
+
+private extension Array {
+    /// Keeps the most recently updated of the elements that share an ID, in the
+    /// order they were fetched.
+    func latestByID(_ id: (Element) -> UUID, updatedAt: (Element) -> Date) -> [Element] {
+        var latest: [UUID: Int] = [:]
+        for (index, element) in enumerated() {
+            if let current = latest[id(element)], updatedAt(self[current]) >= updatedAt(element) { continue }
+            latest[id(element)] = index
+        }
+        guard latest.count < count else { return self }
+        return latest.values.sorted().map { self[$0] }
+    }
+}
+
+private extension Date {
+    /// The copy just edited has to stay the latest, even when another device
+    /// with a fast clock dated its copy in the future.
+    static func now(after previous: Date) -> Date {
+        max(Date(), previous.addingTimeInterval(0.001))
+    }
 }
 
 enum PrivateDataScope {
@@ -72,7 +147,7 @@ actor SwiftDataPetRepository: PetRepository {
             sortBy: [SortDescriptor(\PetEntity.createdAt)]
         )
 
-        return try modelContext.fetch(descriptor).map { entity in
+        return try modelContext.fetch(descriptor).latestByID(\.id, updatedAt: \.updatedAt).map { entity in
             let species = PetSpecies(rawValue: entity.speciesRawValue) ?? .other
             return Pet(
                 id: entity.id,
@@ -97,7 +172,7 @@ actor SwiftDataPetRepository: PetRepository {
             predicate: #Predicate { $0.id == petID }
         )
 
-        if let entity = try modelContext.fetch(descriptor).first {
+        if let entity = try modelContext.fetch(descriptor).latestByID(\.id, updatedAt: \.updatedAt).first {
             entity.name = pet.name
             entity.speciesRawValue = pet.species.rawValue
             entity.breed = pet.breed
@@ -108,7 +183,7 @@ actor SwiftDataPetRepository: PetRepository {
             entity.weightKilograms = pet.weightKilograms
             entity.weightHistoryData = encodeWeightEntries(pet.weightEntries)
             entity.profileStatusRawValue = pet.profileStatus?.rawValue
-            entity.updatedAt = Date()
+            entity.updatedAt = .now(after: entity.updatedAt)
             entity.syncStateRawValue = "pending"
         } else {
             let entity = PetEntity(
@@ -135,9 +210,11 @@ actor SwiftDataPetRepository: PetRepository {
         let descriptor = FetchDescriptor<PetEntity>(
             predicate: #Predicate { $0.id == petID }
         )
-        guard let entity = try modelContext.fetch(descriptor).first else { return }
+        let entities = try modelContext.fetch(descriptor)
+        guard !entities.isEmpty else { return }
 
-        modelContext.delete(entity)
+        // Every copy goes, otherwise an older one would reappear.
+        for entity in entities { modelContext.delete(entity) }
         try modelContext.save()
     }
 
@@ -149,6 +226,18 @@ actor SwiftDataPetRepository: PetRepository {
         guard !entities.isEmpty else { return }
         for entity in entities { modelContext.delete(entity) }
         try modelContext.save()
+    }
+
+    func updateDates(petID: UUID) async throws -> [UUID: Date] {
+        let descriptor = FetchDescriptor<PetEntity>(predicate: #Predicate { $0.id == petID })
+        return Dictionary(try modelContext.fetch(descriptor).map { ($0.id, $0.updatedAt) }, uniquingKeysWith: max)
+    }
+
+    func duplicateCounts() async throws -> DuplicateCounts {
+        var descriptor = FetchDescriptor<PetEntity>()
+        descriptor.propertiesToFetch = [\.id]
+        let pets = DuplicateCounts.surplus(in: try modelContext.fetch(descriptor).map(\.id))
+        return DuplicateCounts(pets: pets)
     }
 
     private func decodeWeightEntries(_ data: Data?) -> [WeightEntry]? {
@@ -175,7 +264,7 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             sortBy: [SortDescriptor(\HealthRecordEntity.occurredAt, order: .reverse)]
         )
 
-        return try modelContext.fetch(descriptor).map { entity in
+        return try modelContext.fetch(descriptor).latestByID(\.id, updatedAt: \.updatedAt).map { entity in
             try healthRecord(from: entity, includingAttachmentData: includingAttachmentData)
         }
     }
@@ -186,7 +275,7 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
                 entity.id == id && entity.deletedAt == nil
             }
         )
-        guard let entity = try modelContext.fetch(descriptor).first else { return nil }
+        guard let entity = try modelContext.fetch(descriptor).latestByID(\.id, updatedAt: \.updatedAt).first else { return nil }
         return try healthRecord(from: entity, includingAttachmentData: true)
     }
 
@@ -196,7 +285,7 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             predicate: #Predicate { $0.id == recordID }
         )
 
-        if let entity = try modelContext.fetch(descriptor).first {
+        if let entity = try modelContext.fetch(descriptor).latestByID(\.id, updatedAt: \.updatedAt).first {
             entity.kindRawValue = record.kind.rawValue
             entity.title = record.title
             entity.occurredAt = record.occurredAt
@@ -207,7 +296,7 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             entity.notes = record.notes
             entity.caseImageData = nil
             entity.deletedAt = nil
-            entity.updatedAt = Date()
+            entity.updatedAt = .now(after: entity.updatedAt)
             entity.syncStateRawValue = "pending"
         } else {
             let entity = HealthRecordEntity(
@@ -234,10 +323,12 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
         let descriptor = FetchDescriptor<HealthRecordEntity>(
             predicate: #Predicate { $0.id == recordID }
         )
-        guard let entity = try modelContext.fetch(descriptor).first else { return }
+        let entities = try modelContext.fetch(descriptor)
+        guard !entities.isEmpty else { return }
 
         try deleteAttachments(recordID: recordID)
-        modelContext.delete(entity)
+        // Every copy goes, otherwise an older one would reappear.
+        for entity in entities { modelContext.delete(entity) }
         try modelContext.save()
     }
 
@@ -257,11 +348,15 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
 
     func purgeLegacySoftDeletedEntities() async throws {
         let records = try modelContext.fetch(FetchDescriptor<HealthRecordEntity>())
-        let retainedRecordIDs = Set(records.lazy.filter { $0.deletedAt == nil }.map(\.id))
+        let liveRecordIDs = Set(records.lazy.filter { $0.deletedAt == nil }.map(\.id))
+        let deletedRecordIDs = Set(records.lazy.filter { $0.deletedAt != nil }.map(\.id))
+            .subtracting(liveRecordIDs)
         let attachments = try modelContext.fetch(FetchDescriptor<HealthRecordAttachmentEntity>())
         var hasChanges = false
+        // An attachment without its record is kept: iCloud may deliver the record
+        // later, and deleting the attachment here would delete it in iCloud too.
         for attachment in attachments
-        where attachment.deletedAt != nil || !retainedRecordIDs.contains(attachment.recordID) {
+        where attachment.deletedAt != nil || deletedRecordIDs.contains(attachment.recordID) {
             modelContext.delete(attachment)
             hasChanges = true
         }
@@ -270,6 +365,24 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             hasChanges = true
         }
         if hasChanges { try modelContext.save() }
+    }
+
+    func updateDates(petID: UUID) async throws -> [UUID: Date] {
+        let descriptor = FetchDescriptor<HealthRecordEntity>(predicate: #Predicate { $0.petID == petID })
+        return Dictionary(try modelContext.fetch(descriptor).map { ($0.id, $0.updatedAt) }, uniquingKeysWith: max)
+    }
+
+    func duplicateCounts() async throws -> DuplicateCounts {
+        var descriptor = FetchDescriptor<HealthRecordEntity>()
+        descriptor.propertiesToFetch = [\.id]
+        let records = DuplicateCounts.surplus(in: try modelContext.fetch(descriptor).map(\.id))
+
+        var attachmentDescriptor = FetchDescriptor<HealthRecordAttachmentEntity>()
+        attachmentDescriptor.propertiesToFetch = [\.id]
+        let attachments = DuplicateCounts.surplus(
+            in: try modelContext.fetch(attachmentDescriptor).map(\.id)
+        )
+        return DuplicateCounts(records: records, attachments: attachments)
     }
 
     private func healthRecord(
@@ -302,7 +415,8 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             },
             sortBy: [SortDescriptor(\HealthRecordAttachmentEntity.createdAt)]
         )
-        let storedAttachments = try modelContext.fetch(descriptor).map { entity in
+        let entities = try modelContext.fetch(descriptor).latestByID(\.id, updatedAt: \.updatedAt)
+        let storedAttachments = entities.map { entity in
             HealthRecordAttachment(
                 id: entity.id,
                 kind: entity.kindRawValue.flatMap(HealthRecordAttachmentKind.init(rawValue:)) ?? .image,
@@ -312,8 +426,14 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             )
         }
 
-        if includingData, storedAttachments.isEmpty, let legacyImageData = record.caseImageData {
-            return [HealthRecordAttachment(id: record.id, data: legacyImageData, createdAt: record.createdAt)]
+        // Listed without its data as well. Otherwise nobody knows that saving the
+        // record without this photo would delete it.
+        if storedAttachments.isEmpty, let legacyImageData = record.caseImageData {
+            return [HealthRecordAttachment(
+                id: record.id,
+                data: includingData ? legacyImageData : Data(),
+                createdAt: record.createdAt
+            )]
         }
         return storedAttachments
     }
@@ -323,9 +443,11 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             predicate: #Predicate { $0.recordID == recordID }
         )
         let existingAttachments = try modelContext.fetch(descriptor)
-        let existingByID = Dictionary(uniqueKeysWithValues: existingAttachments.map { ($0.id, $0) })
+        let existingByID = Dictionary(
+            existingAttachments.map { ($0.id, $0) },
+            uniquingKeysWith: { $0.updatedAt >= $1.updatedAt ? $0 : $1 }
+        )
         let retainedIDs = Set(attachments.map(\.id))
-        let now = Date()
 
         for attachment in attachments {
             if let entity = existingByID[attachment.id] {
@@ -333,7 +455,7 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
                 entity.kindRawValue = attachment.kind.rawValue
                 entity.originalName = attachment.originalName
                 entity.deletedAt = nil
-                entity.updatedAt = now
+                entity.updatedAt = .now(after: entity.updatedAt)
                 entity.syncStateRawValue = "pending"
             } else {
                 modelContext.insert(HealthRecordAttachmentEntity(
@@ -367,12 +489,17 @@ actor SwiftDataReminderRepository: ReminderRepository {
     func listReminders(petID: UUID) async throws -> [ReminderItem] {
         let descriptor = FetchDescriptor<ReminderRuleEntity>(
             predicate: #Predicate { entity in
-                entity.petID == petID && entity.deletedAt == nil
+                entity.deletedAt == nil
             },
             sortBy: [SortDescriptor(\ReminderRuleEntity.dueAt)]
         )
 
-        return try modelContext.fetch(descriptor).map { entity in
+        // A reminder can move to another pet, so an outdated copy may belong to a
+        // different one. Compare all copies before choosing this pet's reminders.
+        let entities = try modelContext.fetch(descriptor)
+            .latestByID(\.id, updatedAt: \.updatedAt)
+            .filter { $0.petID == petID }
+        return entities.map { entity in
             let kind = RecordKind(rawValue: entity.kindRawValue) ?? .custom
             return ReminderItem(
                 id: entity.id,
@@ -397,7 +524,7 @@ actor SwiftDataReminderRepository: ReminderRepository {
         )
 
         let entity: ReminderRuleEntity
-        if let storedEntity = try modelContext.fetch(descriptor).first {
+        if let storedEntity = try modelContext.fetch(descriptor).latestByID(\.id, updatedAt: \.updatedAt).first {
             entity = storedEntity
         } else {
             entity = ReminderRuleEntity(
@@ -421,7 +548,7 @@ actor SwiftDataReminderRepository: ReminderRepository {
         entity.enabled = reminder.isEnabled
         entity.lastCompletedAt = reminder.lastCompletedAt
         entity.deletedAt = nil
-        entity.updatedAt = Date()
+        entity.updatedAt = .now(after: entity.updatedAt)
         entity.syncStateRawValue = "pending"
         try modelContext.save()
     }
@@ -430,17 +557,22 @@ actor SwiftDataReminderRepository: ReminderRepository {
         let descriptor = FetchDescriptor<ReminderRuleEntity>(
             predicate: #Predicate { $0.id == reminderID }
         )
-        guard let entity = try modelContext.fetch(descriptor).first else { return }
+        let entities = try modelContext.fetch(descriptor)
+        guard !entities.isEmpty else { return }
 
-        modelContext.delete(entity)
+        // Every copy goes, otherwise an older one would reappear.
+        for entity in entities { modelContext.delete(entity) }
         try modelContext.save()
     }
 
     func deleteAll(petID: UUID) async throws {
-        let descriptor = FetchDescriptor<ReminderRuleEntity>(
-            predicate: #Predicate { $0.petID == petID }
+        // Decided like the list: a reminder belongs to the pet of its latest copy.
+        // Its older copies go too, even those that still name another pet.
+        let stored = try modelContext.fetch(FetchDescriptor<ReminderRuleEntity>())
+        let deletedIDs = Set(
+            stored.latestByID(\.id, updatedAt: \.updatedAt).filter { $0.petID == petID }.map(\.id)
         )
-        let entities = try modelContext.fetch(descriptor)
+        let entities = stored.filter { deletedIDs.contains($0.id) }
         guard !entities.isEmpty else { return }
 
         for entity in entities {
@@ -457,5 +589,17 @@ actor SwiftDataReminderRepository: ReminderRepository {
         guard !entities.isEmpty else { return }
         for entity in entities { modelContext.delete(entity) }
         try modelContext.save()
+    }
+
+    func updateDates(petID: UUID) async throws -> [UUID: Date] {
+        let descriptor = FetchDescriptor<ReminderRuleEntity>(predicate: #Predicate { $0.petID == petID })
+        return Dictionary(try modelContext.fetch(descriptor).map { ($0.id, $0.updatedAt) }, uniquingKeysWith: max)
+    }
+
+    func duplicateCounts() async throws -> DuplicateCounts {
+        var descriptor = FetchDescriptor<ReminderRuleEntity>()
+        descriptor.propertiesToFetch = [\.id]
+        let reminders = DuplicateCounts.surplus(in: try modelContext.fetch(descriptor).map(\.id))
+        return DuplicateCounts(reminders: reminders)
     }
 }
