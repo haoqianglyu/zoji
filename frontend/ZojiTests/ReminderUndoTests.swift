@@ -880,7 +880,11 @@ final class ReminderUndoTests: XCTestCase {
     /// An unshared pet's undo, queued while offline, ends without a word.
     func testUndoForAPetThatIsNotSharedIsDroppedQuietly() async throws {
         let queue = FamilySharingLocalStore(directory: directory)
-        try await queue.enqueue(undo(makeFamilyCompletion()))
+        let family = makeFamilyCompletion()
+        try await queue.enqueue(.undoCompletion(
+            expecting: family.completed, restoring: family.before, deleting: family.record,
+            at: FamilyShareLocation(zoneName: "owned", zoneOwnerName: "me", databaseScope: .ownerPrivate)
+        ))
         let coordinator = FamilySharingUploadCoordinator(store: queue) { _ in
             throw FamilySharingError.sharedPetNotFound
         }
@@ -888,6 +892,25 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertTrue(attempt.undoRefusals.isEmpty)
         XCTAssertNil(attempt.errorDescription)
         XCTAssertEqual(attempt.remainingCount, 0)
+    }
+
+    /// A member who lost access may be invited again, so the undo waits without
+    /// holding up other pets.
+    func testUndoWaitsWhileAMemberHasNoAccess() async throws {
+        let queue = FamilySharingLocalStore(directory: directory)
+        let waiting = undo(makeFamilyCompletion())
+        try await queue.enqueue(waiting)
+        let elsewhere = FamilyShareLocation(zoneName: "b", zoneOwnerName: "b", databaseScope: .shared)
+        let other = FamilyPendingChange.save(makeReminder(due: days(2)), at: elsewhere)
+        try await queue.enqueue(other)
+        let coordinator = FamilySharingUploadCoordinator(store: queue) { change in
+            if change.id == waiting.id { throw FamilySharingError.sharedPetNotFound }
+            return nil
+        }
+        let attempt = await coordinator.synchronize()
+        XCTAssertTrue(attempt.undoRefusals.isEmpty)
+        let remaining = try await queue.allPendingChanges().map(\.id)
+        XCTAssertEqual(remaining, [waiting.id])
     }
 
     /// Undone while nobody shared the pet, then shared again.
