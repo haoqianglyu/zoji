@@ -7,8 +7,8 @@ final class TodayModel {
     private(set) var now = Date()
     private var snapshots: [UUID: ReminderCompletionSnapshot] = [:]
 
-    func items(for pets: [SelectedPet]) -> [TodayItem] {
-        TodayItem.all(for: pets, snapshots: snapshots, now: now)
+    func items(for pets: [SelectedPet], recent: [UUID: ReminderCompletionSnapshot]) -> [TodayItem] {
+        TodayItem.all(for: pets, snapshots: snapshots.merging(recent) { _, latest in latest }, now: now)
     }
 
     func refreshNow() { now = Date() }

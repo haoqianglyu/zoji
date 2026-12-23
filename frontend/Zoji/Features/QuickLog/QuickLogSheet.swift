@@ -57,12 +57,12 @@ struct QuickLogSheet: View {
             .presentationDetents([.medium, .large])
         }
         .confirmationDialog(
-            "照片和文字还没有保存", isPresented: $asksAboutMoment, titleVisibility: .visible
+            "有些内容还没有保存", isPresented: $asksAboutMoment, titleVisibility: .visible
         ) {
-            Button("只保存体重", role: .destructive) { save() }
+            Button("不要它们，继续保存", role: .destructive) { save() }
             Button("取消", role: .cancel) { }
         } message: {
-            Text("体重记录里放不下它们。要留下的话，请先选别的类型保存。")
+            Text("这个类型里放不下前面填好的一些内容。要留下的话，请先选别的类型保存。")
         }
         .alert("无法保存", isPresented: Binding(
             get: { form.errorMessage != nil },
@@ -173,6 +173,8 @@ struct QuickLogSheet: View {
             notesField(prompt: "今天和宠物发生了什么？")
             attachmentField(allowsDocuments: false)
             dayField
+            if form.details.contains(.provider) { removableDetail(.provider, recordKind: .life) }
+            if !form.addableDetails.isEmpty { addableDetails }
         case .record(let recordKind):
             field("名称") {
                 TextField(recordKind.titlePrompt, text: $form.title)
@@ -181,26 +183,29 @@ struct QuickLogSheet: View {
                     .accessibilityLabel("记录名称")
             }
             dayField
-            ForEach(form.details) { detail in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        GroupLabel(text: detail.title)
-                        Button {
-                            focus = nil
-                            withAnimation(.snappy(duration: 0.25)) { form.remove(detail) }
-                        } label: {
-                            Image(systemName: "minus.circle")
-                                .foregroundStyle(theme.secondaryText)
-                                .frame(width: 44, height: 32)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "移除\(detail.title)", locale: L10n.locale))
-                    }
-                    detailField(detail, recordKind: recordKind)
-                }
-            }
+            ForEach(form.details) { removableDetail($0, recordKind: recordKind) }
             if !form.addableDetails.isEmpty { addableDetails }
+        }
+    }
+
+    private func removableDetail(_ detail: QuickLogForm.Detail, recordKind: RecordKind) -> some View {
+        let title = form.title(of: detail)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                GroupLabel(text: title)
+                Button {
+                    focus = nil
+                    withAnimation(.snappy(duration: 0.25)) { form.remove(detail) }
+                } label: {
+                    Image(systemName: "minus.circle")
+                        .foregroundStyle(theme.secondaryText)
+                        .frame(width: 44, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "移除\(title)", locale: L10n.locale))
+            }
+            detailField(detail, recordKind: recordKind)
         }
     }
 
@@ -299,10 +304,10 @@ struct QuickLogSheet: View {
                     case .attachments, .reminder: nil
                     }
                 } label: {
-                    Label(detail.title, systemImage: "plus").labelStyle(CompactLabelStyle())
+                    Label(form.title(of: detail), systemImage: "plus").labelStyle(CompactLabelStyle())
                 }
                 .buttonStyle(ChipButtonStyle(kind: .add))
-                .accessibilityLabel(String(localized: "添加\(detail.title)", locale: L10n.locale))
+                .accessibilityLabel(String(localized: "添加\(form.title(of: detail))", locale: L10n.locale))
             }
         }
     }
@@ -332,12 +337,12 @@ struct QuickLogSheet: View {
                 .buttonStyle(.plain)
             }
         case .provider:
-            field("医院 / 机构") {
-                TextField("选填", text: $form.providerName)
-                    .multilineTextAlignment(.trailing)
-                    .focused($focus, equals: .provider)
-                    .accessibilityLabel("医院 / 机构")
-            }
+            TextField("选填", text: $form.providerName)
+                .focused($focus, equals: .provider)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 50)
+                .groupSurface(cornerRadius: 14)
+                .accessibilityLabel(form.title(of: .provider))
         case .attachments:
             attachmentField(allowsDocuments: true)
         case .reminder:
@@ -442,7 +447,7 @@ struct QuickLogSheet: View {
     private var saveButton: some View {
         Button {
             focus = nil
-            if form.hasUnsavedMoment { asksAboutMoment = true } else { save() }
+            if form.leavesSomethingBehind { asksAboutMoment = true } else { save() }
         } label: {
             if form.isSaving {
                 ProgressView().tint(theme.onAccent)

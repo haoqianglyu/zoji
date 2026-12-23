@@ -100,6 +100,7 @@
 		4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858D15535B96F54B93757640 /* VetSummaryView.swift */; };
 		4E42078D69A7F153A73BEBF3 /* VetSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */; };
 		4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */; };
+		AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD8C78DEE2673C557F41766 /* AppAlerts.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -216,6 +217,7 @@
 		858D15535B96F54B93757640 /* VetSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryView.swift; sourceTree = "<group>"; };
 		6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryTests.swift; sourceTree = "<group>"; };
 		F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderMoveTests.swift; sourceTree = "<group>"; };
+		DAD8C78DEE2673C557F41766 /* AppAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAlerts.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -297,6 +299,7 @@
 				F10000000000000000000002 /* RootTabView.swift */,
 				F10000000000000000000003 /* AppStore.swift */,
 				D41C62264EF032C4FC68E935 /* AppNavigation.swift */,
+				DAD8C78DEE2673C557F41766 /* AppAlerts.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -752,6 +755,7 @@
 				BD0E60FDF126343C04270F18 /* VetSummary.swift in Sources */,
 				44415627B7C37C2A2FCE274A /* VetSummaryPDF.swift in Sources */,
 				4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */,
+				AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

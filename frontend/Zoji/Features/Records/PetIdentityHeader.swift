@@ -3,6 +3,8 @@ import SwiftUI
 struct PetIdentityHeader: View {
     @Environment(\.appColorTheme) private var theme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    // Redraws the weight when the unit changes in settings.
+    @AppStorage(AppUnitSystem.storageKey) private var unitSystem = AppUnitSystem.system
     let pet: SelectedPet
     let onVetSummary: () -> Void
 
@@ -21,7 +23,7 @@ struct PetIdentityHeader: View {
                 Text(pet.pet.name)
                     .font(.system(.title, design: .rounded, weight: .heavy))
                     .accessibilityAddTraits(.isHeader)
-                Text(Self.summary(of: pet.pet))
+                Text(Self.summary(of: pet.pet)).id(unitSystem)
                     .font(.subheadline)
                     .foregroundStyle(theme.secondaryText)
                 if let sharedPet = pet.sharedPet {

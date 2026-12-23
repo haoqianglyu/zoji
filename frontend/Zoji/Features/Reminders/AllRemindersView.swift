@@ -16,7 +16,9 @@ struct AllRemindersView: View {
     private var pet: SelectedPet? { store.selectedPet(using: familyStore) }
 
     var body: some View {
-        let items = today.items(for: store.selectablePets(using: familyStore))
+        let items = today.items(
+            for: store.selectablePets(using: familyStore), recent: store.recentCompletions
+        )
         let overdue = items.filter { $0.isOverdue(now: today.now) }
         let upcoming = items.filter { !$0.isOverdue(now: today.now) }
         ScrollViewReader { proxy in
@@ -36,15 +38,20 @@ struct AllRemindersView: View {
                     } actions: {
                         Button("添加提醒") { addReminder() }
                             .buttonStyle(.borderedProminent)
-                            .disabled(pet?.canEdit != true)
+                            .disabled(editablePet == nil)
                     }
                     .listRowBackground(Color.clear)
                 }
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .task(id: "\(navigation.highlightedReminderID?.uuidString ?? "")\(items.count)") {
+            .task(id: "\(navigation.highlightedReminderID?.uuidString ?? "")\(items.count)\(navigation.quickLog == nil)") {
                 await showHighlighted(in: items, proxy: proxy)
+            }
+            .task(id: highlighted) {
+                guard highlighted != nil else { return }
+                try? await Task.sleep(for: .seconds(2.5))
+                if !Task.isCancelled { withAnimation { highlighted = nil } }
             }
         }
         .background(theme.background)
@@ -53,7 +60,7 @@ struct AllRemindersView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { addReminder() } label: { Label("添加提醒", systemImage: "plus") }
-                    .disabled(pet?.canEdit != true)
+                    .disabled(editablePet == nil)
             }
         }
         .refreshable {
@@ -75,7 +82,7 @@ struct AllRemindersView: View {
                 if let item = pendingDeletion { delete(item) }
             }
         }
-        .reminderCompletionFlow(flow)
+        .reminderCompletionFlow(flow, showsBanner: false)
     }
 
     private var carePlans: some View {
@@ -107,7 +114,7 @@ struct AllRemindersView: View {
         if !items.isEmpty {
             Section {
                 ForEach(items) { item in
-                    TodoRow(item: item, now: today.now, flow: flow) { edit(item) }
+                    TodoRow(item: item, now: today.now, flow: flow, showsSchedule: true) { edit(item) }
                         .id(item.reminder.id)
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(highlighted == item.reminder.id ? theme.accentSoft : theme.surface)
@@ -139,8 +146,13 @@ struct AllRemindersView: View {
         }
     }
 
+    /// The chosen pet, or another one when that may only be looked at.
+    private var editablePet: SelectedPet? {
+        pet?.canEdit == true ? pet : store.selectablePets(using: familyStore).first(where: \.canEdit)
+    }
+
     private func addReminder() {
-        guard let pet else { return }
+        guard let pet = editablePet else { return }
         editor = ReminderEditorPresentation(reminder: nil, petID: pet.pet.id, sharedPet: pet.sharedPet)
     }
 
@@ -167,13 +179,11 @@ struct AllRemindersView: View {
     /// Waits for the reminder to be loaded, shows it once, then forgets it, so
     /// coming back to this page does not jump again.
     private func showHighlighted(in items: [TodayItem], proxy: ScrollViewProxy) async {
-        guard let id = navigation.highlightedReminderID,
+        guard let id = navigation.highlightedReminderID, navigation.quickLog == nil,
               items.contains(where: { $0.reminder.id == id }) else { return }
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled else { return }
         navigation.highlightedReminderID = nil
         withAnimation { proxy.scrollTo(id, anchor: .center); highlighted = id }
-        try? await Task.sleep(for: .seconds(2.5))
-        withAnimation { if highlighted == id { highlighted = nil } }
     }
 }
