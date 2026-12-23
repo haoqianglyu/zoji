@@ -1206,8 +1206,20 @@ actor FamilySharingLocalStore {
     }
 
     /// Keeps what uploads have noted since `zone` was fetched.
-    func saveZoneCheckpoint(of zone: FamilyOwnedZoneState, for petID: UUID) throws {
+    ///
+    /// - Parameter leftSomethingOut: the older change token stays, so that the
+    ///   deletions are reported again. The weights that did arrive are noted all
+    ///   the same, or their deletion later would go unnoticed.
+    func saveZoneCheckpoint(of zone: FamilyOwnedZoneState, for petID: UUID, leftSomethingOut: Bool = false) throws {
         try loadIfNeeded()
+        if leftSomethingOut {
+            var checkpoint = zoneCheckpoints[petID] ?? FamilyZoneCheckpoint()
+            // Without an older token no deletion was reported that could be lost.
+            checkpoint.changeToken = checkpoint.changeToken ?? zone.checkpoint.changeToken
+            checkpoint.weightEntryIDs.formUnion(zone.checkpoint.weightEntryIDs)
+            zoneCheckpoints[petID] = checkpoint
+            return try persistZoneCheckpoints()
+        }
         var checkpoint = zone.checkpoint
         if let current = zoneCheckpoints[petID] {
             checkpoint.weightEntryIDs.formUnion(

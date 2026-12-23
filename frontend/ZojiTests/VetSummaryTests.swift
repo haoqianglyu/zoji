@@ -65,6 +65,15 @@ final class VetSummaryTests: XCTestCase {
         XCTAssertEqual(VetSummary(pet: cat, records: [], range: .all, now: now).weights.count, 20)
     }
 
+    func testTickedChoresDoNotFillTheSummary() {
+        let cat = makePet(.cat)
+        let chore = HealthRecord(
+            id: UUID(), petID: cat.id, kind: .custom, title: "刷牙", occurredAt: now.addingTimeInterval(-60),
+            notes: HealthRecord.reminderCompletionNoteMarker
+        )
+        XCTAssertFalse(VetSummary(pet: cat, records: [chore], now: now).sections.contains { $0.kind == .other })
+    }
+
     func testAChangedDateIsReadInTheZoneItWasPickedIn() {
         let old = HealthRecord(
             id: UUID(), petID: UUID(), kind: .vaccine, title: "疫苗", occurredAt: now, timeZoneIdentifier: "Pacific/Kiritimati"

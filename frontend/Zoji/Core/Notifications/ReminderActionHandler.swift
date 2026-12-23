@@ -68,7 +68,9 @@ struct RemoteReminderCompletion {
 
     func wasCompleted(_ reminderID: UUID, since dueAt: Date) -> Bool {
         let reminders = store.reminders + familyStore.sharedPets.flatMap(\.reminders)
-        return reminders.first { $0.id == reminderID }?.lastCompletedAt.map { $0 >= dueAt } ?? true
+        guard let reminder = reminders.first(where: { $0.id == reminderID }) else { return true }
+        let calendar = Calendar.current
+        return reminder.lastCompletedAt.map { calendar.startOfDay(for: $0) >= calendar.startOfDay(for: dueAt) } ?? false
     }
 
     private func isOpen(_ reminder: ReminderItem, dueAt: Date?, at completedAt: Date) -> Bool {

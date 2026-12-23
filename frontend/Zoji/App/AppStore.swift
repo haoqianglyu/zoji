@@ -102,6 +102,8 @@ final class AppStore {
         self.reminderRepository = reminderRepository
         self.notificationScheduler = notificationScheduler
         self.completionHistory = completionHistory
+        hasReadPets = !pets.isEmpty
+        hasReadReminders = !reminders.isEmpty
     }
 
     var selectedPet: Pet? {
@@ -535,9 +537,9 @@ final class AppStore {
                     payload, zone: zone, fetchedAt: fetchedAt
                 ) else { continue }
                 // Only now, so that a failure above applies the deletions again.
-                if !missing.leftSomethingOut {
-                    try await FamilySharingLocalStore.shared.saveZoneCheckpoint(of: zone, for: petID)
-                }
+                try await FamilySharingLocalStore.shared.saveZoneCheckpoint(
+                    of: zone, for: petID, leftSomethingOut: missing.leftSomethingOut
+                )
                 guard zone.isMigrated else { continue }
                 let changes = try await changesUploading(missing, petID: petID, to: zone.location)
                 try await FamilySharingLocalStore.shared.enqueueMissing(changes)
@@ -587,8 +589,11 @@ final class AppStore {
         }
     }
 
+    /// Otherwise nothing would be read and count as everything.
+    private var hasPetsToReadFor: Bool { petRepository == nil || hasLoadedPersistedPets }
+
     func loadPersistedRecordsIfNeeded() async {
-        guard !hasLoadedPersistedRecords, let healthRecordRepository else { return }
+        guard !hasLoadedPersistedRecords, hasPetsToReadFor, let healthRecordRepository else { return }
 
         do {
             var persistedRecords: [HealthRecord] = []
@@ -609,7 +614,7 @@ final class AppStore {
     }
 
     func loadPersistedRemindersIfNeeded() async {
-        guard !hasLoadedPersistedReminders, let reminderRepository else { return }
+        guard !hasLoadedPersistedReminders, hasPetsToReadFor, let reminderRepository else { return }
 
         do {
             var persistedReminders: [ReminderItem] = []
@@ -1179,17 +1184,22 @@ final class AppStore {
         reminders[index] = changed
 
         var movedRecord: HealthRecord?
+        var originalRecord: HealthRecord?
         do {
-            try await reminderRepository?.save(changed)
+            // The record first: if the app is stopped in between, the reminder
+            // still matches its snapshot and the day can be changed again.
             if let record = plan.record, var complete = try await healthRecordWithAttachments(id: record.id) {
+                originalRecord = complete
                 complete.occurredAt = completedAt
                 complete.timeZoneIdentifier = TimeZone.autoupdatingCurrent.identifier
                 try await healthRecordRepository?.save(complete)
                 movedRecord = Self.withoutAttachmentData(complete)
             }
+            try await reminderRepository?.save(changed)
             writesInProgress -= 1
         } catch {
             try? await reminderRepository?.save(original)
+            if let originalRecord { try? await healthRecordRepository?.save(originalRecord) }
             if let rollbackIndex = reminders.firstIndex(where: { $0.id == original.id }) {
                 reminders[rollbackIndex] = original
             }

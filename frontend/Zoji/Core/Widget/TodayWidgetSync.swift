@@ -37,7 +37,7 @@ struct TodayWidgetSync {
                     recordID: check.id
                 )
                 if outcome == .completed { completed.insert(check.reminderID) }
-                if outcome == .notAllowed {
+                if outcome == .notAllowed, !store.reminders.contains(where: { $0.id == check.reminderID }) {
                     ReminderBannerCenter.shared.show(.widgetTickDropped(isViewer: true))
                 } else if outcome == .alreadyHandled, completion.isDue(check.reminderID, by: Date()),
                           !completion.wasCompleted(check.reminderID, since: check.dueAt) {

@@ -99,6 +99,29 @@ final class ChangesDuringRefreshTests: XCTestCase {
         XCTAssertEqual(store.pets[0].sortedWeightEntries.map(\.kilograms), [0.1])
     }
 
+    func testTheCheckpointKeepsTheOlderTokenButNotesTheWeights() async throws {
+        let queue = FamilySharingLocalStore(directory: directory)
+        let first = UUID(), second = UUID()
+        func zone(_ token: UInt8, _ weights: Set<UUID>, _ previous: FamilyZoneCheckpoint?) -> FamilyOwnedZoneState {
+            FamilyOwnedZoneState(
+                location: location, presentRecordNames: [], reportedDeletions: [],
+                sharedWeightEntryIDs: weights, previous: previous, changeToken: Data([token])
+            )
+        }
+        // Nothing older to lose at first.
+        try await queue.saveZoneCheckpoint(of: zone(1, [first], nil), for: pet.id, leftSomethingOut: true)
+        var saved = try await queue.zoneCheckpoint(for: pet.id)
+        XCTAssertEqual(saved?.changeToken, Data([1]))
+        try await queue.saveZoneCheckpoint(of: zone(2, [second], saved), for: pet.id, leftSomethingOut: true)
+        saved = try await queue.zoneCheckpoint(for: pet.id)
+        XCTAssertEqual(saved?.changeToken, Data([1]))
+        XCTAssertEqual(saved?.weightEntryIDs, [first, second])
+        try await queue.saveZoneCheckpoint(of: zone(3, [second], saved), for: pet.id)
+        saved = try await queue.zoneCheckpoint(for: pet.id)
+        XCTAssertEqual(saved?.changeToken, Data([3]))
+        XCTAssertEqual(saved?.weightEntryIDs, [second])
+    }
+
     func testDeletionsByTheFamilyStillApply() async throws {
         let reminder = makeReminder()
         let (store, _) = try await makeStore(reminder)

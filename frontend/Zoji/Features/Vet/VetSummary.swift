@@ -58,9 +58,21 @@ struct VetSummary {
         weightCurve = measured.reversed()
         weights = range == .all ? Array(measured) : Array(measured.prefix(Self.maximumYearlyWeights))
 
+        /// By the day it is shown with, which was written down in its own zone.
+        func isInRange(_ record: HealthRecord, since start: Date) -> Bool {
+            guard record.occurredAt <= now else { return false }
+            guard start > .distantPast, let zone = record.timeZoneIdentifier.flatMap(TimeZone.init(identifier:)) else {
+                return record.occurredAt >= start
+            }
+            var there = calendar
+            there.timeZone = zone
+            let day = calendar.dateComponents([.year, .month, .day], from: start)
+            return record.occurredAt >= (there.date(from: day) ?? start)
+        }
+
         func lines(_ kinds: Set<RecordKind>, since start: Date) -> [Line] {
             records
-                .filter { kinds.contains($0.kind) && $0.occurredAt >= start && $0.occurredAt <= now }
+                .filter { kinds.contains($0.kind) && isInRange($0, since: start) }
                 .sorted { $0.occurredAt > $1.occurredAt }
                 .map { record in
                     Line(
@@ -81,7 +93,9 @@ struct VetSummary {
         })
         let visits = Section(kind: .visits, lines: lines([.medicalVisit, .medication], since: start))
         // Listed only when there is something: a vet must know of it either way.
-        let other = Section(kind: .other, lines: lines([.custom], since: start))
+        // Chores ticked off every day are not worth a line each.
+        let chores = Set(records.filter { $0.kind == .custom && $0.isUntouchedReminderCompletion }.map(\.id))
+        let other = Section(kind: .other, lines: lines([.custom], since: start).filter { !chores.contains($0.id) })
         let others = other.lines.isEmpty ? [] : [other]
         let observations = Section(kind: .observations, lines: lines(
             [.molting, .wellnessObservation, .droppingsObservation, .birdBath],

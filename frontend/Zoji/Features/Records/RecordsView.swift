@@ -100,6 +100,10 @@ struct RecordsView: View {
         .id(navigation.recordsVisit)
         .modifier(sheets)
         .modifier(alerts)
+        .onChange(of: navigation.recordsVisit) { _, _ in
+            query = ""
+            timelineScope = .all
+        }
         .onChange(of: pet?.id) { _, _ in
             query = ""
             expandedDays = []
