@@ -6,7 +6,8 @@ import SwiftUI
 /// position and whatever is open in it stay put while the phone is folded.
 struct TwoColumnLayout<Leading: View, Trailing: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    private let gutter: CGFloat = 32
+    /// Space between the columns, on top of the margins they bring themselves.
+    var gutter: CGFloat = 18
     @ViewBuilder var leading: (_ isTwoColumn: Bool) -> Leading
     @ViewBuilder var trailing: Trailing
 

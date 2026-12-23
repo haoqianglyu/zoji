@@ -50,7 +50,7 @@ struct RecordsView: View {
         NavigationStack {
             Group {
                 if let pet {
-                    TwoColumnLayout { isTwoColumn in
+                    TwoColumnLayout(gutter: 2) { isTwoColumn in
                         leadingColumn(pet, isTwoColumn: isTwoColumn)
                     } trailing: {
                         List {
