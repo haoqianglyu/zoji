@@ -65,6 +65,15 @@
 		401AF1712CCAE611B90A90E6 /* DataPrivacyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC8FE5905FF8331BF1697DE /* DataPrivacyView.swift */; };
 		8FCC7DCE2BE85E5A780D9424 /* ProfilePickerSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7221384AC7578CE231BD2E2B /* ProfilePickerSheets.swift */; };
 		481B086EA235BBFD1D19920F /* PetManagementView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64AB8C89AA0819B1FAF83EE /* PetManagementView.swift */; };
+		6AD4DD80CBD30225FA3974A5 /* RecordAttachmentEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32B38E4D6FE02BF60F5B65FF /* RecordAttachmentEditor.swift */; };
+		80431BC2E4B3F41089086F68 /* RecordWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73D05E403AC34DBA85DB6B55 /* RecordWriter.swift */; };
+		37797B0239F1CA3F1B9469EC /* ZojiPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7D2A67FE313E8E36914F61F /* ZojiPalette.swift */; };
+		40521B45405207510B0A29FB /* ZojiControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFE90A02BD797862A95D8170 /* ZojiControls.swift */; };
+		310826F83601610D748F7279 /* QuickLogForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3825FAB2914E42D4ACD636B /* QuickLogForm.swift */; };
+		BAF539B80ADB2B5B806B02A0 /* QuickLogKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = B347974B28039B673D486614 /* QuickLogKind.swift */; };
+		324431200A9AACE3A96B4AC5 /* QuickLogRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8CE0802B3D5EAD84F5389FD /* QuickLogRow.swift */; };
+		D0349FEC2AF8CF8372FB8E65 /* QuickLogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4761439F85D12815D309ED /* QuickLogSheet.swift */; };
+		D821CDFBA85DC0FFC7139CFB /* QuickLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECAB635C61336DA3A2299222 /* QuickLogTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -146,6 +155,15 @@
 		7EC8FE5905FF8331BF1697DE /* DataPrivacyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataPrivacyView.swift; sourceTree = "<group>"; };
 		7221384AC7578CE231BD2E2B /* ProfilePickerSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilePickerSheets.swift; sourceTree = "<group>"; };
 		D64AB8C89AA0819B1FAF83EE /* PetManagementView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetManagementView.swift; sourceTree = "<group>"; };
+		32B38E4D6FE02BF60F5B65FF /* RecordAttachmentEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordAttachmentEditor.swift; sourceTree = "<group>"; };
+		73D05E403AC34DBA85DB6B55 /* RecordWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordWriter.swift; sourceTree = "<group>"; };
+		F7D2A67FE313E8E36914F61F /* ZojiPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZojiPalette.swift; sourceTree = "<group>"; };
+		DFE90A02BD797862A95D8170 /* ZojiControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZojiControls.swift; sourceTree = "<group>"; };
+		A3825FAB2914E42D4ACD636B /* QuickLogForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogForm.swift; sourceTree = "<group>"; };
+		B347974B28039B673D486614 /* QuickLogKind.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogKind.swift; sourceTree = "<group>"; };
+		F8CE0802B3D5EAD84F5389FD /* QuickLogRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogRow.swift; sourceTree = "<group>"; };
+		AA4761439F85D12815D309ED /* QuickLogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogSheet.swift; sourceTree = "<group>"; };
+		ECAB635C61336DA3A2299222 /* QuickLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -275,6 +293,8 @@
 				F10000000000000000000009 /* AppTheme.swift */,
 				F1000000000000000000000A /* ZojiCard.swift */,
 				231854771DF0B7A7E82171A9 /* TransientSuccessBanner.swift */,
+				F7D2A67FE313E8E36914F61F /* ZojiPalette.swift */,
+				DFE90A02BD797862A95D8170 /* ZojiControls.swift */,
 			);
 			path = DesignSystem;
 			sourceTree = "<group>";
@@ -289,6 +309,7 @@
 				G10000000000000000000010 /* Pets */,
 				EEE4E57F65DB7CAC3B3871CC /* Shared */,
 				4A4B6445CB236FA7631CAFB5 /* Reminders */,
+				4D72E6E2D2055222ED1D106D /* QuickLog */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -315,6 +336,8 @@
 				FB09BF193ED334E48FAD9291 /* HealthRecordDetailView.swift */,
 				D30A9AB1BF0F129ED19D113B /* HealthRecordTimelineRow.swift */,
 				77141C329572D20070F8D309 /* HealthRecordAttachmentGallery.swift */,
+				32B38E4D6FE02BF60F5B65FF /* RecordAttachmentEditor.swift */,
+				73D05E403AC34DBA85DB6B55 /* RecordWriter.swift */,
 			);
 			path = Records;
 			sourceTree = "<group>";
@@ -334,6 +357,7 @@
 				F10000000000000000000010 /* ReminderCalculatorTests.swift */,
 				F1000000000000000000001F /* PersistenceRepositoryTests.swift */,
 				F1000000000000000000002A /* AvatarCropTests.swift */,
+				ECAB635C61336DA3A2299222 /* QuickLogTests.swift */,
 			);
 			path = ZojiTests;
 			sourceTree = "<group>";
@@ -400,6 +424,17 @@
 				2FA28778283A34B6F00EC286 /* ReminderEditorView.swift */,
 			);
 			path = Reminders;
+			sourceTree = "<group>";
+		};
+		4D72E6E2D2055222ED1D106D /* QuickLog */ = {
+			isa = PBXGroup;
+			children = (
+				A3825FAB2914E42D4ACD636B /* QuickLogForm.swift */,
+				B347974B28039B673D486614 /* QuickLogKind.swift */,
+				F8CE0802B3D5EAD84F5389FD /* QuickLogRow.swift */,
+				AA4761439F85D12815D309ED /* QuickLogSheet.swift */,
+			);
+			path = QuickLog;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -603,6 +638,14 @@
 				401AF1712CCAE611B90A90E6 /* DataPrivacyView.swift in Sources */,
 				8FCC7DCE2BE85E5A780D9424 /* ProfilePickerSheets.swift in Sources */,
 				481B086EA235BBFD1D19920F /* PetManagementView.swift in Sources */,
+				6AD4DD80CBD30225FA3974A5 /* RecordAttachmentEditor.swift in Sources */,
+				80431BC2E4B3F41089086F68 /* RecordWriter.swift in Sources */,
+				37797B0239F1CA3F1B9469EC /* ZojiPalette.swift in Sources */,
+				40521B45405207510B0A29FB /* ZojiControls.swift in Sources */,
+				310826F83601610D748F7279 /* QuickLogForm.swift in Sources */,
+				BAF539B80ADB2B5B806B02A0 /* QuickLogKind.swift in Sources */,
+				324431200A9AACE3A96B4AC5 /* QuickLogRow.swift in Sources */,
+				D0349FEC2AF8CF8372FB8E65 /* QuickLogSheet.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -613,6 +656,7 @@
 				B10000000000000000000010 /* ReminderCalculatorTests.swift in Sources */,
 				B1000000000000000000001F /* PersistenceRepositoryTests.swift in Sources */,
 				B1000000000000000000002A /* AvatarCropTests.swift in Sources */,
+				D821CDFBA85DC0FFC7139CFB /* QuickLogTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

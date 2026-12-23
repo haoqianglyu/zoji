@@ -99,35 +99,13 @@ struct WeightEntryEditorView: View {
         Task {
             defer { isSaving = false }
             do {
-                if let entry, let sharedPet {
-                    try await familyStore.updateWeightEntry(
-                        petID: petID,
-                        entryID: entry.id,
-                        kilograms: kilograms,
-                        measuredAt: measuredAt,
-                        in: sharedPet
-                    )
-                } else if let sharedPet {
-                    try await familyStore.addWeightEntry(
-                        petID: petID,
-                        kilograms: kilograms,
-                        measuredAt: measuredAt,
-                        in: sharedPet
-                    )
-                } else if let entry {
-                    try await store.updateWeightEntry(
-                        petID: petID,
-                        entryID: entry.id,
-                        kilograms: kilograms,
-                        measuredAt: measuredAt
-                    )
-                } else {
-                    try await store.addWeightEntry(
-                        petID: petID,
-                        kilograms: kilograms,
-                        measuredAt: measuredAt
-                    )
-                }
+                try await RecordWriter(store: store, familyStore: familyStore).saveWeight(
+                    kilograms: kilograms,
+                    measuredAt: measuredAt,
+                    petID: petID,
+                    replacing: entry,
+                    sharedPet: sharedPet
+                )
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription
