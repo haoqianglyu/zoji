@@ -93,6 +93,8 @@
 		0B2462A7C0C8CAAE78D402D9 /* TodoRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 879252E67477615E8E467D10 /* TodoRow.swift */; };
 		B67DA62756AD0F33A19988A1 /* MovedNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3CCDFD1617EEEF66A54BAF6 /* MovedNotice.swift */; };
 		BB3EBB4335FE4082C86A20C1 /* TodayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A596EF13AE053BA979C4D70E /* TodayTests.swift */; };
+		14386E67AE3F8E2E4BFFEAA7 /* UpgradeFrom103Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */; };
+		8E1F7C8497AAC31001F41CE9 /* store-1.0.3 in Resources */ = {isa = PBXBuildFile; fileRef = 849DE276BB6E5111FE6CED94 /* store-1.0.3 */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -202,6 +204,8 @@
 		879252E67477615E8E467D10 /* TodoRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoRow.swift; sourceTree = "<group>"; };
 		E3CCDFD1617EEEF66A54BAF6 /* MovedNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MovedNotice.swift; sourceTree = "<group>"; };
 		A596EF13AE053BA979C4D70E /* TodayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayTests.swift; sourceTree = "<group>"; };
+		96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpgradeFrom103Tests.swift; sourceTree = "<group>"; };
+		849DE276BB6E5111FE6CED94 /* store-1.0.3 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "store-1.0.3"; path = "Fixtures/store-1.0.3"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -395,6 +399,8 @@
 				164CA82DBF00F847C3F7D699 /* ReminderUndoTests.swift */,
 				9B431795E44EE425D878275C /* ReminderCompletionRuleTests.swift */,
 				A596EF13AE053BA979C4D70E /* TodayTests.swift */,
+				96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */,
+				849DE276BB6E5111FE6CED94 /* store-1.0.3 */,
 			);
 			path = ZojiTests;
 			sourceTree = "<group>";
@@ -589,6 +595,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8E1F7C8497AAC31001F41CE9 /* store-1.0.3 in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -733,6 +740,7 @@
 				B06AE548B7F7CB020F0088B3 /* ReminderUndoTests.swift in Sources */,
 				80C417BD3343EA56A0895389 /* ReminderCompletionRuleTests.swift in Sources */,
 				BB3EBB4335FE4082C86A20C1 /* TodayTests.swift in Sources */,
+				14386E67AE3F8E2E4BFFEAA7 /* UpgradeFrom103Tests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
