@@ -88,8 +88,11 @@ class UpgradeFrom103Tests: XCTestCase {
         let active = store.activePets.map { pet in
             SelectedPet.local(pet: pet, records: [], reminders: store.reminders.filter { $0.petID == pet.id })
         }
-        let shown = store.activePets.flatMap { pet in store.reminders.filter { $0.petID == pet.id && $0.isEnabled } }
-        XCTAssertEqual(TodayItem.all(for: active).count, shown.count)
+        // A one-off finished today is listed as well, so there can be more.
+        let listed = Set(TodayItem.all(for: active).map(\.reminder.id))
+        for reminder in store.reminders where reminder.isEnabled && store.activePets.contains(where: { $0.id == reminder.petID }) {
+            XCTAssertTrue(listed.contains(reminder.id), reminder.title)
+        }
     }
 
     // MARK: Helpers

@@ -81,62 +81,6 @@
         }
       }
     },
-    "%@ 有 %lld 项待办" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%1$@ has %2$lld task"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%1$@ has %2$lld tasks"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ 有 %2$lld 项待办"
-          }
-        }
-      }
-    },
-    "%@ 的“%@”还有 %lld 天" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%1$@'s “%2$@” is due in %3$lld day"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%1$@'s “%2$@” is due in %3$lld days"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ 的“%2$@”还有 %3$lld 天"
-          }
-        }
-      }
-    },
     "%@，请稍候" : {
       "localizations" : {
         "en" : {
@@ -293,38 +237,8 @@
         }
       }
     },
-    "%lld 笔含费用记录" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld cost entry"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld cost entries"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "0" : {},
-    "7 天内 %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Within 7 days: %lld"
-          }
-        }
-      }
+    "0" : {
+
     },
     "20" : {
       "localizations" : {
@@ -437,26 +351,6 @@
         }
       }
     },
-    "Zoji 健康提醒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zoji Health Reminder"
-          }
-        }
-      }
-    },
-    "一次生成多项提醒，可逐项选择" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create several reminders and choose which ones to add"
-          }
-        }
-      }
-    },
     "下次提醒" : {
       "localizations" : {
         "en" : {
@@ -561,16 +455,6 @@
         }
       }
     },
-    "为 %@ 添加健康记录" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add a health record for %@"
-          }
-        }
-      }
-    },
     "主诉" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -629,22 +513,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "What did you and your pet do today?"
-          }
-        }
-      }
-    },
-    "今天该为 %@ 安排：%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Today for %1$@: %2$@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "今天该为 %1$@ 安排：%2$@"
           }
         }
       }
@@ -735,26 +603,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weight"
-          }
-        }
-      }
-    },
-    "体重记录操作失败" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Weight Entry Error"
-          }
-        }
-      }
-    },
-    "体重趋势" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Weight Trend"
           }
         }
       }
@@ -890,32 +738,12 @@
         }
       }
     },
-    "保存疫苗、驱虫、体检或就医经历，建立专属健康时间线。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save vaccinations, deworming, checkups, and medical visits in a dedicated health timeline."
-          }
-        }
-      }
-    },
     "修改会保存到家庭共享的 iCloud 档案，并同步给其他成员。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Changes are saved to the shared iCloud profile and synced with other members."
-          }
-        }
-      }
-    },
-    "修改会同步给共享成员。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Changes will sync with shared members."
           }
         }
       }
@@ -1002,28 +830,6 @@
         }
       }
     },
-    "健康记录与病例附件" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Health Records & Medical Attachments"
-          }
-        }
-      }
-    },
-    "健康记录操作失败" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Health Record Action Failed"
-          }
-        }
-      }
-    },
     "允许一起编辑" : {
       "localizations" : {
         "en" : {
@@ -1084,16 +890,6 @@
         }
       }
     },
-    "全部宠物待办" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All Pets' Tasks"
-          }
-        }
-      }
-    },
     "公制" : {
       "localizations" : {
         "en" : {
@@ -1114,34 +910,6 @@
         }
       }
     },
-    "共 %lld 次记录" : {
-      "localizations" : {
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld entry"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld entries"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "共 %lld 次记录"
-          }
-        }
-      }
-    },
     "共享成员" : {
       "localizations" : {
         "en" : {
@@ -1158,27 +926,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sharing is managed per pet. Only family members who accept an invitation can view that profile."
-          }
-        }
-      }
-    },
-    "共享时间线" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shared Timeline"
-          }
-        }
-      }
-    },
-    "共享档案会出现在首页和记录页；有编辑权限时，家人的修改会同步到同一份 iCloud 数据。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shared profiles appear on Home and Records. Family edits sync to the same iCloud data when editing is allowed."
           }
         }
       }
@@ -1293,16 +1040,6 @@
         }
       }
     },
-    "最近变化" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Latest Change"
-          }
-        }
-      }
-    },
     "最近记录" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1330,26 +1067,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Please wait until preparation is complete"
-          }
-        }
-      }
-    },
-    "切换到 %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch to %@"
-          }
-        }
-      }
-    },
-    "切换到家人共享的 %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Switch to shared pet %@"
           }
         }
       }
@@ -1421,17 +1138,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete “%@”?"
-          }
-        }
-      }
-    },
-    "删除健康记录" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Delete Health Record"
           }
         }
       }
@@ -1512,28 +1218,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delete This Record"
-          }
-        }
-      }
-    },
-    "到记录页保存生活照片，或添加疫苗、驱虫、体检和就医信息。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Records to save everyday photos or add vaccinations, deworming, checkups, and vet visits."
-          }
-        }
-      }
-    },
-    "到记录页保存生活照片，或记录喂食、换羽、食欲与就诊情况。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Records to save everyday photos or track feeding, molting, appetite, and vet visits."
           }
         }
       }
@@ -1838,17 +1522,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Write a sentence or share only photos. Only you and family members with access can see it."
-          }
-        }
-      }
-    },
-    "可以按宠物邀请家人共同维护资料、健康记录和提醒。邀请时可选择“可更改”或“仅查看”。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Invite family members to help care for each pet. Choose edit or view-only access for every invitation."
           }
         }
       }
@@ -2516,17 +2189,6 @@
         }
       }
     },
-    "宠物资料和健康记录会先保存在本机；开启 iCloud 后，可通过你的私有 iCloud 空间在 Apple 设备间同步。" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pet profiles and health records are stored locally on this device. With iCloud enabled, they sync across your Apple devices using your private iCloud storage."
-          }
-        }
-      }
-    },
     "宠物资料操作失败" : {
       "localizations" : {
         "en" : {
@@ -2665,17 +2327,6 @@
         }
       }
     },
-    "对方可以修改宠物资料、健康记录、附件和提醒。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "They can edit this pet’s profile, records, attachments, and reminders."
-          }
-        }
-      }
-    },
     "对方可以修改宠物资料，并添加、修改和删除生活与健康记录、附件和提醒。" : {
       "localizations" : {
         "en" : {
@@ -2804,16 +2455,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Completed"
-          }
-        }
-      }
-    },
-    "已完成，下次提醒：%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Completed. Next reminder: %@"
           }
         }
       }
@@ -3224,26 +2865,6 @@
         }
       }
     },
-    "常用养鸟提醒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Common Bird Care Reminders"
-          }
-        }
-      }
-    },
-    "常用养鸟记录" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Common Bird Care Records"
-          }
-        }
-      }
-    },
     "常用周期" : {
       "localizations" : {
         "en" : {
@@ -3287,27 +2908,6 @@
         }
       }
     },
-    "年度花费" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Annual Spending"
-          }
-        }
-      }
-    },
-    "年龄" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Age"
-          }
-        }
-      }
-    },
     "幼犬基础免疫" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3346,16 +2946,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Development: On Device Only"
-          }
-        }
-      }
-    },
-    "开始记录 %@ 的健康" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Start Tracking %@'s Health"
           }
         }
       }
@@ -3411,16 +3001,6 @@
         }
       }
     },
-    "归档与纪念资料仍被完整保留，可到“我的 → 宠物档案”中查看或恢复。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Archived and memorial profiles are still safely kept. View or restore them from Profile → Pet Profiles."
-          }
-        }
-      }
-    },
     "归档宠物" : {
       "localizations" : {
         "en" : {
@@ -3457,16 +3037,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Private"
-          }
-        }
-      }
-    },
-    "当前体重" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Current Weight"
           }
         }
       }
@@ -3547,16 +3117,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tasks"
-          }
-        }
-      }
-    },
-    "待补充" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not Added"
           }
         }
       }
@@ -3695,26 +3255,6 @@
         }
       }
     },
-    "我的" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profile"
-          }
-        }
-      }
-    },
-    "所有日常宠物目前都没有逾期或即将到期的提醒。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "None of your active pets have overdue or upcoming reminders right now."
-          }
-        }
-      }
-    },
     "所选项目已经在提醒列表中，无需重复添加。" : {
       "localizations" : {
         "en" : {
@@ -3808,16 +3348,6 @@
         }
       }
     },
-    "拥有者授予的是仅查看权限。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The owner granted view-only access."
-          }
-        }
-      }
-    },
     "拥有者给你的权限是仅查看，无法修改这份档案。" : {
       "localizations" : {
         "en" : {
@@ -3839,16 +3369,6 @@
         }
       }
     },
-    "按时完成照护事项，让每一次健康变化都有迹可循。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Complete care tasks on time and keep a clear record of changes in your pet’s health."
-          }
-        }
-      }
-    },
     "按计划重复" : {
       "localizations" : {
         "en" : {
@@ -3865,17 +3385,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try a different keyword, type, or location."
-          }
-        }
-      }
-    },
-    "换个关键词搜索标题、类型或医院。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Try another keyword for a title, type, or hospital."
           }
         }
       }
@@ -4035,17 +3544,6 @@
         }
       }
     },
-    "提醒已完成" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reminder Completed"
-          }
-        }
-      }
-    },
     "提醒操作失败" : {
       "localizations" : {
         "en" : {
@@ -4093,17 +3591,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reminder Rules & Completion History"
-          }
-        }
-      }
-    },
-    "提醒规则可以同步，但通知只在宠物主人的设备上创建。" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reminder rules can sync, but notifications are created only on the pet owner’s devices."
           }
         }
       }
@@ -4174,17 +3661,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Search Results"
-          }
-        }
-      }
-    },
-    "搜索记录、类型或医院" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Search records"
           }
         }
       }
@@ -4457,17 +3933,6 @@
         }
       }
     },
-    "新增健康记录" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New Health Record"
-          }
-        }
-      }
-    },
     "新增和修改会先写入当前设备，即使暂时没有网络也能使用。" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4577,16 +4042,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unable to Create Plan"
-          }
-        }
-      }
-    },
-    "无法完成提醒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn't Complete Reminder"
           }
         }
       }
@@ -4702,16 +4157,6 @@
         }
       }
     },
-    "日常档案会出现在首页、记录和提醒的宠物切换器中。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Active profiles appear in the pet switcher on Home, Records, and Reminders."
-          }
-        }
-      }
-    },
     "日常档案已清空" : {
       "localizations" : {
         "en" : {
@@ -4782,17 +4227,6 @@
         }
       }
     },
-    "暂无健康记录" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Health Records"
-          }
-        }
-      }
-    },
     "暂无提醒" : {
       "localizations" : {
         "en" : {
@@ -4859,17 +4293,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "iCloud is temporarily unavailable. Data stays on this device and syncs when service resumes."
-          }
-        }
-      }
-    },
-    "暂时没有待办" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Upcoming Tasks"
           }
         }
       }
@@ -5045,36 +4468,6 @@
         }
       }
     },
-    "未来 7 天" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Next 7 Days"
-          }
-        }
-      }
-    },
-    "未来 7 天暂无安排" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No plans in the next 7 days"
-          }
-        }
-      }
-    },
-    "未来 7 天暂无待办" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No Tasks in the Next 7 Days"
-          }
-        }
-      }
-    },
     "未满月" : {
       "localizations" : {
         "en" : {
@@ -5126,26 +4519,6 @@
         }
       }
     },
-    "本地优先存储" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Local-First Storage"
-          }
-        }
-      }
-    },
-    "本期已完成" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done This Cycle"
-          }
-        }
-      }
-    },
     "本机 + 私有 iCloud" : {
       "localizations" : {
         "en" : {
@@ -5166,72 +4539,12 @@
         }
       }
     },
-    "本次已记录，下次提醒：%@。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recorded. Next reminder: %@."
-          }
-        }
-      }
-    },
     "权限与隐私" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permissions & Privacy"
-          }
-        }
-      }
-    },
-    "查看 %@ 的体重趋势" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View %@'s weight trend"
-          }
-        }
-      }
-    },
-    "查看 %@ 的健康" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View %@'s Health"
-          }
-        }
-      }
-    },
-    "查看 %@ 的健康提醒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View %@'s Health Reminders"
-          }
-        }
-      }
-    },
-    "查看 %@ 的健康记录" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View %@'s Health Records"
-          }
-        }
-      }
-    },
-    "查看 %@ 的记录" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View %@'s records"
           }
         }
       }
@@ -5256,32 +4569,12 @@
         }
       }
     },
-    "查看全部宠物未来 7 天和已逾期提醒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View all pets' overdue reminders and reminders due in the next 7 days"
-          }
-        }
-      }
-    },
     "查看医院网站" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Visit Hospital Website"
-          }
-        }
-      }
-    },
-    "查看提醒详情：%@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "View reminder details: %@"
           }
         }
       }
@@ -5368,16 +4661,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Based on your iPhone region"
-          }
-        }
-      }
-    },
-    "档案中的当前体重" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Current Profile Weight"
           }
         }
       }
@@ -5632,17 +4915,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Active"
-          }
-        }
-      }
-    },
-    "此操作会将记录从健康时间线中移除；由它创建的后续提醒也会一并删除。" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This removes the record from the health timeline and also deletes any follow-up reminder created from it."
           }
         }
       }
@@ -5992,32 +5264,12 @@
         }
       }
     },
-    "添加一次称重后开始建立趋势" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add a measurement to start the trend"
-          }
-        }
-      }
-    },
     "添加今天的照片" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Today's Photos"
-          }
-        }
-      }
-    },
-    "添加体重记录" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add Weight Entry"
           }
         }
       }
@@ -6114,17 +5366,6 @@
         }
       }
     },
-    "添加疫苗、驱虫、复诊或护理提醒，Zoji 会按时通知你。" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add vaccination, deworming, follow-up, or care reminders and Zoji will notify you on time."
-          }
-        }
-      }
-    },
     "添加疫苗、驱虫、复诊或日常护理提醒。" : {
       "localizations" : {
         "en" : {
@@ -6214,28 +5455,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choose edit or view-only access, then select a family member. You can change access or stop sharing at any time."
-          }
-        }
-      }
-    },
-    "点击上方健康卡片，添加第一条疫苗、驱虫、体检或就医记录。" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap the health card above to add the first vaccination, deworming, checkup, or medical visit."
-          }
-        }
-      }
-    },
-    "点击宠物可以编辑资料；首页可切换当前查看的宠物。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tap a pet to edit its profile. Choose the active pet from Home."
           }
         }
       }
@@ -6453,17 +5672,6 @@
         }
       }
     },
-    "猫狗以外的宠物可以使用右上角加号创建自定义提醒。" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For pets other than cats and dogs, use the plus button in the top-right to create custom reminders."
-          }
-        }
-      }
-    },
     "玄凤鹦鹉" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6589,16 +5797,6 @@
         }
       }
     },
-    "疫苗与驱虫计划模板" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vaccination & Parasite Plans"
-          }
-        }
-      }
-    },
     "疫苗接种" : {
       "localizations" : {
         "en" : {
@@ -6708,16 +5906,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The measurement date cannot be in the future."
-          }
-        }
-      }
-    },
-    "称重记录" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Weight History"
           }
         }
       }
@@ -6883,26 +6071,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manage Family Sharing"
-          }
-        }
-      }
-    },
-    "管理提醒" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manage Reminders"
-          }
-        }
-      }
-    },
-    "管理这条体重记录" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manage this weight entry"
           }
         }
       }
@@ -7499,16 +6667,6 @@
         }
       }
     },
-    "记录体重后查看变化曲线" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Log weight to see its trend"
-          }
-        }
-      }
-    },
     "记录信息" : {
       "localizations" : {
         "en" : {
@@ -7535,16 +6693,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record Name"
-          }
-        }
-      }
-    },
-    "记录喂食、换水、换羽观察和就诊情况，建立专属照护时间线。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Track feeding, fresh water, molting observations, and vet visits in a care timeline."
           }
         }
       }
@@ -7615,26 +6763,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add Life Entry"
-          }
-        }
-      }
-    },
-    "记录第一次称重" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Log First Weight"
-          }
-        }
-      }
-    },
-    "记录范围" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Record Type"
           }
         }
       }
@@ -7838,16 +6966,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Language follows your iPhone. Units can follow your region or use Metric or U.S. units."
-          }
-        }
-      }
-    },
-    "请先在首页创建宠物档案，再为它记录疫苗、驱虫和就医信息。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create a pet profile on Home before adding vaccinations, deworming, or medical visits."
           }
         }
       }
@@ -8057,17 +7175,6 @@
         }
       }
     },
-    "读取共享附件失败：%@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Failed to load shared attachments: %@"
-          }
-        }
-      }
-    },
     "读取宠物资料失败，请重新打开 App 后再试。" : {
       "localizations" : {
         "en" : {
@@ -8198,16 +7305,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Border Collie"
-          }
-        }
-      }
-    },
-    "近期待办" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Upcoming Tasks"
           }
         }
       }
@@ -8436,16 +7533,6 @@
         }
       }
     },
-    "这条一次性提醒已完成，可在健康时间线中查看记录。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This one-time reminder is complete. Its record is available in Health Timeline."
-          }
-        }
-      }
-    },
     "这条健康记录已不存在。" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8629,16 +7716,6 @@
         }
       }
     },
-    "逾期 %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Overdue: %lld"
-          }
-        }
-      }
-    },
     "邀请" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8707,16 +7784,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple may not provide a member’s identity before the invitation is accepted. Their name or account information will appear when available."
-          }
-        }
-      }
-    },
-    "部分记录的币种未知，已单独列出且未并入人民币。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Some records have an unknown currency. They are listed separately and are not included in the CNY total."
           }
         }
       }
@@ -8956,16 +8023,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Start Date"
-          }
-        }
-      }
-    },
-    "首页" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Home"
           }
         }
       }
