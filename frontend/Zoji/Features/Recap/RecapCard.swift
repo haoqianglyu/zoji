@@ -90,9 +90,10 @@ struct RecapCard: Hashable, Sendable {
         let available = figures(summary.rules.metricOrder).prefix(Self.maximumMetrics)
 
         self.line = line
-        // "1 day logged, 1 entry" would say the same thing twice.
         let lone = available.count == 1 ? available.first : nil
-        inlineMetric = line.metricKind == .recordDays && lone?.kind == .entries ? nil : lone
+        // "1 day logged, 1 entry" would say the same thing twice.
+        let repeatsDays = line == .daysLogged(summary.entryCount) && lone?.kind == .entries
+        inlineMetric = repeatsDays ? nil : lone
         metrics = available.count > 1 ? Array(available) : []
         period = summary.firstMonth.map { $0 == 1 ? .fullYear : .since(month: $0) }
         let tiles = figures(summary.rules.tileOrder).prefix(Self.maximumTiles)

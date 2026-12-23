@@ -285,6 +285,11 @@ final class RecapTests: XCTestCase {
         XCTAssertNil(photo.inlineMetric)
         XCTAssertTrue(photo.tiles.isEmpty)
         XCTAssertFalse(photo.offersFullRecap)
+        let sameDay = makeCard(
+            makePet(species: .bird), [record(.custom, day(2026, 11, 1)), record(.custom, day(2026, 11, 1, hour: 20))]
+        )
+        XCTAssertEqual(sameDay.line, .daysLogged(1))
+        XCTAssertEqual(sameDay.inlineMetric, RecapMetric(kind: .entries, value: .count(2)))
         let hatched = makeCard(
             makePet(species: .bird, birthday: day(2026, 3, 1)), [record(.feeding, day(2026, 11, 1))]
         )
