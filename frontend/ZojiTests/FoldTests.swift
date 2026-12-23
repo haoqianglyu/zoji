@@ -9,8 +9,8 @@ import XCTest
 /// temporary folder `zoji-fold`. Fictional data only.
 @MainActor
 final class FoldTests: XCTestCase {
-    private static let inner = CGSize(width: 890, height: 626)
-    private static let innerUpright = CGSize(width: 626, height: 890)
+    private static let inner = CGSize(width: 951, height: 669)
+    private static let innerUpright = CGSize(width: 669, height: 951)
     private static let outer = CGSize(width: 466, height: 678)
 
     private let cat = Pet(

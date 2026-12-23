@@ -275,7 +275,7 @@ final class TodayTests: XCTestCase {
         for size in [CGSize(width: 1206, height: 2622), CGSize(width: 1320, height: 2868), CGSize(width: 750, height: 1334)] {
             XCTAssertEqual(SupportedOrientations.mask(forDisplay: size), .portrait)
         }
-        for size in [CGSize(width: 1878, height: 2670), CGSize(width: 2670, height: 1878), CGSize(width: 1398, height: 2034)] {
+        for size in [CGSize(width: 2007, height: 2853), CGSize(width: 2853, height: 2007), CGSize(width: 1398, height: 2034)] {
             XCTAssertEqual(SupportedOrientations.mask(forDisplay: size), .allButUpsideDown)
         }
     }
