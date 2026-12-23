@@ -59,6 +59,7 @@ struct ReminderBanner: Identifiable {
     static func refused(_ refusal: ReminderUndoRefusal) -> Self {
         switch refusal {
         case .reminderChanged: .plain(L10n.string("undo.banner.reminderChanged"), isSuccess: false)
+        case .dayNotChanged: .plain(L10n.string("家人刚改过这次完成，没有改日期"), isSuccess: false)
         case .recordChanged: .plain(L10n.string("undo.banner.recordChanged"), isSuccess: false)
         }
     }

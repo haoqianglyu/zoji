@@ -106,7 +106,7 @@ final class ReminderUndoTests: XCTestCase {
         let reminder = makeReminder(due: hours(-1))
         let env = makeEnvironment([reminder])
         _ = try await env.store.completeReminder(id: reminder.id)
-        let newDate = days(50)
+        let newDate = MonthlyAnchor.picked(days(50), replacing: nil)
         try await env.store.updateReminder(
             id: reminder.id, petID: petID, title: "新名字", kind: .externalDeworming, dueAt: newDate,
             scheduleType: .intervalDays, intervalValue: 20, advanceDays: [3, 0]

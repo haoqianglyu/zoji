@@ -858,18 +858,18 @@ final class AppStore {
             throw ReminderUndoError.noLongerLatest
         }
         let original = reminders[index]
-        let changed = try plan.moving(original, to: completedAt)
+        let move = try plan.moving(original, to: completedAt)
+        let changed = move.reminder
         reminders[index] = changed
 
-        var savedRecord: (original: HealthRecord, moved: HealthRecord)?
+        var movedRecord: HealthRecord?
         do {
             try await reminderRepository?.save(changed)
-            if let record = plan.record, let complete = try await healthRecordWithAttachments(id: record.id) {
-                var moved = complete
-                moved.occurredAt = completedAt
-                moved.timeZoneIdentifier = TimeZone.autoupdatingCurrent.identifier
-                try await healthRecordRepository?.save(moved)
-                savedRecord = (complete, moved)
+            if let record = plan.record, var complete = try await healthRecordWithAttachments(id: record.id) {
+                complete.occurredAt = completedAt
+                complete.timeZoneIdentifier = TimeZone.autoupdatingCurrent.identifier
+                try await healthRecordRepository?.save(complete)
+                movedRecord = Self.withoutAttachmentData(complete)
             }
         } catch {
             try? await reminderRepository?.save(original)
@@ -878,19 +878,19 @@ final class AppStore {
             }
             throw error
         }
-        if let savedRecord {
-            if let index = records.firstIndex(where: { $0.id == savedRecord.moved.id }) {
-                records[index] = Self.withoutAttachmentData(savedRecord.moved)
-            }
-            await completionHistory.remember(plan.snapshot(completed: changed, record: savedRecord.moved))
+        if let movedRecord, let index = records.firstIndex(where: { $0.id == movedRecord.id }) {
+            records[index] = movedRecord
         }
+        await completionHistory.remember(move.snapshot)
         if changed.isEnabled {
             await scheduleNotifications(for: changed, requestingAuthorization: false)
         }
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: changed.petID) {
-            await enqueueFamilyChange(.save(changed, replacing: original, at: location))
-            if let savedRecord {
-                await enqueueFamilyChange(.save(savedRecord.moved, replacing: savedRecord.original, at: location))
+            let change = FamilyPendingChange.moveCompletion(
+                expecting: original, to: changed, seen: plan.record, moved: movedRecord, at: location
+            )
+            if (try? await FamilySharingLocalStore.shared.moveUnsentCompletion(change)) != true {
+                await enqueueFamilyChange(change)
             }
         }
         return changed
@@ -1157,7 +1157,8 @@ final class AppStore {
             throw ReminderValidationError.titleRequired
         }
         // An overdue reminder may be renamed without giving up its date.
-        guard dueAt == originalDueAt || dueAt >= Calendar.current.startOfDay(for: Date()) else {
+        guard dueAt >= Calendar.current.startOfDay(for: Date())
+            || originalDueAt.map({ Calendar.current.isDate(dueAt, inSameDayAs: $0) }) == true else {
             throw ReminderValidationError.dateInPast
         }
         if scheduleType != .oneOff {
@@ -1177,7 +1178,7 @@ final class AppStore {
             sourceRecordID: sourceRecordID,
             title: trimmedTitle,
             kind: kind,
-            dueAt: dueAt == originalDueAt ? dueAt : MonthlyAnchor.cleared(dueAt),
+            dueAt: MonthlyAnchor.picked(dueAt, replacing: originalDueAt),
             scheduleType: scheduleType,
             intervalValue: scheduleType == .oneOff ? nil : intervalValue,
             advanceDays: normalizedAdvanceDays,
