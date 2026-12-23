@@ -99,6 +99,7 @@
 		44415627B7C37C2A2FCE274A /* VetSummaryPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE7DBEF6FF7B04D6E3FB6DB /* VetSummaryPDF.swift */; };
 		4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858D15535B96F54B93757640 /* VetSummaryView.swift */; };
 		4E42078D69A7F153A73BEBF3 /* VetSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */; };
+		4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -214,6 +215,7 @@
 		BEE7DBEF6FF7B04D6E3FB6DB /* VetSummaryPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryPDF.swift; sourceTree = "<group>"; };
 		858D15535B96F54B93757640 /* VetSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryView.swift; sourceTree = "<group>"; };
 		6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryTests.swift; sourceTree = "<group>"; };
+		F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderMoveTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -411,6 +413,7 @@
 				96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */,
 				849DE276BB6E5111FE6CED94 /* store-1.0.3 */,
 				6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */,
+				F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */,
 			);
 			path = ZojiTests;
 			sourceTree = "<group>";
@@ -765,6 +768,7 @@
 				BB3EBB4335FE4082C86A20C1 /* TodayTests.swift in Sources */,
 				14386E67AE3F8E2E4BFFEAA7 /* UpgradeFrom103Tests.swift in Sources */,
 				4E42078D69A7F153A73BEBF3 /* VetSummaryTests.swift in Sources */,
+				4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

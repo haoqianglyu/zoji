@@ -50,14 +50,30 @@ final class ReminderCompletionRuleTests: XCTestCase {
         XCTAssertEqual(next(reminder, done: date(2027, 1, 25, 9)), date(2027, 4, 20, 9))
     }
 
+    /// Far ahead of time the date that is already set stays, instead of leaving
+    /// almost two intervals without a reminder.
+    func testVeryEarlyCompletionDoesNotSkipACycle() {
+        XCTAssertEqual(
+            next(make(.calendarYears, 1, due: date(2027, 12, 1, 9)), done: date(2027, 1, 10, 9)), date(2027, 12, 1, 9)
+        )
+        XCTAssertEqual(
+            next(make(.calendarMonths, 3, due: date(2027, 3, 20, 9)), done: date(2026, 12, 22, 9)), date(2027, 3, 20, 9)
+        )
+        let monthly = make(.calendarMonths, 1, due: date(2027, 1, 20, 9))
+        let once = ReminderCompletionRule.complete(monthly, at: date(2027, 1, 19, 9), calendar: calendar).reminder
+        let twice = ReminderCompletionRule.complete(once, at: date(2027, 1, 20, 9), calendar: calendar).reminder
+        XCTAssertEqual(once.dueAt, date(2027, 2, 20, 9))
+        XCTAssertEqual(twice.dueAt, date(2027, 2, 20, 9))
+    }
+
     func testEveryCalendarCompletionLeavesAReasonableGap() {
         for months in [1, 3, 6, 12] {
             let reminder = make(.calendarMonths, months, due: date(2027, 1, 31, 9))
-            for offset in stride(from: -40, through: 800, by: 7) {
+            for offset in stride(from: -700, through: 800, by: 7) {
                 let done = calendar.date(byAdding: .day, value: offset, to: reminder.dueAt)!
                 let gap = calendar.dateComponents([.day], from: done, to: next(reminder, done: done)!).day!
                 XCTAssertGreaterThanOrEqual(gap, months * 14, "\(months) months, done \(offset) days after")
-                XCTAssertLessThanOrEqual(gap, months * 47 + 40, "\(months) months, done \(offset) days after")
+                XCTAssertLessThanOrEqual(gap, months * 47, "\(months) months, done \(offset) days after")
             }
         }
     }
@@ -85,6 +101,12 @@ final class ReminderCompletionRuleTests: XCTestCase {
         XCTAssertEqual(calendar.component(.year, from: reminder.dueAt), 2032)
     }
 
+    /// Seconds left over from picking a date are not a remembered day.
+    func testLeftoverSecondsAreIgnored() {
+        let reminder = make(.calendarMonths, 1, due: date(2027, 2, 28, 9).addingTimeInterval(30))
+        XCTAssertEqual(next(reminder, done: reminder.dueAt), date(2027, 3, 28, 9))
+    }
+
     func testAReminderReallySetForThe28thStaysThere() {
         let reminder = make(.calendarMonths, 1, due: date(2027, 2, 28, 9))
         XCTAssertEqual(next(reminder, done: reminder.dueAt), date(2027, 3, 28, 9))
@@ -98,8 +120,15 @@ final class ReminderCompletionRuleTests: XCTestCase {
         encoder.dateEncodingStrategy = .iso8601
         decoder.dateDecodingStrategy = .iso8601
         let restored = try decoder.decode(ReminderItem.self, from: encoder.encode(reminder))
-        XCTAssertEqual(MonthlyAnchor.day(of: restored.dueAt, calendar: calendar), 31)
-        XCTAssertEqual(MonthlyAnchor.day(of: MonthlyAnchor.cleared(restored.dueAt), calendar: calendar), 28)
+        XCTAssertEqual(MonthlyAnchor.day(of: restored, calendar: calendar), 31)
+        func day(picking date: Date) -> Int {
+            var edited = restored
+            edited.dueAt = MonthlyAnchor.picked(date, replacing: restored.dueAt, calendar: calendar)
+            return MonthlyAnchor.day(of: edited, calendar: calendar)
+        }
+        // A new time on the same day keeps the 31st, another day does not.
+        XCTAssertEqual(day(picking: date(2027, 2, 28, 10)), 31)
+        XCTAssertEqual(day(picking: date(2027, 2, 27, 9).addingTimeInterval(31)), 27)
     }
 
     // MARK: Doing it early, one-off, locking
