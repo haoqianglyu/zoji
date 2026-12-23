@@ -899,7 +899,8 @@ final class AppStore {
             throw ReminderUndoError.noLongerLatest
         }
         let original = reminders[index]
-        let deletedRecord = deletingRecord && !plan.recordIsReferenced ? plan.record : nil
+        let deletedRecord = deletingRecord
+            ? try plan.recordToDelete(records: records, reminders: reminders) : nil
 
         // Applied before the first suspension, so a second tap finds nothing
         // left to undo.

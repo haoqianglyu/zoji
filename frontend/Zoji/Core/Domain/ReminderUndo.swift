@@ -88,12 +88,15 @@ actor ReminderCompletionHistory {
 enum ReminderUndoError: LocalizedError, Equatable {
     /// Already undone, or completed again in the meantime.
     case noLongerLatest
+    /// The record changed while the user was deciding, so they are asked anew.
+    case recordChanged
     /// Only the person who completed it and the pet's owner may undo.
     case notAllowed
 
     var errorDescription: String? {
         switch self {
         case .noLongerLatest: L10n.string("undo.error.noLongerLatest")
+        case .recordChanged: L10n.string("undo.error.recordChanged")
         case .notAllowed: L10n.string("undo.shared.notAllowed")
         }
     }
@@ -139,7 +142,12 @@ struct ReminderUndoPlan: Hashable, Sendable {
             recordWasEdited = record.map { !$0.hasSameContent(as: snapshot.record) } ?? false
         } else {
             completed = reminder
-            let created = petRecords.first { Date.isSameMoment($0.occurredAt, completedAt) }
+            // Two reminders can be completed in the same second, so the one that
+            // matches by name comes first. Without a match the user is asked.
+            let candidates = petRecords.filter { Date.isSameMoment($0.occurredAt, completedAt) }
+            let created = candidates.first {
+                $0.isUntouchedReminderCompletion && $0.title == reminder.title && $0.kind == reminder.kind
+            } ?? candidates.first
             record = created
             recordWasEdited = created.map {
                 !$0.isUntouchedReminderCompletion || $0.title != reminder.title || $0.kind != reminder.kind
@@ -153,6 +161,20 @@ struct ReminderUndoPlan: Hashable, Sendable {
         }
         let recordID = record?.id
         recordIsReferenced = recordID != nil && reminders.contains { $0.sourceRecordID == recordID }
+    }
+
+    /// The record to delete, checked against how it looks at this moment. The
+    /// plan may be minutes old if the user was asked something first.
+    ///
+    /// - Returns: `nil` when nothing should be deleted.
+    func recordToDelete(records: [HealthRecord], reminders: [ReminderItem]) throws -> HealthRecord? {
+        guard !recordIsReferenced, let record,
+              let current = records.first(where: { $0.id == record.id }) else { return nil }
+        guard current.hasSameContent(as: record),
+              !reminders.contains(where: { $0.sourceRecordID == record.id }) else {
+            throw ReminderUndoError.recordChanged
+        }
+        return current
     }
 
     private static func reconstruct(
@@ -214,7 +236,9 @@ enum ReminderUndo {
               Date.isSameMoment(current.lastCompletedAt, completed.lastCompletedAt) else { return nil }
         var restored = current
         restored.lastCompletedAt = before.lastCompletedAt
-        restored.isEnabled = before.isEnabled
+        if current.isEnabled == completed.isEnabled {
+            restored.isEnabled = before.isEnabled
+        }
         if Date.isSameMoment(current.dueAt, completed.dueAt) {
             restored.dueAt = before.dueAt
         }
