@@ -114,7 +114,7 @@ struct VetSummary {
         .compactMap { $0 }
         .filter { !$0.isEmpty }
         .map(\.unbroken)
-        .joined(separator: " · ")
+        .joined(separator: "\u{00A0}· ")
     }
 
     var footer: String {

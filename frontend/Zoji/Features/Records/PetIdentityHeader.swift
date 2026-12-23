@@ -21,7 +21,7 @@ struct PetIdentityHeader: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(pet.pet.name)
-                    .font(.system(.title, design: .rounded, weight: .heavy))
+                    .font(.name(pet.pet.name))
                     .accessibilityAddTraits(.isHeader)
                 Text(Self.summary(of: pet.pet)).id(unitSystem)
                     .font(.subheadline)
@@ -52,7 +52,7 @@ struct PetIdentityHeader: View {
         ]
         .compactMap { $0 }
         .map(\.unbroken)
-        .joined(separator: " · ")
+        .joined(separator: "\u{00A0}· ")
     }
 
     static func age(from birthday: Date, now: Date = Date(), calendar: Calendar = .current) -> String {

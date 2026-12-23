@@ -41,7 +41,7 @@ struct HealthRecordDraft: Equatable {
             }
         }
 
-        if (title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || title == kind.defaultTitle),
+        if (title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || title == kind.suggestedTitle),
            let diagnosis = result.suggestedTitle {
             title = String(diagnosis.prefix(40))
             filledFields.append(L10n.string("记录名称"))

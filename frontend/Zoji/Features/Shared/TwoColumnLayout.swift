@@ -8,15 +8,19 @@ struct TwoColumnLayout<Leading: View, Trailing: View>: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     /// Space between the columns, on top of the margins they bring themselves.
     var gutter: CGFloat = 18
+    /// Two columns narrower than a small phone help nobody: below this, one
+    /// column of a comfortable width is centered instead.
+    private let minimumWidth: CGFloat = 700
+    private let maximumSingleWidth: CGFloat = 560
     @ViewBuilder var leading: (_ isTwoColumn: Bool) -> Leading
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        let isTwoColumn = horizontalSizeClass == .regular
         GeometryReader { proxy in
+            let isTwoColumn = horizontalSizeClass == .regular && proxy.size.width >= minimumWidth
             HStack(spacing: isTwoColumn ? gutter : 0) {
                 leading(isTwoColumn)
-                    .frame(width: isTwoColumn ? leadingWidth(in: proxy) : proxy.size.width)
+                    .frame(width: isTwoColumn ? leadingWidth(in: proxy) : min(proxy.size.width, maximumSingleWidth))
                 if isTwoColumn {
                     trailing.frame(maxWidth: .infinity)
                 }

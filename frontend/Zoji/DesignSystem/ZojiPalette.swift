@@ -52,6 +52,16 @@ extension AppColorTheme {
         })
     }
 
+    /// Example text in an empty field: quieter than an answer, still readable.
+    var placeholder: Color {
+        Color(uiColor: UIColor { traits in
+            var color = UIColor(secondaryText).resolvedColor(with: traits)
+            let background = UIColor(surface).resolvedColor(with: traits)
+            while color.contrast(with: background) > 3.2 { color = color.mixed(with: background, by: 0.04) }
+            return color
+        })
+    }
+
     var line: Color {
         Color(uiColor: UIColor { traits in
             UIColor(surfaceMuted).resolvedColor(with: traits)

@@ -327,7 +327,7 @@ struct RecordAttachmentRows: View {
                     .frame(width: 46, height: 46)
                     .background(theme.accentSoft, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(allowsDocuments ? "添加图片或 PDF" : "添加今天的照片")
+                    Text(allowsDocuments ? "添加图片或 PDF" : "添加照片")
                         .font(.headline)
                     Text(allowsDocuments ? "添加后可点击图片上的扫描按钮识别文字" : "散步、玩耍、旅行或成长瞬间")
                         .font(.caption)
@@ -343,7 +343,7 @@ struct RecordAttachmentRows: View {
                     maxSelectionCount: HealthRecordAttachmentPolicy.maximumCount - controller.attachments.count,
                     matching: .images
                 ) {
-                    Label("图片", systemImage: "photo")
+                    Label(allowsDocuments ? "图片" : "选照片", systemImage: "photo")
                 }
                 .buttonStyle(.bordered)
 

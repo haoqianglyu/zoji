@@ -218,7 +218,7 @@ struct ReminderEditorView: View {
                         scheduleType: repeatOption.scheduleType,
                         intervalValue: selectedIntervalValue,
                         advanceDays: Array(advanceDays).sorted(by: >),
-                        isEnabled: true,
+                        isEnabled: reminder?.staysFinished(as: repeatOption.scheduleType, dueAt: dueAt) != true,
                         lastCompletedAt: reminder?.lastCompletedAt
                     )
                     try await familyStore.saveReminder(normalizedReminder, in: sharedPet)

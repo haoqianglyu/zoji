@@ -16,7 +16,9 @@ struct VetSummaryPDF: Transferable {
 
     var fileName: String {
         let name = summary.pet.name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>\n")).joined()
-        let day = summary.createdAt.formatted(.iso8601.year().month().day())
+        let day = summary.createdAt.formatted(
+            Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
+        )
         return "\(name)-\(L10n.string("给医生看"))-\(day).pdf"
     }
 

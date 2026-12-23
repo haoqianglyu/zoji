@@ -17,7 +17,7 @@ enum QuickLogKind: Hashable, Identifiable {
     var displayName: String {
         switch self {
         case .weight: L10n.string("体重")
-        case .record(.life): L10n.string("照片")
+        case .record(.life): L10n.string("quicklog.photo")
         case .record(let kind): kind.displayName
         }
     }

@@ -90,21 +90,18 @@ struct TodayItem: Identifiable {
                 ? L10n.string("每天") : L10n.string("今天")
             return "\(day) · \(Self.time(dueAt))"
         case 1:
-            return "\(L10n.string("明天")) · \(ReminderText.day(dueAt, now: now))"
+            return "\(L10n.string("明天")) · \(ReminderText.dayAndTime(dueAt, now: now))"
         default:
-            return String(localized: "\(days) 天后", locale: L10n.locale) + " · \(ReminderText.day(dueAt, now: now))"
+            return String(localized: "\(days) 天后", locale: L10n.locale) + " · \(ReminderText.dayAndTime(dueAt, now: now))"
         }
     }
 
-    /// What the status leaves out: "9:00 · 每 30 天", or when it is due next.
-    func schedule(now: Date = Date(), calendar: Calendar = .current) -> String? {
-        let isDaily = reminder.scheduleType == .intervalDays && reminder.intervalValue == 1
-        let isToday = !isDone && calendar.isDate(dueAt, inSameDayAs: now)
-        let when = isDone ? ReminderText.next(reminder) : isToday ? nil : Self.time(dueAt)
-        let repeats = reminder.scheduleType == .oneOff || (isDaily && isToday)
-            ? nil : ReminderRepeatOption.displayName(for: reminder)
-        let parts = [when, repeats].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    /// "每 30 天"; `nil` when the status already says it, or it does not repeat.
+    func repeats(now: Date = Date(), calendar: Calendar = .current) -> String? {
+        guard reminder.scheduleType != .oneOff else { return nil }
+        let isDailyToday = reminder.scheduleType == .intervalDays && reminder.intervalValue == 1
+            && calendar.isDate(dueAt, inSameDayAs: now)
+        return isDailyToday ? nil : ReminderRepeatOption.displayName(for: reminder)
     }
 
     private static func time(_ date: Date) -> String {
@@ -115,7 +112,7 @@ struct TodayItem: Identifiable {
         [
             L10n.dynamic(reminder.title), pet.pet.name,
             isDone ? nil : L10n.string("未完成"),
-            status(now: now), schedule(now: now),
+            status(now: now), isDone ? ReminderText.next(reminder) : repeats(now: now),
             pet.canEdit ? nil : L10n.string("仅查看")
         ]
         .compactMap { $0 }

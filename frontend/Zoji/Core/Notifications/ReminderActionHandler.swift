@@ -21,11 +21,15 @@ struct RemoteReminderCompletion {
     /// - Parameter dueAt: the date the notification or the list was about.
     func complete(reminderID: UUID, dueAt: Date?, at completedAt: Date = .completionTime()) async -> Outcome {
         await store.loadForBackgroundWork()
+        // Something shown as done may still fail to be stored.
+        await store.finishWrites()
         if let reminder = store.reminders.first(where: { $0.id == reminderID }) {
             guard isOpen(reminder, dueAt: dueAt, at: completedAt) else { return .alreadyHandled }
             do {
                 try await store.completeReminder(id: reminderID, at: completedAt)
                 return .completed
+            } catch HealthRecordValidationError.petNotFound {
+                return .notAllowed
             } catch {
                 return .failed
             }
@@ -68,6 +72,10 @@ struct ReminderActionHandler {
 
     let completion: RemoteReminderCompletion
     var snoozes = ReminderSnoozeStore()
+    /// Ticks made earlier on the widget come first, in the order they were made.
+    var completeEarlierTicks: @MainActor () async -> Set<UUID> = { [] }
+    /// Called once the completion itself is settled, before the tidying up.
+    var onSettled: @MainActor () -> Void = { }
     var notifyFailure: @MainActor ([AnyHashable: Any]) async -> Void = Self.postFailure
 
     func handle(
@@ -82,7 +90,13 @@ struct ReminderActionHandler {
             .map(Date.init(timeIntervalSinceReferenceDate:))
         switch action {
         case ReminderNotificationContent.Action.done:
-            let outcome = await completion.complete(reminderID: reminderID, dueAt: dueAt)
+            // Yesterday's tick moves the reminder on to today, which is the day
+            // this button is about.
+            let ticked = await completeEarlierTicks()
+            let outcome = await completion.complete(
+                reminderID: reminderID, dueAt: ticked.contains(reminderID) ? nil : dueAt
+            )
+            onSettled()
             if outcome == .failed || outcome == .notAllowed {
                 await notifyFailure(userInfo)
             } else {

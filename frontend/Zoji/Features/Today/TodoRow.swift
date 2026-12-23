@@ -59,7 +59,7 @@ struct TodoRow: View {
                 } else {
                     Circle()
                         .strokeBorder(
-                            theme.accentFill.opacity(item.pet.canEdit ? 0.75 : 0.3),
+                            item.pet.canEdit ? theme.accentFill.opacity(0.75) : theme.secondaryText.opacity(0.35),
                             style: StrokeStyle(lineWidth: 2, dash: item.isEarly(now: now) ? [3.5, 3] : [])
                         )
                         .frame(width: 30, height: 30)
@@ -85,9 +85,7 @@ struct TodoRow: View {
             .buttonStyle(.plain)
             .allowsHitTesting(onEdit != nil && item.pet.canEdit)
             HStack(spacing: 4) {
-                Text(statusLine)
-                    .fontWeight(item.isOverdue(now: now) ? .semibold : .regular)
-                    .foregroundStyle(item.isOverdue(now: now) ? theme.warning : theme.secondaryText)
+                statusLine
                 if canUndo {
                     Text(verbatim: "·").foregroundStyle(theme.secondaryText)
                     Button(action: changeDate) {
@@ -103,19 +101,22 @@ struct TodoRow: View {
                 }
             }
             .font(.footnote)
-            if showsSchedule, item.isDone || item.isOverdue(now: now), let schedule = item.schedule(now: now) {
-                Text(schedule).font(.footnote).foregroundStyle(theme.secondaryText)
+            if showsSchedule, item.isDone, let next = ReminderText.next(reminder) {
+                Text(next).font(.footnote).foregroundStyle(theme.secondaryText)
             }
         }
     }
 
-    /// One line, unless the first part stands out or has a button after it.
-    private var statusLine: String {
-        let status = item.status(now: now)
-        guard showsSchedule, !item.isDone, !item.isOverdue(now: now),
-              let schedule = item.schedule(now: now) else { return status }
-        return "\(status) · \(schedule)"
+    private var statusLine: Text {
+        let isOverdue = item.isOverdue(now: now)
+        var rest = showsSchedule && !item.isDone ? item.repeats(now: now).map { " · \($0)" } ?? "" : ""
+        if !item.pet.canEdit, !item.isDone { rest += " · \(L10n.string("仅查看"))" }
+        return Text(item.status(now: now))
+            .fontWeight(isOverdue ? .semibold : .regular)
+            .foregroundStyle(isOverdue ? theme.warning : theme.secondaryText)
+            + Text(rest).foregroundStyle(theme.secondaryText)
     }
+
 
     private func toggle() {
         if item.isDone {

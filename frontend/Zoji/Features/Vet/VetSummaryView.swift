@@ -24,13 +24,6 @@ struct VetSummaryView: View {
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryText)
                     .padding(.horizontal, 6)
-                ShareLink(
-                    item: VetSummaryPDF(summary: summary),
-                    preview: SharePreview("\(pet.pet.name) · \(L10n.string("给医生看"))", image: Image(systemName: "doc.richtext"))
-                ) {
-                    Text("存为 PDF")
-                }
-                .buttonStyle(PrimaryButtonStyle())
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -38,6 +31,22 @@ struct VetSummaryView: View {
             .frame(maxWidth: .infinity)
         }
         .background(theme.background)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ShareLink(
+                item: VetSummaryPDF(summary: summary),
+                preview: SharePreview("\(pet.pet.name) · \(L10n.string("给医生看"))", image: Image(systemName: "doc.richtext"))
+            ) {
+                Text("存为 PDF")
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .frame(maxWidth: 608)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+            .background(theme.background)
+        }
+        // Handed to someone else: nothing to press by accident.
+        .toolbar(.hidden, for: .tabBar)
         .navigationTitle("给医生看")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -53,7 +62,7 @@ struct VetSummaryView: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(pet.pet.name)
-                    .font(.system(.title, design: .rounded, weight: .heavy))
+                    .font(.name(pet.pet.name))
                     .accessibilityAddTraits(.isHeader)
                 Text(summary.identity).font(.subheadline).foregroundStyle(theme.secondaryText)
             }

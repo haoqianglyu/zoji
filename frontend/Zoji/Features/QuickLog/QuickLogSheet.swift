@@ -177,7 +177,7 @@ struct QuickLogSheet: View {
             if !form.addableDetails.isEmpty { addableDetails }
         case .record(let recordKind):
             field("名称") {
-                TextField(recordKind.titlePrompt, text: $form.title)
+                TextField(recordKind.titlePrompt, text: $form.title, prompt: Text(recordKind.titlePrompt).foregroundStyle(theme.placeholder))
                     .multilineTextAlignment(.trailing)
                     .focused($focus, equals: .title)
                     .accessibilityLabel("记录名称")
@@ -261,8 +261,15 @@ struct QuickLogSheet: View {
                 HStack(spacing: 4) {
                     dayButton(.today) { Text("今天") }
                     dayButton(.yesterday) { Text("昨天") }
-                    dayButton(.other) { Image(systemName: "calendar") }
-                        .accessibilityLabel("选个日子…")
+                    dayButton(.other) {
+                        if form.day == .other, !Calendar.current.isDateInToday(form.otherDate) {
+                            Text(ReminderText.day(form.otherDate))
+                        } else {
+                            Image(systemName: "calendar").frame(minWidth: 20)
+                        }
+                    }
+                    .accessibilityLabel("选个日子…")
+                    .accessibilityValue(form.day == .other ? ReminderText.day(form.otherDate) : "")
                 }
             }
             if form.day == .other {
@@ -321,8 +328,10 @@ struct QuickLogSheet: View {
                        : "详细记录症状、诊断、用药和医生建议…")
         case .cost:
             HStack(spacing: 10) {
+                Text("金额").font(.subheadline).foregroundStyle(theme.secondaryText)
                 TextField("0", text: $form.costAmount)
                     .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
                     .focused($focus, equals: .cost)
                     .accessibilityLabel("费用")
                 Button {
@@ -339,7 +348,7 @@ struct QuickLogSheet: View {
             .frame(minHeight: 50)
             .groupSurface(cornerRadius: 14)
         case .provider:
-            TextField("选填", text: $form.providerName)
+            TextField("选填", text: $form.providerName, prompt: Text("选填").foregroundStyle(theme.placeholder))
                 .focused($focus, equals: .provider)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 50)
@@ -353,7 +362,7 @@ struct QuickLogSheet: View {
     }
 
     private func notesField(prompt: LocalizedStringKey) -> some View {
-        TextField(prompt, text: $form.notes, axis: .vertical)
+        TextField("备注", text: $form.notes, prompt: Text(prompt).foregroundStyle(theme.placeholder), axis: .vertical)
             .lineLimit(3 ... 8)
             .focused($focus, equals: .notes)
             .padding(14)
@@ -462,6 +471,13 @@ struct QuickLogSheet: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(theme.background)
+        // Fields fade out above the button instead of being cut in half.
+        .overlay(alignment: .top) {
+            LinearGradient(colors: [theme.background.opacity(0), theme.background], startPoint: .top, endPoint: .bottom)
+                .frame(height: 16)
+                .offset(y: -16)
+                .allowsHitTesting(false)
+        }
     }
 }
 

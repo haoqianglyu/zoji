@@ -256,6 +256,7 @@ struct RecordsView: View {
         } label: {
             HealthRecordTimelineRow(record: record)
         }
+        .navigationLinkIndicatorVisibility(.hidden)
         .timelineRowInsets()
         .swipeActions(edge: .trailing) {
             if pet.canEdit {
@@ -466,14 +467,6 @@ private struct RecordsAlerts: ViewModifier {
             ) {
                 Button("取消", role: .cancel) { weight = nil }
                 Button("删除记录", role: .destructive) { if let weight { onDeleteWeight(weight) } }
-            }
-            .alert("记录操作失败", isPresented: Binding(
-                get: { store.recordPersistenceMessage != nil },
-                set: { if !$0 { store.recordPersistenceMessage = nil } }
-            )) {
-                Button("知道了", role: .cancel) { }
-            } message: {
-                Text(store.recordPersistenceMessage ?? "请稍后再试。")
             }
     }
 }

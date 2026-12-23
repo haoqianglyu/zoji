@@ -7,7 +7,7 @@ struct TodayWidget: Widget {
             TodayWidgetView(entry: entry)
         }
         .configurationDisplayName("今天要做的事")
-        .description("看今天要为宠物做的事，点一下勾掉。打开爪记后记入记录，家人才会看到。")
+        .description("看今天要为宠物做的事，点一下勾掉。下次打开爪记时才记入记录、同步给家人。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

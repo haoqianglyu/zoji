@@ -164,7 +164,7 @@ struct ProfileView: View {
                     Text("语言默认跟随 iPhone；单位可跟随地区，也可单独选择公制或美制。")
                 }
 
-                Section("权限与隐私") {
+                Section {
                     Button {
                         openAppSettings()
                     } label: {
@@ -184,6 +184,10 @@ struct ProfileView: View {
                     } label: {
                         ProfileSettingLabel("数据与隐私", systemImage: "hand.raised.fill")
                     }
+                } header: {
+                    Text("权限与隐私")
+                } footer: {
+                    Text("在小组件上勾掉的事，打开爪记之前通知可能还会响一次。")
                 }
 
                 Section {

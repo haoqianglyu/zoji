@@ -46,10 +46,7 @@ enum ReminderCompletionRule {
         calendar: Calendar = .current
     ) -> Date? {
         guard let interval = reminder.intervalValue, interval > 0 else { return nil }
-        let months: Int
-        switch reminder.scheduleType {
-        case .oneOff: return nil
-        case .intervalDays:
+        if reminder.scheduleType == .intervalDays {
             return ReminderCalculator.nextDueDate(
                 after: completedAt,
                 scheduleType: .intervalDays,
@@ -57,9 +54,8 @@ enum ReminderCompletionRule {
                 preservingTimeFrom: reminder.dueAt,
                 calendar: calendar
             )
-        case .calendarMonths, .preset: months = interval
-        case .calendarYears: months = interval * 12
         }
+        guard let months = reminder.intervalMonths else { return nil }
 
         guard let target = calendar.date(byAdding: .month, value: months, to: completedAt) else { return nil }
         let elapsed = calendar.dateComponents([.month], from: reminder.dueAt, to: target).month ?? months

@@ -17,10 +17,12 @@ struct AllRemindersView: View {
 
     var body: some View {
         let items = today.items(
-            for: store.selectablePets(using: familyStore), recent: store.recentCompletions
+            for: store.selectablePets(using: familyStore), recent: store.recentCompletions(with: familyStore)
         )
-        let overdue = items.filter { $0.isOverdue(now: today.now) }
-        let upcoming = items.filter { !$0.isOverdue(now: today.now) }
+        // By the date it had, so ticking a row does not move it to another section.
+        let startOfToday = Calendar.current.startOfDay(for: today.now)
+        let overdue = items.filter { $0.dueAt < startOfToday }
+        let upcoming = items.filter { $0.dueAt >= startOfToday }
         ScrollViewReader { proxy in
             List {
                 if !store.activePets.isEmpty {
@@ -45,6 +47,7 @@ struct AllRemindersView: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
+            .contentMargins(.top, 12, for: .scrollContent)
             .task(id: "\(navigation.highlightedReminderID?.uuidString ?? "")\(items.count)\(navigation.quickLog == nil)") {
                 await showHighlighted(in: items, proxy: proxy)
             }
@@ -181,9 +184,19 @@ struct AllRemindersView: View {
     private func showHighlighted(in items: [TodayItem], proxy: ScrollViewProxy) async {
         guard let id = navigation.highlightedReminderID, navigation.quickLog == nil,
               items.contains(where: { $0.reminder.id == id }) else { return }
-        try? await Task.sleep(for: .milliseconds(350))
-        guard !Task.isCancelled else { return }
+        // Anything still open would cover the row while it is pointed out.
+        repeat {
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+        } while UIApplication.shared.isPresentingSomething
         navigation.highlightedReminderID = nil
         withAnimation { proxy.scrollTo(id, anchor: .center); highlighted = id }
+    }
+}
+
+private extension UIApplication {
+    var isPresentingSomething: Bool {
+        connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController }
+            .contains { !$0.isBeingDismissed }
     }
 }

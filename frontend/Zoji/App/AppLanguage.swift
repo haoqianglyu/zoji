@@ -211,11 +211,14 @@ enum RegionalFormat {
 
     /// Without ".00" when the amount is whole, for rows that are only glanced at.
     static func shortCurrencyString(minorUnits: Int, code: String) -> String {
-        guard minorUnits % minorUnitScale(code: code) == 0 else { return currencyString(minorUnits: minorUnits, code: code) }
-        let formatter = currencyFormatter(code: code)
-        formatter.maximumFractionDigits = 0
-        return formatter.string(from: NSNumber(value: minorUnits / minorUnitScale(code: code)))
-            ?? currencyString(minorUnits: minorUnits, code: code)
+        let scale = minorUnitScale(code: code)
+        let digits = minorUnits % scale == 0 ? 0 : currencyFractionDigits(code: code)
+        return (Decimal(minorUnits) / Decimal(scale)).formatted(
+            .currency(code: normalizedCurrencyCode(code))
+                .presentation(.narrow)
+                .precision(.fractionLength(digits))
+                .locale(L10n.locale)
+        )
     }
 
     static func minorUnits(from input: String, code: String) -> Int? {

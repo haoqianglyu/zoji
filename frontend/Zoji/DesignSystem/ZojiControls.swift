@@ -101,6 +101,15 @@ struct PrimaryButtonStyle: ButtonStyle {
     }
 }
 
+extension Font {
+    /// Large type for a name. The rounded face lacks many Chinese characters and
+    /// would mix two typefaces within one name, so those use the system's own.
+    static func name(_ name: String, style: Font.TextStyle = .title) -> Font {
+        let isLatin = name.unicodeScalars.allSatisfy { $0.value < 0x2E80 }
+        return .system(style, design: isLatin ? .rounded : .default, weight: .heavy)
+    }
+}
+
 extension View {
     /// The one card shape every list on the new pages uses.
     func groupSurface(cornerRadius: CGFloat = 22) -> some View {

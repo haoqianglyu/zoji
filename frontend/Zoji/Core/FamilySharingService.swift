@@ -594,7 +594,9 @@ actor FamilySharingLocalStore {
             )
             pendingChanges.removeAll { $0.id == earlier.id }
             pendingChanges.append(coalesced)
-        } else if change.kind == .saveReminder {
+        } else if change.kind == .saveReminder
+                    || (change.kind == .saveHealthRecord
+                        && pendingChanges.contains { $0.kind == .saveHealthRecord && $0.coalescingKey == change.coalescingKey }) {
             // Either the first edit, or one that has to stay behind a completion
             // or undo instead of being folded into an edit made before it.
             pendingChanges.append(change)
@@ -608,8 +610,14 @@ actor FamilySharingLocalStore {
     /// Completions and undos check the state they were made against, so edits
     /// to the same reminder must keep their place around them.
     private func hasCompletionOrUndo(of change: FamilyPendingChange, after earlier: FamilyPendingChange) -> Bool {
-        guard change.kind == .saveReminder,
+        guard change.kind != .savePet,
               let index = pendingChanges.firstIndex(where: { $0.id == earlier.id }) else { return false }
+        if change.kind == .saveHealthRecord {
+            return pendingChanges[index...].contains {
+                [.undoReminderCompletion, .moveReminderCompletion].contains($0.kind)
+                    && $0.location == change.location && $0.healthRecord?.id == change.entityID
+            }
+        }
         return pendingChanges[index...].contains {
             [.completeReminder, .undoReminderCompletion, .moveReminderCompletion].contains($0.kind)
                 && $0.location == change.location && $0.entityID == change.entityID
@@ -2964,6 +2972,8 @@ final class FamilySharingStore {
     var statusMessage: String?
     var syncState: SyncState = .idle
     var recentActivities: [FamilyShareActivity] = []
+    /// Completions made since launch, for rows drawn before the history is read.
+    private(set) var recentCompletions: [UUID: ReminderCompletionSnapshot] = [:]
     @ObservationIgnored private let selectionDefaults: UserDefaults
     @ObservationIgnored private let networkMonitor: NWPathMonitor
     @ObservationIgnored private let networkMonitorQueue: DispatchQueue
@@ -3330,11 +3340,11 @@ final class FamilySharingStore {
         updated.payload.records.append(completionRecord)
         // Remembered before the screens update, so the undo button is right the
         // first time they draw it. If saving fails it matches nothing.
-        await completionHistory.remember(ReminderCompletionSnapshot(
-            before: baseReminder,
-            completed: completedReminder,
-            record: completionRecord
-        ))
+        let snapshot = ReminderCompletionSnapshot(
+            before: baseReminder, completed: completedReminder, record: completionRecord
+        )
+        recentCompletions[completedReminder.id] = snapshot
+        await completionHistory.remember(snapshot)
         try await applyOptimistic(
             updated,
             change: .complete(
@@ -3370,6 +3380,7 @@ final class FamilySharingStore {
             updated.payload.records[recordIndex].occurredAt = completedAt
             updated.payload.records[recordIndex].timeZoneIdentifier = TimeZone.autoupdatingCurrent.identifier
         }
+        recentCompletions[changed.id] = move.snapshot
         await completionHistory.remember(move.snapshot)
 
         let change = FamilyPendingChange.moveCompletion(

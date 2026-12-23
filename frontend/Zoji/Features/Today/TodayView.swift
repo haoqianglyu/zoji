@@ -92,7 +92,7 @@ struct TodayView: View {
     @ViewBuilder
     private func care(for pet: SelectedPet) -> some View {
         let all = today.items(
-            for: store.selectablePets(using: familyStore), recent: store.recentCompletions
+            for: store.selectablePets(using: familyStore), recent: store.recentCompletions(with: familyStore)
         )
         let items = TodayItem.today(all, now: today.now)
         VStack(alignment: .leading, spacing: 14) {
