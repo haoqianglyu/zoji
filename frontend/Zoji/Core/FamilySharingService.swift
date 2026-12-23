@@ -3309,16 +3309,20 @@ final class FamilySharingStore {
         try await applyOptimistic(updated, change: .delete(reminder, at: updated.location))
     }
 
-    func completeReminder(_ reminder: ReminderItem, in sharedPet: FamilySharedPet) async throws -> Date? {
+    func completeReminder(
+        _ reminder: ReminderItem,
+        in sharedPet: FamilySharedPet,
+        at completedAt: Date = .completionTime()
+    ) async throws -> Date? {
         var updated = try liveEditablePet(sharedPet)
         guard let baseReminder = updated.reminders.first(where: { $0.id == reminder.id }) else {
             throw FamilySharingError.sharedReminderNotFound
         }
-        guard !baseReminder.isCompletionLocked() else {
+        guard !baseReminder.isCompletionLocked(at: completedAt) else {
             throw ReminderCompletionError.currentCycleAlreadyCompleted
         }
 
-        let outcome = ReminderCompletionRule.complete(baseReminder)
+        let outcome = ReminderCompletionRule.complete(baseReminder, at: completedAt)
         let completedReminder = outcome.reminder
         let completionRecord = outcome.record
         updated.payload.reminders.removeAll { $0.id == completedReminder.id }

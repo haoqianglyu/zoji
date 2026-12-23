@@ -43,6 +43,7 @@ final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UN
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().setNotificationCategories(ReminderNotificationContent.categories)
         return true
     }
 
@@ -65,11 +66,20 @@ final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UN
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        await MainActor.run {
-            ReminderNotificationRouter.publish(
-                userInfo: response.notification.request.content.userInfo
-            )
+        let userInfo = response.notification.request.content.userInfo
+        guard let store = AppServices.store, let familyStore = AppServices.familyStore else {
+            ReminderNotificationRouter.publish(userInfo: userInfo)
+            return
         }
+        let handler = ReminderActionHandler(
+            completion: RemoteReminderCompletion(store: store, familyStore: familyStore)
+        )
+        // Asks for the time to finish writing when the app is not on screen.
+        let task = UIApplication.shared.beginBackgroundTask()
+        if await handler.handle(action: response.actionIdentifier, userInfo: userInfo) == .openApp {
+            ReminderNotificationRouter.publish(userInfo: userInfo)
+        }
+        UIApplication.shared.endBackgroundTask(task)
     }
 
     func application(

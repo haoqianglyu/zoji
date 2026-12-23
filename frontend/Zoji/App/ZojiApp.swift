@@ -32,6 +32,8 @@ struct ZojiApp: App {
         }
         #endif
         _store = State(initialValue: appStore)
+        AppServices.store = appStore
+        AppServices.familyStore = _familyStore.wrappedValue
     }
 
     var body: some Scene {

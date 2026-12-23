@@ -290,6 +290,19 @@ final class AppStore {
         }
     }
 
+    var hasLoadedEverything: Bool {
+        hasLoadedPersistedPets && hasLoadedPersistedRecords && hasLoadedPersistedReminders
+    }
+
+    /// Reads what is on this device, without the network, for work done while
+    /// the app is not on screen.
+    func loadForBackgroundWork() async {
+        guard !hasLoadedEverything else { return }
+        await loadPersistedPetsIfNeeded()
+        await loadPersistedRecordsIfNeeded()
+        await loadPersistedRemindersIfNeeded()
+    }
+
     func loadPersistedPetsIfNeeded() async {
         guard !hasLoadedPersistedPets, let petRepository else { return }
 
@@ -797,16 +810,16 @@ final class AppStore {
     }
 
     @discardableResult
-    func completeReminder(id: UUID) async throws -> Date? {
+    func completeReminder(id: UUID, at completedAt: Date = .completionTime()) async throws -> Date? {
         guard let index = reminders.firstIndex(where: { $0.id == id }) else { return nil }
         let originalReminder = reminders[index]
-        guard !originalReminder.isCompletionLocked() else {
+        guard !originalReminder.isCompletionLocked(at: completedAt) else {
             throw ReminderCompletionError.currentCycleAlreadyCompleted
         }
         guard pets.contains(where: { $0.id == originalReminder.petID && $0.isActiveProfile }) else {
             throw HealthRecordValidationError.petNotFound
         }
-        let outcome = ReminderCompletionRule.complete(originalReminder)
+        let outcome = ReminderCompletionRule.complete(originalReminder, at: completedAt)
         let reminder = outcome.reminder
         let completionRecord = outcome.record
 
