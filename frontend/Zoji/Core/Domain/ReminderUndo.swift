@@ -491,7 +491,9 @@ extension Date {
     static func isSameMoment(_ lhs: Date?, _ rhs: Date?) -> Bool {
         switch (lhs, rhs) {
         case (nil, nil): true
-        case (let lhs?, let rhs?): abs(lhs.timeIntervalSince(rhs)) < 1
+        case (let lhs?, let rhs?):
+            lhs.timeIntervalSince1970.rounded(.down) == rhs.timeIntervalSince1970.rounded(.down)
+                || abs(lhs.timeIntervalSince(rhs)) < 0.01
         default: false
         }
     }
