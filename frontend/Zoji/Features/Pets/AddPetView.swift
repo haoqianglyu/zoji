@@ -105,6 +105,10 @@ struct PetEditorView: View {
                     Section("更多信息") {
                         optionalInformationEditor
                     }
+
+                    if let pet, sharedPet == nil {
+                        RecapMemorialSection(pet: pet)
+                    }
                 }
 
                 Section {
