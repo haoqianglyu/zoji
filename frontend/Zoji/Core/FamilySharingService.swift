@@ -2452,8 +2452,13 @@ actor FamilySharingService {
                 serverReminder = try decoder.decode(ReminderItem.self, from: data)
             } else {
                 let rootID = Self.rootRecordID(for: desiredReminder.petID, zoneID: location.zoneID)
-                guard try await existingRecord(id: rootID, in: database) != nil else {
+                guard let root = try await existingRecord(id: rootID, in: database) else {
                     throw FamilySharingError.sharedPetNotFound
+                }
+                // An old share has the reminder only in its snapshot until the
+                // owner's app has migrated it. The completion waits for that.
+                guard try await isMigrated(root, location: location) else {
+                    throw FamilySharingError.editConflict
                 }
                 // The owner's other device may not have uploaded the reminder yet.
                 guard location.databaseScope == .ownerPrivate,
@@ -2537,6 +2542,19 @@ actor FamilySharingService {
             }
         }
         throw FamilySharingError.editConflict
+    }
+
+    private func isMigrated(_ root: CKRecord, location: FamilyShareLocation) async throws -> Bool {
+        guard let referencedShareID = root.share?.recordID else { return true }
+        let shareID = Self.resolvedShareRecordID(
+            referencedShareID: referencedShareID,
+            sharedZoneID: location.zoneID,
+            databaseScope: location.databaseScope
+        )
+        guard let share = try await existingRecord(id: shareID, in: database(for: location.databaseScope)) else {
+            return true
+        }
+        return (share[RecordSchema.contentReady] as? Int64) == 1
     }
 
     private func isKnownDeleted(_ recordID: CKRecord.ID, petID: UUID) async throws -> Bool {
