@@ -51,12 +51,19 @@ enum ReminderNotificationPlanner {
     /// Enough for about two months without opening the app.
     private static let overdueAlertCount = 10
 
+    struct Plan: Equatable {
+        let notifications: [PlannedReminderNotification]
+        /// Whether an alert on or before a due date has to wait for a slot.
+        /// Repeats for overdue reminders do not count.
+        let leavesOutAlerts: Bool
+    }
+
     static func plan(
         for reminders: [ReminderItem],
         petNames: [UUID: String],
         now: Date = Date(),
         calendar: Calendar = .current
-    ) -> [PlannedReminderNotification] {
+    ) -> Plan {
         let candidates = reminders.flatMap { reminder -> [PlannedReminderNotification] in
             guard reminder.isEnabled, let petName = petNames[reminder.petID] else { return [] }
             return alertDays(for: reminder, now: now, calendar: calendar).map { day in
@@ -70,11 +77,15 @@ enum ReminderNotificationPlanner {
                 )
             }
         }
-        return Array(candidates.sorted {
+        let sorted = candidates.sorted {
             // A fixed order among simultaneous alerts, so the choice is stable.
             ($0.alertAt, -$0.advanceDay, $0.reminderID.uuidString)
                 < ($1.alertAt, -$1.advanceDay, $1.reminderID.uuidString)
-        }.prefix(maximumCount))
+        }
+        return Plan(
+            notifications: Array(sorted.prefix(maximumCount)),
+            leavesOutAlerts: sorted.dropFirst(maximumCount).contains { $0.advanceDay >= 0 }
+        )
     }
 
     /// The chosen days before and on the due date, then 1, 3 and 7 days after it

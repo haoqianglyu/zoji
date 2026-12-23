@@ -40,6 +40,8 @@ final class AppStore {
     var recordPersistenceMessage: String?
     var reminderPersistenceMessage: String?
     var notificationPermissionMessage: String?
+    /// Some alerts are too far away to have a notification yet.
+    private(set) var hasUnscheduledAlerts = false
     var initialCloudRestorePhase = InitialCloudRestorePhase.idle
 
     @ObservationIgnored private let petRepository: (any PetRepository)?
@@ -140,9 +142,9 @@ final class AppStore {
             _ = await previous?.result
             guard let self else { return }
             let petNames = Dictionary(self.activePets.map { ($0.id, $0.name) }, uniquingKeysWith: { $1 })
-            try await self.notificationScheduler.replaceAllNotifications(
-                with: ReminderNotificationPlanner.plan(for: self.reminders, petNames: petNames)
-            )
+            let plan = ReminderNotificationPlanner.plan(for: self.reminders, petNames: petNames)
+            self.hasUnscheduledAlerts = plan.leavesOutAlerts
+            try await self.notificationScheduler.replaceAllNotifications(with: plan.notifications)
         }
         notificationTask = task
         try await task.value
