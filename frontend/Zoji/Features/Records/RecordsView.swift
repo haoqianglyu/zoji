@@ -28,6 +28,7 @@ struct RecordsView: View {
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
     @Environment(\.appColorTheme) private var theme
+    @State private var completionFlow = ReminderCompletionFlow()
     @State private var query = ""
     @State private var editor: HealthRecordEditorPresentation?
     @State private var lifeEditor: HealthRecordEditorPresentation?
@@ -211,6 +212,7 @@ struct RecordsView: View {
                 placement: .navigationBarDrawer(displayMode: .always),
                 prompt: "搜索文字、类型或地点"
             )
+            .reminderCompletionFlow(completionFlow)
             .navigationTitle("记录")
             .navigationDestination(isPresented: $isMarketingHealthRecordPresented) {
                 let recordID = UUID(uuidString: "C0C2F7A3-2E88-4F7C-9404-7C811914E001")!

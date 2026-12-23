@@ -44,7 +44,6 @@
 		B683FAB085992DFF561438E0 /* Pods_ZojiTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7D9C8A869DEDF052FDBAA562 /* Pods_ZojiTests.framework */; };
 		B6D5D2544F8FE3CC1D66A257 /* SelectedPetSwitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DFB22CF87004BAF3BBC7EF9 /* SelectedPetSwitcher.swift */; };
 		314A405B8CFF56C5CFB420BD /* CrossPetReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44EFBA5D304406E05C5FB5CC /* CrossPetReminders.swift */; };
-		5DBAF86EF8E3B5197591ECB5 /* TransientSuccessBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 231854771DF0B7A7E82171A9 /* TransientSuccessBanner.swift */; };
 		24577A2D082F3DD75077E4C6 /* ReminderListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21CCE8310A99A04D5DC81A3C /* ReminderListView.swift */; };
 		F39B20630CED4139111DFA88 /* CarePlanTemplatePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36F3B9C8F6F9E1A9213361A6 /* CarePlanTemplatePickerView.swift */; };
 		946B0E31616F9366DABA5111 /* ReminderEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FA28778283A34B6F00EC286 /* ReminderEditorView.swift */; };
@@ -74,6 +73,14 @@
 		324431200A9AACE3A96B4AC5 /* QuickLogRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8CE0802B3D5EAD84F5389FD /* QuickLogRow.swift */; };
 		D0349FEC2AF8CF8372FB8E65 /* QuickLogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA4761439F85D12815D309ED /* QuickLogSheet.swift */; };
 		D821CDFBA85DC0FFC7139CFB /* QuickLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECAB635C61336DA3A2299222 /* QuickLogTests.swift */; };
+		3A9806035A7624CB85BE1AEA /* ReminderUndo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 389C001DD2CB7769ECAB6E7A /* ReminderUndo.swift */; };
+		5C3FB52BC70663DE35C2F747 /* ReminderBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9556D1E33019F0F197D71C1E /* ReminderBanner.swift */; };
+		D9617B75C475E22A3E39BF0F /* ReminderCompletionFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A28B6BDD9F0E12E57F1A808 /* ReminderCompletionFlow.swift */; };
+		FFECE59C7A19E137F6A3BC4A /* ReminderCompletionViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06F76D7985DF4689F99967C9 /* ReminderCompletionViews.swift */; };
+		7227DE4D8B9822456E332F3C /* ReminderText.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA82AE2424BD99B50E2E840B /* ReminderText.swift */; };
+		B06AE548B7F7CB020F0088B3 /* ReminderUndoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 164CA82DBF00F847C3F7D699 /* ReminderUndoTests.swift */; };
+		43D0DC7DF8DB5D603AF063E5 /* ReminderCompletionRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C344F24B089521DF1C563A8 /* ReminderCompletionRule.swift */; };
+		80C417BD3343EA56A0895389 /* ReminderCompletionRuleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B431795E44EE425D878275C /* ReminderCompletionRuleTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -134,7 +141,6 @@
 		F20000000000000000000003 /* Secrets.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig.example; sourceTree = "<group>"; };
 		3DFB22CF87004BAF3BBC7EF9 /* SelectedPetSwitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectedPetSwitcher.swift; sourceTree = "<group>"; };
 		44EFBA5D304406E05C5FB5CC /* CrossPetReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrossPetReminders.swift; sourceTree = "<group>"; };
-		231854771DF0B7A7E82171A9 /* TransientSuccessBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TransientSuccessBanner.swift; sourceTree = "<group>"; };
 		21CCE8310A99A04D5DC81A3C /* ReminderListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderListView.swift; sourceTree = "<group>"; };
 		36F3B9C8F6F9E1A9213361A6 /* CarePlanTemplatePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarePlanTemplatePickerView.swift; sourceTree = "<group>"; };
 		2FA28778283A34B6F00EC286 /* ReminderEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderEditorView.swift; sourceTree = "<group>"; };
@@ -164,6 +170,14 @@
 		F8CE0802B3D5EAD84F5389FD /* QuickLogRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogRow.swift; sourceTree = "<group>"; };
 		AA4761439F85D12815D309ED /* QuickLogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogSheet.swift; sourceTree = "<group>"; };
 		ECAB635C61336DA3A2299222 /* QuickLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLogTests.swift; sourceTree = "<group>"; };
+		389C001DD2CB7769ECAB6E7A /* ReminderUndo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderUndo.swift; sourceTree = "<group>"; };
+		9556D1E33019F0F197D71C1E /* ReminderBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderBanner.swift; sourceTree = "<group>"; };
+		8A28B6BDD9F0E12E57F1A808 /* ReminderCompletionFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionFlow.swift; sourceTree = "<group>"; };
+		06F76D7985DF4689F99967C9 /* ReminderCompletionViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionViews.swift; sourceTree = "<group>"; };
+		AA82AE2424BD99B50E2E840B /* ReminderText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderText.swift; sourceTree = "<group>"; };
+		164CA82DBF00F847C3F7D699 /* ReminderUndoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderUndoTests.swift; sourceTree = "<group>"; };
+		8C344F24B089521DF1C563A8 /* ReminderCompletionRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionRule.swift; sourceTree = "<group>"; };
+		9B431795E44EE425D878275C /* ReminderCompletionRuleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderCompletionRuleTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -266,6 +280,8 @@
 				F10000000000000000000004 /* Models.swift */,
 				F10000000000000000000005 /* ReminderCalculator.swift */,
 				F1000000000000000000001E /* DataBackup.swift */,
+				389C001DD2CB7769ECAB6E7A /* ReminderUndo.swift */,
+				8C344F24B089521DF1C563A8 /* ReminderCompletionRule.swift */,
 			);
 			path = Domain;
 			sourceTree = "<group>";
@@ -292,7 +308,6 @@
 			children = (
 				F10000000000000000000009 /* AppTheme.swift */,
 				F1000000000000000000000A /* ZojiCard.swift */,
-				231854771DF0B7A7E82171A9 /* TransientSuccessBanner.swift */,
 				F7D2A67FE313E8E36914F61F /* ZojiPalette.swift */,
 				DFE90A02BD797862A95D8170 /* ZojiControls.swift */,
 			);
@@ -358,6 +373,8 @@
 				F1000000000000000000001F /* PersistenceRepositoryTests.swift */,
 				F1000000000000000000002A /* AvatarCropTests.swift */,
 				ECAB635C61336DA3A2299222 /* QuickLogTests.swift */,
+				164CA82DBF00F847C3F7D699 /* ReminderUndoTests.swift */,
+				9B431795E44EE425D878275C /* ReminderCompletionRuleTests.swift */,
 			);
 			path = ZojiTests;
 			sourceTree = "<group>";
@@ -422,6 +439,10 @@
 				21CCE8310A99A04D5DC81A3C /* ReminderListView.swift */,
 				36F3B9C8F6F9E1A9213361A6 /* CarePlanTemplatePickerView.swift */,
 				2FA28778283A34B6F00EC286 /* ReminderEditorView.swift */,
+				9556D1E33019F0F197D71C1E /* ReminderBanner.swift */,
+				8A28B6BDD9F0E12E57F1A808 /* ReminderCompletionFlow.swift */,
+				06F76D7985DF4689F99967C9 /* ReminderCompletionViews.swift */,
+				AA82AE2424BD99B50E2E840B /* ReminderText.swift */,
 			);
 			path = Reminders;
 			sourceTree = "<group>";
@@ -617,7 +638,6 @@
 				B10000000000000000000029 /* AvatarCropView.swift in Sources */,
 				B6D5D2544F8FE3CC1D66A257 /* SelectedPetSwitcher.swift in Sources */,
 				314A405B8CFF56C5CFB420BD /* CrossPetReminders.swift in Sources */,
-				5DBAF86EF8E3B5197591ECB5 /* TransientSuccessBanner.swift in Sources */,
 				24577A2D082F3DD75077E4C6 /* ReminderListView.swift in Sources */,
 				F39B20630CED4139111DFA88 /* CarePlanTemplatePickerView.swift in Sources */,
 				946B0E31616F9366DABA5111 /* ReminderEditorView.swift in Sources */,
@@ -646,6 +666,12 @@
 				BAF539B80ADB2B5B806B02A0 /* QuickLogKind.swift in Sources */,
 				324431200A9AACE3A96B4AC5 /* QuickLogRow.swift in Sources */,
 				D0349FEC2AF8CF8372FB8E65 /* QuickLogSheet.swift in Sources */,
+				3A9806035A7624CB85BE1AEA /* ReminderUndo.swift in Sources */,
+				5C3FB52BC70663DE35C2F747 /* ReminderBanner.swift in Sources */,
+				D9617B75C475E22A3E39BF0F /* ReminderCompletionFlow.swift in Sources */,
+				FFECE59C7A19E137F6A3BC4A /* ReminderCompletionViews.swift in Sources */,
+				7227DE4D8B9822456E332F3C /* ReminderText.swift in Sources */,
+				43D0DC7DF8DB5D603AF063E5 /* ReminderCompletionRule.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -657,6 +683,8 @@
 				B1000000000000000000001F /* PersistenceRepositoryTests.swift in Sources */,
 				B1000000000000000000002A /* AvatarCropTests.swift in Sources */,
 				D821CDFBA85DC0FFC7139CFB /* QuickLogTests.swift in Sources */,
+				B06AE548B7F7CB020F0088B3 /* ReminderUndoTests.swift in Sources */,
+				80C417BD3343EA56A0895389 /* ReminderCompletionRuleTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

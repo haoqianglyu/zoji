@@ -13,9 +13,7 @@ struct HomeView: View {
     @State private var quickLog: QuickLogForm?
     @State private var petPendingDeletion: Pet?
     @State private var profileStatusChange: HomePetStatusChange?
-    @State private var completingReminderIDs: Set<UUID> = []
-    @State private var reminderCompletionMessage: String?
-    @State private var reminderCompletionFeedbackTrigger = 0
+    @State private var completionFlow = ReminderCompletionFlow()
 
     private var selectedPet: SelectedPet? { store.selectedPet(using: familyStore) }
     private var selectablePets: [SelectedPet] { store.selectablePets(using: familyStore) }
@@ -92,7 +90,7 @@ struct HomeView: View {
             }
             .sheet(item: $quickLog) { form in
                 QuickLogSheet(form: form) { pet in
-                    showReminderCompletion(String(localized: "已记下 · \(pet.pet.name)", locale: L10n.locale))
+                    ReminderBannerCenter.shared.show(.saved(pet.pet))
                 }
             }
             .sheet(item: $recordEditor) { presentation in
@@ -163,10 +161,7 @@ struct HomeView: View {
             } message: {
                 Text(store.reminderPersistenceMessage ?? "请稍后再试。")
             }
-            .overlay(alignment: .top) {
-                TransientSuccessBanner(message: $reminderCompletionMessage)
-            }
-            .sensoryFeedback(.success, trigger: reminderCompletionFeedbackTrigger)
+            .reminderCompletionFlow(completionFlow)
         }
     }
 
@@ -613,9 +608,13 @@ struct HomeView: View {
     }
 
     private func reminderCard(_ reminder: ReminderItem, for selection: SelectedPet) -> some View {
-        let completionLocked = reminder.isCompletionLocked()
+        let isCompleted = reminder.isCompletionLocked()
+        // Beside large text the button would leave the title no room.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
         return ZojiCard {
-            HStack(spacing: 12) {
+            layout {
                 Button {
                     reminderEditor = ReminderEditorPresentation(
                         reminder: reminder,
@@ -632,9 +631,13 @@ struct HomeView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(L10n.dynamic(reminder.title))
                                 .font(.headline)
-                            Text(reminder.isOverdue ? "\(L10n.string("已逾期")) · \(L10n.date(reminder.dueAt, dateStyle: .abbreviated, timeStyle: .shortened))" : L10n.date(reminder.dueAt, dateStyle: .abbreviated, timeStyle: .shortened))
-                                .font(.caption)
-                                .foregroundStyle(reminder.isOverdue ? theme.warning : .secondary)
+                            if isCompleted {
+                                ReminderCompletedStatus(reminder: reminder)
+                            } else {
+                                Text(reminder.isOverdue ? "\(L10n.string("已逾期")) · \(L10n.date(reminder.dueAt, dateStyle: .abbreviated, timeStyle: .shortened))" : L10n.date(reminder.dueAt, dateStyle: .abbreviated, timeStyle: .shortened))
+                                    .font(.caption)
+                                    .foregroundStyle(reminder.isOverdue ? theme.warning : .secondary)
+                            }
                         }
 
                         Spacer()
@@ -643,23 +646,18 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!selection.canEdit)
-                .accessibilityLabel("查看提醒详情：\(reminder.title)")
+                .accessibilityLabel(
+                    isCompleted
+                        ? ReminderText.spokenStatus(reminder)
+                        : String(localized: "查看提醒详情：\(reminder.title)", locale: L10n.locale)
+                )
+                .reminderUndoAction(
+                    reminder, sharedPet: selection.sharedPet, flow: completionFlow,
+                    store: store, familyStore: familyStore
+                )
 
                 if selection.canEdit {
-                    Button {
-                        completeReminder(reminder, for: selection)
-                    } label: {
-                        if completingReminderIDs.contains(reminder.id) {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Text(completionLocked ? "本期已完成" : "完成")
-                        }
-                    }
-                    .disabled(completingReminderIDs.contains(reminder.id) || completionLocked)
-                    .frame(minWidth: 48)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    ReminderRowAction(reminder: reminder, sharedPet: selection.sharedPet, flow: completionFlow)
                 } else {
                     Image(systemName: "eye.fill")
                         .font(.caption.weight(.semibold))
@@ -667,38 +665,6 @@ struct HomeView: View {
                 }
             }
         }
-    }
-
-    private func completeReminder(_ reminder: ReminderItem, for selection: SelectedPet) {
-        guard !reminder.isCompletionLocked() else { return }
-        completingReminderIDs.insert(reminder.id)
-        Task {
-            defer { completingReminderIDs.remove(reminder.id) }
-            do {
-                let nextDueAt: Date?
-                if let sharedPet = selection.sharedPet {
-                    nextDueAt = try await familyStore.completeReminder(reminder, in: sharedPet)
-                } else {
-                    nextDueAt = try await store.completeReminder(id: reminder.id)
-                }
-                if let nextDueAt {
-                    showReminderCompletion(
-                        String(localized: "本次已记录，下次提醒：\(L10n.date(nextDueAt, dateStyle: .long, timeStyle: .shortened))。", locale: L10n.locale)
-                    )
-                } else {
-                    showReminderCompletion(L10n.string("这条一次性提醒已完成，可在健康时间线中查看记录。"))
-                }
-            } catch {
-                store.reminderPersistenceMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func showReminderCompletion(_ message: String) {
-        withAnimation(.snappy(duration: 0.28)) {
-            reminderCompletionMessage = message
-        }
-        reminderCompletionFeedbackTrigger += 1
     }
 
     private func recentRecordsSection(for selection: SelectedPet) -> some View {

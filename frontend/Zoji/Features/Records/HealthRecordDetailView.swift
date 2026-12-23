@@ -13,6 +13,8 @@ struct HealthRecordDetailView: View {
     @State private var isConfirmingDeletion = false
     @State private var loadedRecord: HealthRecord?
     @State private var hasLoadedAttachmentData = false
+    @State private var completionFlow = ReminderCompletionFlow()
+    @State private var completedReminder: ReminderItem?
 
     private var record: HealthRecord? {
         loadedRecord ?? store.records.first { $0.id == recordID }
@@ -71,6 +73,13 @@ struct HealthRecordDetailView: View {
                         }
                     }
 
+                    ReminderCompletionRecordSection(
+                        sharedPet: nil,
+                        flow: completionFlow,
+                        onUndone: { dismiss() },
+                        reminder: completedReminder
+                    )
+
                     if hasLoadedAttachmentData, !record.attachments.isEmpty {
                         Section(record.kind == .life ? "照片" : "附件") {
                             LazyVGrid(
@@ -94,6 +103,10 @@ struct HealthRecordDetailView: View {
                 }
                 .scrollContentBackground(.hidden)
                 .background(theme.background)
+                .task(id: store.reminders.map(\.lastCompletedAt)) {
+                    completedReminder = await store.reminder(completedBy: record)
+                }
+                .reminderCompletionFlow(completionFlow, showsBanner: false)
                 .navigationTitle(record.kind == .life ? "生活记录" : "记录详情")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

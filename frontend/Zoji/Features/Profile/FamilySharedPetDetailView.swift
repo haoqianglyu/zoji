@@ -9,10 +9,8 @@ struct FamilySharedPetDetailView: View {
     @State private var lifeRecordEditor: HealthRecordEditorPresentation?
     @State private var reminderEditor: ReminderEditorPresentation?
     @State private var showsPetEditor = false
-    @State private var completingReminderIDs: Set<UUID> = []
+    @State private var completionFlow = ReminderCompletionFlow()
     @State private var operationMessage: String?
-    @State private var reminderCompletionMessage: String?
-    @State private var reminderCompletionFeedbackTrigger = 0
     @State private var showsLeaveConfirmation = false
     @State private var isLeavingShare = false
     @State private var recordPendingDeletion: HealthRecord?
@@ -177,28 +175,22 @@ struct FamilySharedPetDetailView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(L10n.dynamic(reminder.title))
                                     .font(.headline)
-                                Text(L10n.date(reminder.dueAt, dateStyle: .long, timeStyle: .shortened))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                if reminder.lastCompletedAt != nil, reminder.isCompletionLocked() {
+                                    ReminderCompletedStatus(reminder: reminder)
+                                } else {
+                                    Text(L10n.date(reminder.dueAt, dateStyle: .long, timeStyle: .shortened))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                             Spacer()
-                            if sharedPet.canEdit, reminder.isEnabled {
-                                Button {
-                                    complete(reminder, in: sharedPet)
-                                } label: {
-                                    if completingReminderIDs.contains(reminder.id) {
-                                        ProgressView().controlSize(.small)
-                                    } else {
-                                        Text(reminder.isCompletionLocked() ? "本期已完成" : "完成")
-                                    }
-                                }
-                                .disabled(completingReminderIDs.contains(reminder.id) || reminder.isCompletionLocked())
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
+                            if sharedPet.canEdit {
+                                ReminderRowAction(reminder: reminder, sharedPet: sharedPet, flow: completionFlow)
                             } else {
-                                Text(reminder.isEnabled ? "待办" : "已完成")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                Image(systemName: "eye.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(theme.accent)
+                                    .accessibilityLabel("仅查看")
                             }
                         }
                         .contentShape(Rectangle())
@@ -335,26 +327,7 @@ struct FamilySharedPetDetailView: View {
         } message: {
             Text(operationMessage ?? "操作已完成。")
         }
-        .overlay(alignment: .top) {
-            TransientSuccessBanner(message: $reminderCompletionMessage)
-        }
-        .sensoryFeedback(.success, trigger: reminderCompletionFeedbackTrigger)
-    }
-
-    private func complete(_ reminder: ReminderItem, in sharedPet: FamilySharedPet) {
-        completingReminderIDs.insert(reminder.id)
-        Task {
-            defer { completingReminderIDs.remove(reminder.id) }
-            do {
-                let nextDueAt = try await familyStore.completeReminder(reminder, in: sharedPet)
-                reminderCompletionMessage = nextDueAt.map {
-                    String(localized: "本次已记录，下次提醒：\(L10n.date($0, dateStyle: .long, timeStyle: .shortened))。", locale: L10n.locale)
-                } ?? L10n.string("这条一次性提醒已完成，可在健康时间线中查看记录。")
-                reminderCompletionFeedbackTrigger += 1
-            } catch {
-                operationMessage = error.localizedDescription
-            }
-        }
+        .reminderCompletionFlow(completionFlow)
     }
 
     private func leaveShare(_ sharedPet: FamilySharedPet) {
