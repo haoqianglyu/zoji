@@ -1497,8 +1497,13 @@ actor FamilySharingService {
 
     func fetchOwnedSharedPets(
         petNames: [UUID: String]
-    ) async throws -> (pets: [FamilySharedPet], zoneStates: [UUID: FamilyOwnedZoneState]) {
+    ) async throws -> (
+        pets: [FamilySharedPet],
+        zoneStates: [UUID: FamilyOwnedZoneState],
+        unmigratedPetIDs: Set<UUID>
+    ) {
         var pets: [FamilySharedPet] = []
+        var unmigratedPetIDs = Set<UUID>()
         var zoneStates: [UUID: FamilyOwnedZoneState] = [:]
         var registrations: [UUID: FamilyShareLocation] = [:]
         var successfullyCheckedIDs = Set<UUID>()
@@ -1527,6 +1532,8 @@ actor FamilySharingService {
                 databaseScope: .ownerPrivate
             )
             registrations[petID] = location
+            let isMigrated = (share[RecordSchema.contentReady] as? Int64) == 1
+            if !isMigrated { unmigratedPetIDs.insert(petID) }
             let zone = try await fetchZone(zoneID: zoneID, in: privateDatabase)
             guard let pet = try await fetchPet(
                 zoneID: zoneID,
@@ -1534,7 +1541,7 @@ actor FamilySharingService {
                 records: zone.records,
                 // The snapshot from the day of sharing would bring back entries
                 // deleted since, once the last structured one is gone.
-                usesLegacyEntries: (share[RecordSchema.contentReady] as? Int64) != 1
+                usesLegacyEntries: !isMigrated
             ) else { continue }
             pets.append(pet)
 
@@ -1556,7 +1563,7 @@ actor FamilySharingService {
             registrations,
             checkedPetIDs: successfullyCheckedIDs
         )
-        return (pets, zoneStates)
+        return (pets, zoneStates, unmigratedPetIDs)
     }
 
     func fetchPet(location: FamilyShareLocation) async throws -> FamilySharedPet? {
@@ -1819,21 +1826,15 @@ actor FamilySharingService {
 
     /// Migrates old snapshot shares without overwriting edits already made in the
     /// structured records by another family member.
-    ///
-    /// - Parameter loadPayload: reads every attachment of the pet, so it is
-    ///   called only for a share that still has to be migrated.
-    func refreshOwnedShares(
-        pets: [Pet],
-        loadPayload: @escaping @Sendable (Pet) async throws -> FamilyPetSharePayload
-    ) async {
-        let sharedIDs = await ownedSharedPetIDs(pets.map(\.id))
-        for pet in pets where sharedIDs.contains(pet.id) {
-            let zoneID = Self.zoneID(for: pet.id)
-            let shareID = Self.shareRecordID(for: pet.id, zoneID: zoneID)
+    func refreshOwnedShares(payloads: [FamilyPetSharePayload]) async {
+        let sharedIDs = await ownedSharedPetIDs(payloads.map(\.pet.id))
+        for payload in payloads where sharedIDs.contains(payload.pet.id) {
+            let zoneID = Self.zoneID(for: payload.pet.id)
+            let shareID = Self.shareRecordID(for: payload.pet.id, zoneID: zoneID)
             guard let share = try? await existingRecord(id: shareID, in: privateDatabase) as? CKShare,
                   (share[RecordSchema.contentReady] as? Int64) != 1 else { continue }
             do {
-                try await seedMissingStructuredRecords(payload: loadPayload(pet), zoneID: zoneID)
+                try await seedMissingStructuredRecords(payload: payload, zoneID: zoneID)
                 share[RecordSchema.contentReady] = Int64(1) as CKRecordValue
                 let result = try await privateDatabase.modifyRecords(
                     saving: [share],
@@ -3103,8 +3104,16 @@ final class FamilySharingStore {
             // Legacy snapshot migration is maintenance work. It must not block
             // the visible sharing-state check with another full CloudKit pass.
             ownedShareMigrationTask?.cancel()
-            ownedShareMigrationTask = Task {
-                await FamilySharingService.shared.refreshOwnedShares(pets: privatePets, loadPayload: loadPayload)
+            // Read before the old snapshot is applied to the local records, and
+            // only for these pets, because it reads all of their attachments.
+            var unmigratedPayloads: [FamilyPetSharePayload] = []
+            for pet in privatePets where owned.unmigratedPetIDs.contains(pet.id) {
+                if let payload = try? await loadPayload(pet) { unmigratedPayloads.append(payload) }
+            }
+            if !unmigratedPayloads.isEmpty {
+                ownedShareMigrationTask = Task { [unmigratedPayloads] in
+                    await FamilySharingService.shared.refreshOwnedShares(payloads: unmigratedPayloads)
+                }
             }
         case .failure(let error):
             refreshErrors.append(L10n.usesEnglish
