@@ -9230,6 +9230,56 @@
           }
         }
       }
+    },
+    "照片记录只能放图片，请先移除 PDF。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo moments can only hold images. Remove the PDF first."
+          }
+        }
+      }
+    },
+    "照片和文字还没有保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos and text aren’t saved yet"
+          }
+        }
+      }
+    },
+    "只保存体重" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Weight Only"
+          }
+        }
+      }
+    },
+    "体重记录里放不下它们。要留下的话，请先选别的类型保存。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A weight can’t hold them. To keep them, choose another kind and save that first."
+          }
+        }
+      }
+    },
+    "移除%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

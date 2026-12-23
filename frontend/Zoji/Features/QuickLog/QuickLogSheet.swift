@@ -14,6 +14,7 @@ struct QuickLogSheet: View {
     @State private var contentHeight: CGFloat = 0
     @State private var showsCurrencies = false
     @State private var showsReminderSettings = false
+    @State private var asksAboutMoment = false
     @FocusState private var focus: Field?
 
     private var pets: [SelectedPet] { store.selectablePets(using: familyStore).filter(\.canEdit) }
@@ -54,6 +55,14 @@ struct QuickLogSheet: View {
                 advanceDays: $form.reminder.advanceDays
             )
             .presentationDetents([.medium, .large])
+        }
+        .confirmationDialog(
+            "照片和文字还没有保存", isPresented: $asksAboutMoment, titleVisibility: .visible
+        ) {
+            Button("只保存体重", role: .destructive) { save() }
+            Button("取消", role: .cancel) { }
+        } message: {
+            Text("体重记录里放不下它们。要留下的话，请先选别的类型保存。")
         }
         .alert("无法保存", isPresented: Binding(
             get: { form.errorMessage != nil },
@@ -125,6 +134,7 @@ struct QuickLogSheet: View {
             }
         }
         .scrollClipDisabled()
+        .disabled(form.isSaving)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("给谁记")
     }
@@ -150,6 +160,7 @@ struct QuickLogSheet: View {
                 }
             }
         }
+        .disabled(form.isSaving)
     }
 
     @ViewBuilder
@@ -171,7 +182,23 @@ struct QuickLogSheet: View {
             }
             dayField
             ForEach(form.details) { detail in
-                detailField(detail, recordKind: recordKind)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        GroupLabel(text: detail.title)
+                        Button {
+                            focus = nil
+                            withAnimation(.snappy(duration: 0.25)) { form.remove(detail) }
+                        } label: {
+                            Image(systemName: "minus.circle")
+                                .foregroundStyle(theme.secondaryText)
+                                .frame(width: 44, height: 32)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(String(localized: "移除\(detail.title)", locale: L10n.locale))
+                    }
+                    detailField(detail, recordKind: recordKind)
+                }
             }
             if !form.addableDetails.isEmpty { addableDetails }
         }
@@ -415,12 +442,7 @@ struct QuickLogSheet: View {
     private var saveButton: some View {
         Button {
             focus = nil
-            Task {
-                guard await form.save(using: RecordWriter(store: store, familyStore: familyStore)) else { return }
-                store.select(form.pet, using: familyStore)
-                onSaved(form.pet)
-                dismiss()
-            }
+            if form.hasUnsavedMoment { asksAboutMoment = true } else { save() }
         } label: {
             if form.isSaving {
                 ProgressView().tint(theme.onAccent)
@@ -433,6 +455,18 @@ struct QuickLogSheet: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(theme.background)
+    }
+}
+
+extension QuickLogSheet {
+    private func save() {
+        Task {
+            let pet = form.pet
+            guard await form.save(using: RecordWriter(store: store, familyStore: familyStore)) else { return }
+            store.select(pet, using: familyStore)
+            onSaved(pet)
+            dismiss()
+        }
     }
 }
 

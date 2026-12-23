@@ -39,6 +39,9 @@ final class QuickLogForm: Identifiable {
     let attachments = RecordAttachmentController()
     var errorMessage: String?
     private(set) var isSaving = false
+    /// The name filled in for the last chosen kind, so it can be told apart
+    /// from one the user typed however many kinds or pets come in between.
+    @ObservationIgnored private var suggestedTitle = ""
     /// Set once the record itself is stored, so trying again after a failed
     /// reminder updates it instead of adding a second one.
     @ObservationIgnored private var savedRecord: HealthRecord?
@@ -57,28 +60,51 @@ final class QuickLogForm: Identifiable {
     }
 
     func select(_ newPet: SelectedPet) {
-        guard newPet.id != pet.id, savedRecord == nil else { return }
+        guard newPet.id != pet.id, savedRecord == nil, !isSaving else { return }
         pet = newPet
-        if let kind, !kinds.contains(kind) {
-            self.kind = nil
-            details = []
-        }
+        if let kind, !kinds.contains(kind) { self.kind = nil }
         fillLastWeight()
+        revealFilledDetails()
     }
 
     func select(_ newKind: QuickLogKind) {
-        guard newKind != kind else { return }
+        guard newKind != kind, !isSaving else { return }
         if case .record(let newRecordKind) = newKind {
-            let oldDefault = if case .record(let old) = kind { old.defaultTitle } else { "" }
             // A name the user typed survives switching between kinds.
-            if title.isEmpty || title == oldDefault { title = newRecordKind.defaultTitle }
+            if title.isEmpty || title == suggestedTitle { title = newRecordKind.defaultTitle }
+            suggestedTitle = newRecordKind.defaultTitle
         }
         kind = newKind
+        revealFilledDetails()
+    }
+
+    /// Nothing is ever saved without being visible.
+    private func revealFilledDetails() {
+        if !notes.trimmed.isEmpty { add(.notes) }
+        if !costAmount.trimmed.isEmpty { add(.cost) }
+        if !providerName.trimmed.isEmpty { add(.provider) }
+        if !attachments.attachments.isEmpty { add(.attachments) }
     }
 
     func add(_ detail: Detail) {
         guard !details.contains(detail) else { return }
         details.append(detail)
+    }
+
+    func remove(_ detail: Detail) {
+        details.removeAll { $0 == detail }
+        switch detail {
+        case .notes: notes = ""
+        case .cost: costAmount = ""
+        case .provider: providerName = ""
+        case .attachments: attachments.attachments = []
+        case .reminder: reminder = LinkedReminderDraft()
+        }
+    }
+
+    /// Photos and words that logging a weight would leave behind.
+    var hasUnsavedMoment: Bool {
+        kind == .weight && (!notes.trimmed.isEmpty || !attachments.attachments.isEmpty)
     }
 
     // MARK: Weight
@@ -110,7 +136,10 @@ final class QuickLogForm: Identifiable {
             return last.kilograms
         }
         let kilograms = RegionalFormat.kilograms(fromDisplayedMass: value, species: species)
-        guard kilograms > 0, kilograms <= 200 else { throw WeightEntryValidationError.weightOutOfRange }
+        guard kilograms > 0, kilograms <= 200 else {
+            if species == .bird { throw QuickLogError.birdWeightOutOfRange }
+            throw WeightEntryValidationError.weightOutOfRange
+        }
         return kilograms
     }
 
@@ -137,6 +166,8 @@ final class QuickLogForm: Identifiable {
     /// - Returns: whether everything was saved. Otherwise `errorMessage` says why.
     func save(using writer: RecordWriter) async -> Bool {
         guard canSave, let kind else { return false }
+        // Everything goes to the pet that was chosen when Save was tapped.
+        let pet = pet
         isSaving = true
         defer { isSaving = false }
         do {
@@ -149,7 +180,7 @@ final class QuickLogForm: Identifiable {
                     sharedPet: pet.sharedPet
                 )
             case .record(let recordKind):
-                try await saveRecord(recordKind, using: writer)
+                try await saveRecord(recordKind, for: pet, using: writer)
             }
             return true
         } catch {
@@ -158,7 +189,7 @@ final class QuickLogForm: Identifiable {
         }
     }
 
-    private func saveRecord(_ kind: RecordKind, using writer: RecordWriter) async throws {
+    private func saveRecord(_ kind: RecordKind, for pet: SelectedPet, using writer: RecordWriter) async throws {
         var draft = draft(for: kind)
         let linkedReminder = details.contains(.reminder) && kind != .life ? reminder : nil
         // Checked before the record is written, so nothing is half saved.
@@ -167,6 +198,7 @@ final class QuickLogForm: Identifiable {
             throw ReminderValidationError.dateInPast
         }
         if kind == .life {
+            guard attachments.attachments.allSatisfy({ $0.kind == .image }) else { throw QuickLogError.photosOnly }
             // The catalog key, so a photo-only entry follows a later language change.
             draft.title = draft.notes.trimmed.split(whereSeparator: \.isNewline).first
                 .map { String(String($0).trimmed.prefix(40)) } ?? "生活记录"
@@ -206,20 +238,22 @@ final class QuickLogForm: Identifiable {
         notes = draft.notes
         providerName = draft.providerName
         costAmount = draft.costAmount
-        if !notes.isEmpty { add(.notes) }
-        if !costAmount.isEmpty { add(.cost) }
-        if !providerName.isEmpty { add(.provider) }
+        revealFilledDetails()
         return message
     }
 }
 
 enum QuickLogError: LocalizedError {
     case unreadableWeight(PetSpecies)
+    case birdWeightOutOfRange
+    case photosOnly
 
     var errorDescription: String? {
         switch self {
         case .unreadableWeight(.bird): L10n.string("请输入正确的克数，例如 35.5。")
         case .unreadableWeight: L10n.string("请输入正确的体重，例如 4.5。")
+        case .birdWeightOutOfRange: L10n.string("请检查体重数值，单位为克（g）。")
+        case .photosOnly: L10n.string("照片记录只能放图片，请先移除 PDF。")
         }
     }
 }
