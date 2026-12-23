@@ -169,14 +169,10 @@ struct ReminderBannerView: View {
 }
 
 enum ReminderPalette {
-    /// The dark themes' deep accents are too light for white text, so they are
-    /// darkened until the contrast reaches 4.5:1.
+    /// The light theme's deep accent in both appearances: the dark themes' is
+    /// too bright for white text on the lighter undo button.
     static func banner(_ theme: AppColorTheme) -> Color {
-        Color(uiColor: UIColor { traits in
-            var color = UIColor(theme.accentDeep).resolvedColor(with: traits)
-            while contrastWithWhite(color) < 4.5 { color = color.darkened() }
-            return color
-        })
+        Color(uiColor: UIColor(theme.accentDeep).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)))
     }
 
     static func contrastWithWhite(_ color: UIColor) -> CGFloat {
@@ -186,13 +182,5 @@ enum ReminderPalette {
             value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
         }
         return 1.05 / (0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue) + 0.05)
-    }
-}
-
-private extension UIColor {
-    func darkened() -> UIColor {
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
-        getRed(&red, green: &green, blue: &blue, alpha: nil)
-        return UIColor(red: red * 0.95, green: green * 0.95, blue: blue * 0.95, alpha: 1)
     }
 }

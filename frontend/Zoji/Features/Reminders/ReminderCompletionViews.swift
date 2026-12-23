@@ -58,11 +58,17 @@ struct ReminderRowAction: View {
             .controlSize(.small)
             .fixedSize()
         } else if reminder.offersQuickUndo(), flow.offersUndo(reminder, sharedPet: sharedPet) {
-            Button(L10n.string("undo.action")) {
+            // Unlike "完成" in the same spot, so neither is tapped by habit.
+            Button {
                 flow.requestUndo(reminder, sharedPet: sharedPet, store: store, familyStore: familyStore)
+            } label: {
+                Label(L10n.string("undo.action"), systemImage: "arrow.uturn.backward")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
+            .buttonStyle(.borderless)
             .fixedSize()
             .accessibilityLabel(L10n.string("undo.action.completion"))
         }
