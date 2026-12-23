@@ -63,6 +63,7 @@ struct ReminderRowAction: View {
                 flow.requestUndo(reminder, sharedPet: sharedPet, store: store, familyStore: familyStore)
             } label: {
                 Label(L10n.string("undo.action"), systemImage: "arrow.uturn.backward")
+                    .labelStyle(.titleAndIcon)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.secondary)
                     .frame(minHeight: 44)
