@@ -1324,6 +1324,82 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         XCTAssertEqual(merged.dueAt, desired.dueAt)
     }
 
+    func testSharingAgainStartsFromTheNewerContentAndRemovesNothing() {
+        let start = Date(timeIntervalSince1970: 1_780_000_000.4)
+        let sharedAt = start.addingTimeInterval(1_000)
+        let weight = WeightEntry(measuredAt: start, kilograms: 4)
+        let pet = Pet(id: UUID(), name: "old", species: .cat, weightKilograms: 4, weightEntries: [weight])
+        func record(_ title: String) -> HealthRecord {
+            HealthRecord(id: UUID(), petID: pet.id, kind: .custom, title: title, occurredAt: start)
+        }
+        let unchanged = record("unchanged")
+        let editedHere = record("old")
+        let editedThere = record("old")
+        let rewritten = record("old")
+        let sharedOnly = record("deleted by the owner")
+        let reminder = ReminderItem(id: UUID(), petID: pet.id, title: "a", kind: .vaccine, dueAt: start)
+        let shared = FamilyPetSharePayload(
+            pet: pet,
+            records: [unchanged, editedHere, editedThere, rewritten, sharedOnly],
+            reminders: [reminder]
+        )
+
+        var local = shared
+        local.pet.name = "new"
+        let newWeight = WeightEntry(measuredAt: start.addingTimeInterval(9_000), kilograms: 5)
+        local.pet.weightEntries?.append(newWeight)
+        local.records.removeAll { $0.id == sharedOnly.id }
+        for index in local.records.indices where local.records[index].id != unchanged.id {
+            local.records[index].title = "new"
+        }
+        local.reminders[0].lastCompletedAt = start.addingTimeInterval(8_000)
+
+        // A refresh wrote everything at 2,000. Since then the owner changed the
+        // pet and one record, and a family member changed another.
+        let bulk = start.addingTimeInterval(2_000)
+        let result = FamilyShareRealignment(
+            local: local,
+            localDates: [
+                pet.id: start.addingTimeInterval(9_000),
+                unchanged.id: bulk,
+                editedHere.id: start.addingTimeInterval(7_000),
+                editedThere.id: bulk.addingTimeInterval(1),
+                rewritten.id: bulk.addingTimeInterval(2),
+                reminder.id: bulk.addingTimeInterval(3),
+            ],
+            shared: shared,
+            sharedDates: [
+                pet.id: sharedAt, unchanged.id: sharedAt, editedHere.id: sharedAt,
+                editedThere.id: start.addingTimeInterval(3_000),
+                rewritten.id: sharedAt, sharedOnly.id: sharedAt, reminder.id: sharedAt,
+            ]
+        )
+
+        XCTAssertEqual(result.pet?.name, "new")
+        XCTAssertEqual(result.pet?.weightEntries, [weight, newWeight])
+        XCTAssertEqual(result.records.map(\.id), [editedHere.id])
+        XCTAssertEqual(result.reminders.map(\.id), [reminder.id])
+        XCTAssertEqual(result.undecidedCount, 1)
+        XCTAssertEqual(result.sharedOnlyCount, 1)
+    }
+
+    func testSharingAgainAddsWeightsEvenWhenThePetIsUndecided() {
+        let first = WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_780_000_000), kilograms: 4)
+        let second = WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_780_100_000), kilograms: 5)
+        let shared = Pet(id: UUID(), name: "shared", species: .cat, weightEntries: [first])
+        var local = shared
+        local.name = "local"
+        local.weightEntries = [second]
+        let result = FamilyShareRealignment(
+            local: FamilyPetSharePayload(pet: local, records: [], reminders: []), localDates: [:],
+            shared: FamilyPetSharePayload(pet: shared, records: [], reminders: []), sharedDates: [:]
+        )
+        XCTAssertEqual(result.pet?.name, "shared")
+        XCTAssertEqual(result.pet?.weightEntries, [first, second])
+        XCTAssertEqual(result.pet?.weightKilograms, 5)
+        XCTAssertEqual(result.undecidedCount, 1)
+    }
+
     func testStoredDatesIgnoreFractionsOfASecond() {
         let date = Date(timeIntervalSince1970: 1_780_000_000.7)
         XCTAssertTrue(FamilySharingService.isSameStoredDate(date, Date(timeIntervalSince1970: 1_780_000_000)))

@@ -476,7 +476,10 @@ struct FamilySharingView: View {
         Task {
             do {
                 let sharePayload = try await store.familySharePayload(for: pet)
-                let share = try await FamilySharingService.shared.prepareOrUpdateShare(payload: sharePayload)
+                let share = try await FamilySharingService.shared.prepareOrUpdateShare(
+                    payload: sharePayload,
+                    localDates: try await store.localUpdateDates(petID: pet.id)
+                )
                 preparedInvitation = PreparedFamilyInvitation(
                     pet: pet,
                     payload: sharePayload,

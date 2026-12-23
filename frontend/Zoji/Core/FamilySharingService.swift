@@ -4,6 +4,7 @@ import CryptoKit
 import Foundation
 import Network
 import Observation
+import OSLog
 import UserNotifications
 
 @MainActor
@@ -535,6 +536,100 @@ struct FamilyOwnedZoneState: Sendable {
     /// Neither in the zone nor deleted from it, so it was never uploaded.
     func isMissing(_ entry: Entry, _ id: UUID) -> Bool {
         !present.contains(entry.name(id)) && !isDeleted(entry, id)
+    }
+}
+
+/// Decides what the owner's device may update in a shared copy that nobody has
+/// joined, so that sharing again does not start from outdated content. It never
+/// removes anything: entries only the shared copy has are counted.
+struct FamilyShareRealignment: Equatable {
+    var pet: Pet?
+    var records: [HealthRecord] = []
+    var reminders: [ReminderItem] = []
+    /// Different on both sides, without a reliable date to tell which is newer.
+    var undecidedCount = 0
+    var sharedOnlyCount = 0
+
+    /// - Parameters:
+    ///   - localDates: when each local entry was last written.
+    ///   - sharedDates: the same for the shared copy.
+    init(
+        local: FamilyPetSharePayload,
+        localDates: [UUID: Date],
+        shared: FamilyPetSharePayload,
+        sharedDates: [UUID: Date]
+    ) {
+        // Applying the shared copy writes all of its entries in one go, which
+        // dates them without the content being new. No entry is older than that,
+        // so these are the earliest dates, without a pause between them.
+        var lastBulkWrite = Date.distantPast
+        for date in localDates.filter({ sharedDates[$0.key] != nil }).values.sorted() {
+            guard lastBulkWrite == .distantPast || date.timeIntervalSince(lastBulkWrite) < 5 else { break }
+            lastBulkWrite = date
+        }
+        func isNewer(_ id: UUID) -> Bool? {
+            guard let localDate = localDates[id], let sharedDate = sharedDates[id] else { return nil }
+            if localDate <= sharedDate { return false }
+            return localDate > lastBulkWrite ? true : nil
+        }
+        func decide(_ id: UUID, isNewer: Bool?) -> Bool {
+            if isNewer == nil { undecidedCount += 1 }
+            return isNewer == true
+        }
+
+        // All weights of both sides stay. Where they differ, the newer pet wins.
+        let isPetNewer = !local.pet.isStoredEqually(as: shared.pet)
+            && decide(local.pet.id, isNewer: isNewer(local.pet.id))
+        var updatedPet = isPetNewer ? local.pet : shared.pet
+        let knownWeights = Set(updatedPet.sortedWeightEntries.map(\.id))
+        let addedWeights = (isPetNewer ? shared.pet : local.pet).sortedWeightEntries
+            .filter { !knownWeights.contains($0.id) }
+        if !addedWeights.isEmpty {
+            updatedPet.weightEntries = (updatedPet.sortedWeightEntries + addedWeights)
+                .sorted { $0.measuredAt < $1.measuredAt }
+            updatedPet.weightKilograms = updatedPet.sortedWeightEntries.last?.kilograms
+        }
+        if isPetNewer || !addedWeights.isEmpty { pet = updatedPet }
+
+        let localRecords = Dictionary(local.records.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        for sharedRecord in shared.records {
+            guard let record = localRecords[sharedRecord.id] else { sharedOnlyCount += 1; continue }
+            var content = record
+            content.attachments = []
+            var sharedContent = sharedRecord
+            sharedContent.attachments = []
+            if !content.isStoredEqually(as: sharedContent), decide(record.id, isNewer: isNewer(record.id)) {
+                records.append(content)
+            }
+        }
+
+        let localReminders = Dictionary(local.reminders.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        for sharedReminder in shared.reminders {
+            guard let reminder = localReminders[sharedReminder.id] else { sharedOnlyCount += 1; continue }
+            guard !reminder.isStoredEqually(as: sharedReminder) else { continue }
+            // A completion carries its own date.
+            let completedLater: Bool? = if FamilySharingService.isSameStoredDate(
+                reminder.lastCompletedAt, sharedReminder.lastCompletedAt
+            ) {
+                nil
+            } else {
+                (reminder.lastCompletedAt ?? .distantPast) > (sharedReminder.lastCompletedAt ?? .distantPast)
+            }
+            if decide(reminder.id, isNewer: completedLater ?? isNewer(reminder.id)) {
+                reminders.append(reminder)
+            }
+        }
+    }
+}
+
+private extension Encodable where Self: Decodable & Equatable {
+    /// Compares what the shared copy can hold: it stores no fractions of a second.
+    func isStoredEqually(as other: Self) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = .sortedKeys
+        guard let first = try? encoder.encode(self), let second = try? encoder.encode(other) else { return false }
+        return first == second
     }
 }
 
@@ -1372,7 +1467,12 @@ actor FamilySharingService {
         return codes
     }
 
-    func prepareOrUpdateShare(payload: FamilyPetSharePayload) async throws -> CKShare {
+    /// - Parameter localDates: when each entry of the payload was last written.
+    ///   Pass `nil` while this device may still lack data from iCloud.
+    func prepareOrUpdateShare(
+        payload: FamilyPetSharePayload,
+        localDates: [UUID: Date]? = nil
+    ) async throws -> CKShare {
         try payload.validate()
         let zoneID = Self.zoneID(for: payload.pet.id)
         try await ensureZone(zoneID)
@@ -1394,6 +1494,8 @@ actor FamilySharingService {
                 try await seedMissingStructuredRecords(payload: payload, zoneID: zoneID)
                 existingShare[RecordSchema.contentReady] = Int64(1) as CKRecordValue
                 needsSaving = true
+            } else if let localDates, !Self.hasInvitedParticipants(existingShare) {
+                try await realign(with: payload, localDates: localDates, zoneID: zoneID)
             }
             guard needsSaving else { return existingShare }
             let result = try await privateDatabase.modifyRecords(
@@ -2323,9 +2425,72 @@ actor FamilySharingService {
         return abs(first.timeIntervalSince(second)) < 1
     }
 
+    /// Brings a shared copy that nobody has joined up to date with the owner's
+    /// device before it is offered again.
+    private func realign(
+        with payload: FamilyPetSharePayload,
+        localDates: [UUID: Date],
+        zoneID: CKRecordZone.ID
+    ) async throws {
+        let zone = try await fetchZone(zoneID: zoneID, in: privateDatabase)
+        guard let shared = try await fetchPet(
+            zoneID: zoneID,
+            databaseScope: .ownerPrivate,
+            records: zone.records,
+            usesLegacyEntries: false
+        ) else { return }
+        let rootID = Self.rootRecordID(for: payload.pet.id, zoneID: zoneID)
+        var sharedDates: [UUID: Date] = [:]
+        sharedDates[payload.pet.id] = zone.records[rootID]?[RecordSchema.updatedAt] as? Date
+        for record in shared.records {
+            let id = Self.healthRecordID(for: record.id, zoneID: zoneID)
+            sharedDates[record.id] = zone.records[id]?[RecordSchema.updatedAt] as? Date
+        }
+        for reminder in shared.reminders {
+            let id = Self.reminderID(for: reminder.id, zoneID: zoneID)
+            sharedDates[reminder.id] = zone.records[id]?[RecordSchema.updatedAt] as? Date
+        }
+        let changes = FamilyShareRealignment(
+            local: payload,
+            localDates: localDates,
+            shared: shared.payload,
+            sharedDates: sharedDates
+        )
+        Logger(subsystem: "com.haoqianglyu.zoji", category: "FamilySharing").notice(
+            "Realigned before inviting: \(changes.records.count) records, \(changes.reminders.count) reminders, \(changes.undecidedCount) undecided, \(changes.sharedOnlyCount) only in the shared copy"
+        )
+
+        try await seedMissingStructuredRecords(payload: payload, zoneID: zoneID, updatesPet: false)
+        var saving: [CKRecord] = []
+        var temporaryURLs: [URL] = []
+        defer { removeTemporaryFiles(temporaryURLs) }
+        if let pet = changes.pet, let root = zone.records[rootID] {
+            let url = try makeTemporaryFile(data: encoder.encode(pet), extension: "json")
+            temporaryURLs.append(url)
+            root[RecordSchema.petAsset] = CKAsset(fileURL: url)
+            root[RecordSchema.petName] = pet.name as CKRecordValue
+            saving.append(root)
+        }
+        for record in changes.records {
+            guard let cloudRecord = zone.records[Self.healthRecordID(for: record.id, zoneID: zoneID)] else { continue }
+            cloudRecord[RecordSchema.bodyData] = try encoder.encode(record) as CKRecordValue
+            saving.append(cloudRecord)
+        }
+        for reminder in changes.reminders {
+            guard let cloudRecord = zone.records[Self.reminderID(for: reminder.id, zoneID: zoneID)] else { continue }
+            cloudRecord[RecordSchema.bodyData] = try encoder.encode(reminder) as CKRecordValue
+            saving.append(cloudRecord)
+        }
+        for record in saving { record[RecordSchema.updatedAt] = Date() as CKRecordValue }
+        for chunk in saving.chunked(maxCount: 100) {
+            try await saveRecords(chunk, deleting: [], in: privateDatabase, retryingConflicts: false)
+        }
+    }
+
     private func seedMissingStructuredRecords(
         payload: FamilyPetSharePayload,
-        zoneID: CKRecordZone.ID
+        zoneID: CKRecordZone.ID,
+        updatesPet: Bool = true
     ) async throws {
         let existing = try await fetchAllRecords(
             zoneID: zoneID,
@@ -2337,7 +2502,7 @@ actor FamilySharingService {
         defer { removeTemporaryFiles(temporaryURLs) }
         let rootID = Self.rootRecordID(for: payload.pet.id, zoneID: zoneID)
 
-        if let root = existing[rootID] {
+        if updatesPet, let root = existing[rootID] {
             let url = try makeTemporaryFile(data: encoder.encode(payload.pet), extension: "json")
             temporaryURLs.append(url)
             root[RecordSchema.petAsset] = CKAsset(fileURL: url)

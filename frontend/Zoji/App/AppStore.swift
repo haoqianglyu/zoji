@@ -172,6 +172,16 @@ final class AppStore {
         )
     }
 
+    /// `nil` until the first iCloud restore is complete, because this device may
+    /// not have the latest content yet.
+    func localUpdateDates(petID: UUID) async throws -> [UUID: Date]? {
+        guard InitialCloudRestore.isComplete, let petRepository, let healthRecordRepository, let reminderRepository
+        else { return nil }
+        return try await petRepository.updateDates(petID: petID)
+            .merging(healthRecordRepository.updateDates(petID: petID)) { $1 }
+            .merging(reminderRepository.updateDates(petID: petID)) { $1 }
+    }
+
     /// Refreshing needs only the pets. Reading all attachments of every pet
     /// here made each launch slower with every photo.
     func refreshFamily(_ familyStore: FamilySharingStore) async {
