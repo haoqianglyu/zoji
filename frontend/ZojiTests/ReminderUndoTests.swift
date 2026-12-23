@@ -1125,6 +1125,17 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertTrue(asks(4, .oneOff, nil))
     }
 
+    func testSameMomentMeansTheSameStoredSecond() {
+        func at(_ seconds: Double) -> Date { Date(timeIntervalSince1970: 1_800_000_000 + seconds) }
+        XCTAssertTrue(Date.isSameMoment(at(0), at(0.999)))
+        XCTAssertFalse(Date.isSameMoment(at(0.8), at(1)))
+        XCTAssertFalse(Date.isSameMoment(at(0), at(1)))
+        // Rounding noise around a whole second.
+        XCTAssertTrue(Date.isSameMoment(at(0.9999), at(1)))
+        XCTAssertTrue(Date.isSameMoment(nil, nil))
+        XCTAssertFalse(Date.isSameMoment(at(0), nil))
+    }
+
     func testAReminderIsWorkedOnOnceAtATime() {
         let id = UUID()
         XCTAssertTrue(ReminderActivity.shared.begin(id))
