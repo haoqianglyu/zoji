@@ -769,7 +769,7 @@ struct HomeView: View {
                 .accessibilityLabel(
                     isCompleted
                         ? ReminderText.spokenStatus(reminder)
-                        : String(localized: "查看提醒详情：\(reminder.title)", locale: L10n.locale)
+                        : String(localized: "查看提醒详情：\(L10n.dynamic(reminder.title))", locale: L10n.locale)
                 )
                 .reminderUndoAction(
                     reminder, sharedPet: selection.sharedPet, flow: completionFlow,
@@ -1714,11 +1714,11 @@ private struct CarePlanTemplatePickerView: View {
                     selectedStepIDs: selectedStepIDs
                 )
                 familyStore.selectPrivatePet()
-                resultTitle = "计划已创建"
+                resultTitle = L10n.string("计划已创建")
                 resultMessage = String(localized: "已添加 \(count) 项健康提醒。之后完成任一提醒时，会自动生成对应的健康记录。", locale: L10n.locale)
                 dismissAfterResult = true
             } catch {
-                resultTitle = "无法创建计划"
+                resultTitle = L10n.string("无法创建计划")
                 resultMessage = error.localizedDescription
                 dismissAfterResult = false
             }

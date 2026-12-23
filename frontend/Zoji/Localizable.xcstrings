@@ -2660,6 +2660,23 @@
         }
       }
     },
+    "家庭成员（一位）" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Family Member"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家庭成员"
+          }
+        }
+      }
+    },
     "家庭邀请" : {
       "localizations" : {
         "en" : {
@@ -2717,6 +2734,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Export Full Backup"
+          }
+        }
+      }
+    },
+    "导出失败：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export failed: %@"
+          }
+        }
+      }
+    },
+    "恢复失败：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore failed: %@"
+          }
+        }
+      }
+    },
+    "无法选择备份：%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not select the backup: %@"
+          }
+        }
+      }
+    },
+    "另有 %lld 个文件超出 9 个附件上限。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files left out because of the limit of 9 attachments: %lld."
           }
         }
       }
@@ -2928,6 +2985,16 @@
         }
       }
     },
+    "以下宠物暂时撤回失败：%@。请刷新后重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not remove access to these pets: %@. Refresh and try again."
+          }
+        }
+      }
+    },
     "已收藏" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3082,6 +3149,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Former Family Member"
+          }
+        }
+      }
+    },
+    "已合并恢复 %lld 只宠物、%lld 条记录和 %lld 个提醒。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restored and merged: %1$lld pets, %2$lld records, and %3$lld reminders."
           }
         }
       }
@@ -6003,6 +6080,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add reminders for feeding, fresh water, cage cleaning, or follow-up visits."
+          }
+        }
+      }
+    },
+    "病例附件.pdf" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medical attachment.pdf"
+          }
+        }
+      }
+    },
+    "病例图片.jpg" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medical image.jpg"
           }
         }
       }
