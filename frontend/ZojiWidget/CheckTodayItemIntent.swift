@@ -6,14 +6,14 @@ struct CheckTodayItemIntent: AppIntent {
     static let title: LocalizedStringResource = "勾掉今天要做的事"
     static let isDiscoverable = false
 
-    @Parameter(title: "提醒") var reminderID: String
+    @Parameter(title: "提醒") var itemID: String
 
     init() { }
 
-    init(reminderID: UUID) { self.reminderID = reminderID.uuidString }
+    init(itemID: String) { self.itemID = itemID }
 
     func perform() async throws -> some IntentResult {
-        if let id = UUID(uuidString: reminderID) { try TodayChecklistStore()?.toggle(id) }
+        try TodayChecklistStore()?.toggle(itemID)
         return .result()
     }
 }

@@ -21,16 +21,24 @@ struct TodayWidgetSync {
             let outcome = await completion.complete(
                 reminderID: check.reminderID, dueAt: check.dueAt, at: min(tappedAt, .completionTime())
             )
-            // A failed one stays ticked and is tried again next time.
+            // One that failed to save stays ticked and is tried again next time.
             if outcome != .failed { files.remove(check) }
         }
+    }
+
+    /// Everything at once, for the end of work done off screen.
+    func run() async {
+        await store.loadForBackgroundWork()
+        await completePendingChecks()
+        await writeChecklist()
     }
 
     func writeChecklist(now: Date = Date()) async {
         guard let files, store.hasLoadedEverything || !store.pets.isEmpty else { return }
         let checklist = Self.checklist(
             for: store.selectablePets(using: familyStore),
-            snapshots: await ReminderCompletionHistory.shared.all(),
+            snapshots: await ReminderCompletionHistory.shared.all()
+                .merging(store.recentCompletions) { _, latest in latest },
             theme: UserDefaults.standard.string(forKey: AppColorTheme.storageKey) ?? AppColorTheme.warm.rawValue,
             now: now
         )
@@ -59,7 +67,10 @@ struct TodayWidgetSync {
                     petName: item.pet.pet.name,
                     dueAt: item.isDone ? item.dueAt : item.reminder.dueAt,
                     canComplete: item.pet.canEdit,
-                    isDone: item.isDone
+                    isDone: item.isDone,
+                    nextDueAt: item.isDone
+                        ? (item.reminder.isEnabled ? item.reminder.dueAt : nil)
+                        : ReminderCompletionRule.nextDueAt(for: item.reminder, completedAt: now, calendar: calendar)
                 )
             }
         return TodayChecklist(writtenAt: now, theme: theme, items: Array(items), hasPets: !pets.isEmpty)
@@ -87,6 +98,7 @@ private struct TodayWidgetSyncing: ViewModifier {
         let pets: [String]
         let theme: AppColorTheme
         let isActive: Bool
+        let isLoaded: Bool
     }
 
     func body(content: Content) -> some View {
@@ -100,13 +112,22 @@ private struct TodayWidgetSyncing: ViewModifier {
                 if store.hasLoadedEverything { await sync.completePendingChecks() }
                 await sync.writeChecklist()
             }
+            .onChange(of: scenePhase) { _, phase in
+                // Someone who ticks a thing off and leaves at once.
+                guard phase == .background, !PersistenceController.isMarketingDemo else { return }
+                let time = BackgroundTime { }
+                Task {
+                    await TodayWidgetSync(store: store, familyStore: familyStore).writeChecklist()
+                    time.end()
+                }
+            }
     }
 
     private var watched: Watched {
         Watched(
             reminders: store.reminders + familyStore.sharedPets.flatMap(\.reminders),
             pets: store.activePets.map(\.name) + familyStore.sharedPets.map(\.pet.name),
-            theme: theme, isActive: scenePhase == .active
+            theme: theme, isActive: scenePhase == .active, isLoaded: store.isLoaded
         )
     }
 }

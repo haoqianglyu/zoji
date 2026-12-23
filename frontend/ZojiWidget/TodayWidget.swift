@@ -66,7 +66,7 @@ struct TodayWidgetView: View {
         case .outdated: message("arrow.clockwise", L10n.string("打开爪记更新"))
         case .empty: message("pawprint", L10n.string("今天没有要做的事"))
         case .items(let items):
-            if items.allSatisfy(\.isDone) {
+            if items.allSatisfy({ $0.isDone && !$0.isPending }) {
                 message("pawprint.fill", L10n.string("今天的都做完了"))
             } else {
                 list(items)
@@ -97,9 +97,9 @@ struct TodayWidgetView: View {
         let rest = open.count - shown.filter { !$0.isDone }.count
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("今天要做的事").lineLimit(1).minimumScaleFactor(0.8)
+                Text(open.isEmpty ? "今天的都做完了" : "今天要做的事").lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
-                if family != .systemSmall { remaining(open.count) }
+                if family != .systemSmall, !open.isEmpty { remaining(open.count) }
             }
             .font(.footnote.weight(.semibold))
             .foregroundStyle(theme.accentText)
@@ -118,7 +118,7 @@ struct TodayWidgetView: View {
 
     private func row(_ item: TodayChecklist.Item) -> some View {
         HStack(spacing: 8) {
-            Button(intent: CheckTodayItemIntent(reminderID: item.reminderID)) {
+            Button(intent: CheckTodayItemIntent(itemID: item.id)) {
                 ZStack {
                     if item.isDone {
                         Circle().fill(theme.accentFill)
@@ -137,6 +137,7 @@ struct TodayWidgetView: View {
             .disabled(!item.canComplete)
             .widgetAccentable()
             .accessibilityLabel(spokenLabel(item))
+            .privacySensitive()
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.title)
                     .font(.subheadline.weight(.semibold))

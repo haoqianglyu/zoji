@@ -11,8 +11,18 @@ struct TodayChecklist: Codable, Equatable, Sendable {
         /// Off for a pet this person may only look at.
         let canComplete: Bool
         var isDone = false
+        /// Ticked on the widget; the app has not recorded it yet.
+        var isPending = false
+        /// When it is due again once it has been done.
+        var nextDueAt: Date?
 
-        var id: UUID { reminderID }
+        var id: String { "\(reminderID.uuidString)-\(dueAt.timeIntervalSinceReferenceDate)" }
+
+        fileprivate func next() -> Self? {
+            nextDueAt.map {
+                Self(reminderID: reminderID, title: title, petName: petName, dueAt: $0, canComplete: canComplete)
+            }
+        }
     }
 
     let writtenAt: Date
@@ -30,14 +40,20 @@ struct TodayChecklist: Codable, Equatable, Sendable {
     /// the widget already filled in.
     func items(on date: Date, pending: [PendingCheck], calendar: Calendar = .current) -> [Item] {
         guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) else { return [] }
-        let isSameDay = calendar.isDate(writtenAt, inSameDayAs: date)
+        func check(_ item: Item) -> PendingCheck? {
+            pending.first { $0.reminderID == item.reminderID && $0.dueAt == item.dueAt }
+        }
         return items.compactMap { item in
             var item = item
-            if pending.contains(where: { $0.reminderID == item.reminderID && $0.dueAt == item.dueAt }) {
+            let doneAt = check(item)?.tappedAt ?? (item.isDone ? writtenAt : nil)
+            if let doneAt, !calendar.isDate(doneAt, inSameDayAs: date) {
+                // Yesterday's finished things make room for their next time.
+                guard let next = item.next() else { return nil }
+                item = next
+            }
+            if check(item) != nil {
                 item.isDone = true
-            } else if item.isDone, !isSameDay {
-                // Yesterday's finished things make room for today.
-                return nil
+                item.isPending = true
             }
             return item.dueAt < tomorrow || item.isDone ? item : nil
         }
@@ -97,8 +113,10 @@ struct TodayChecklistStore: Sendable {
 
     private var listURL: URL { folder.appendingPathComponent("checklist.json") }
     private var pendingFolder: URL { folder.appendingPathComponent("pending", isDirectory: true) }
-    private func pendingURL(_ reminderID: UUID) -> URL {
-        pendingFolder.appendingPathComponent("\(reminderID.uuidString).json")
+    private func pendingURL(_ reminderID: UUID, _ dueAt: Date) -> URL {
+        pendingFolder.appendingPathComponent(
+            "\(reminderID.uuidString)-\(Int(dueAt.timeIntervalSinceReferenceDate)).json"
+        )
     }
 
     func checklist() -> TodayChecklist? {
@@ -118,18 +136,19 @@ struct TodayChecklistStore: Sendable {
     }
 
     /// Ticks an item, or takes the tick back while the app has not seen it.
-    func toggle(_ reminderID: UUID, now: Date = Date()) throws {
-        if FileManager.default.fileExists(atPath: pendingURL(reminderID).path) {
-            try FileManager.default.removeItem(at: pendingURL(reminderID))
-            return
+    func toggle(_ itemID: String, now: Date = Date()) throws {
+        guard let item = checklist()?.items(on: now, pending: pending()).first(where: { $0.id == itemID }),
+              item.canComplete else { return }
+        let url = pendingURL(item.reminderID, item.dueAt)
+        if item.isPending {
+            try FileManager.default.removeItem(at: url)
+        } else if !item.isDone {
+            try write(PendingCheck(reminderID: item.reminderID, dueAt: item.dueAt, tappedAt: now), to: url)
         }
-        guard let item = checklist()?.items.first(where: { $0.reminderID == reminderID }),
-              item.canComplete, !item.isDone else { return }
-        try write(PendingCheck(reminderID: reminderID, dueAt: item.dueAt, tappedAt: now), to: pendingURL(reminderID))
     }
 
     func remove(_ check: PendingCheck) {
-        try? FileManager.default.removeItem(at: pendingURL(check.reminderID))
+        try? FileManager.default.removeItem(at: pendingURL(check.reminderID, check.dueAt))
     }
 
     private func write(_ value: some Encodable, to url: URL) throws {

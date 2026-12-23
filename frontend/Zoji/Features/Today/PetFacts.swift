@@ -11,7 +11,9 @@ struct LastTimeFact: Identifiable, Equatable {
         for pet: SelectedPet, limit: Int = 3, now: Date = Date(), calendar: Calendar = .current
     ) -> [Self] {
         var facts: [Self] = []
-        for record in pet.records where record.kind != .life && record.kind != .custom && record.occurredAt <= now {
+        // Something logged a moment ago is later than the page's own clock.
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        for record in pet.records where record.kind != .life && record.kind != .custom && record.occurredAt < tomorrow {
             guard !facts.contains(where: { $0.kind == record.kind }) else { continue }
             let next = pet.reminders
                 .first { $0.kind == record.kind && $0.dueAt > now }
@@ -42,11 +44,13 @@ struct PetFactsView: View {
     let pet: SelectedPet
     let now: Date
     let onOpenWeight: () -> Void
+    // Redraws the weight when the unit changes in settings.
+    @AppStorage(AppUnitSystem.storageKey) private var unitSystem = AppUnitSystem.system
 
     var body: some View {
         let facts = LastTimeFact.facts(for: pet, now: now)
         VStack(spacing: 10) {
-            Button(action: onOpenWeight) { weight }
+            Button(action: onOpenWeight) { weight.id(unitSystem) }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("查看体重记录")

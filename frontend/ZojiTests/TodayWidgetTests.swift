@@ -37,7 +37,7 @@ final class TodayWidgetTests: XCTestCase {
         let list = TodayWidgetSync.checklist(for: [shared], theme: "mint", now: at(0, 12))
         XCTAssertEqual(list.items.map(\.canComplete), [false])
         try files.save(list)
-        try files.toggle(item.id)
+        try files.toggle(id(item))
         XCTAssertTrue(files.pending().isEmpty)
     }
 
@@ -61,9 +61,45 @@ final class TodayWidgetTests: XCTestCase {
         let item = reminder(.feeding, "喂食", due: at(0))
         let list = TodayWidgetSync.checklist(for: [pet([item])], theme: "mint", now: at(0, 12))
         try files.save(list)
-        try files.toggle(item.id, now: at(0, 12))
+        try files.toggle(id(item), now: at(0, 12))
         XCTAssertEqual(list.items(on: at(0, 12), pending: files.pending()).map(\.isDone), [true])
-        try files.toggle(item.id)
+        try files.toggle(id(item))
+        XCTAssertTrue(files.pending().isEmpty)
+    }
+
+    /// Feeding is due again after midnight, whether it was ticked in the app or here.
+    func testDailyCareComesBackAfterMidnight() throws {
+        let item = reminder(.feeding, "喂食", due: at(0, 8))
+        let done = ReminderCompletionRule.complete(item, at: at(0, 9))
+        let snapshot = ReminderCompletionSnapshot(before: item, completed: done.reminder, record: done.record, tappedAt: at(0, 9))
+        let inApp = TodayWidgetSync.checklist(
+            for: [pet([done.reminder])], snapshots: [item.id: snapshot], theme: "mint", now: at(0, 12)
+        )
+        XCTAssertEqual(inApp.items(on: at(0, 13), pending: []).map(\.isDone), [true])
+        let next = inApp.items(on: at(1, 1), pending: [])
+        XCTAssertEqual(next.map(\.isDone), [false])
+        XCTAssertEqual(next.map(\.dueAt), [at(1, 8)])
+
+        try files.save(TodayWidgetSync.checklist(for: [pet([item])], theme: "mint", now: at(0, 7)))
+        try files.toggle(id(item), now: at(0, 9))
+        let list = try XCTUnwrap(files.checklist())
+        XCTAssertEqual(list.items(on: at(0, 10), pending: files.pending()).map(\.isDone), [true])
+        let morning = list.items(on: at(1, 1), pending: files.pending())
+        XCTAssertEqual(morning.map(\.isDone), [false])
+        // Both days can be ticked before the app is opened again.
+        try files.toggle(morning[0].id, now: at(1, 6))
+        XCTAssertEqual(files.pending().map(\.dueAt), [at(0, 8), at(1, 8)])
+    }
+
+    func testTwoTickedDaysBecomeTwoRecords() async throws {
+        let item = reminder(.feeding, "喂食", due: at(-1, 8))
+        let store = makeStore([item])
+        try files.save(TodayWidgetSync.checklist(for: [pet([item])], theme: "mint", now: at(-1, 7)))
+        try files.toggle(id(item), now: at(-1, 9))
+        try files.toggle(XCTUnwrap(files.checklist()).items(on: at(0, 0), pending: files.pending())[0].id, now: at(0, 0))
+        await sync(store).completePendingChecks()
+        XCTAssertEqual(store.records.count, 2)
+        XCTAssertEqual(store.reminders[0].dueAt, at(1, 8))
         XCTAssertTrue(files.pending().isEmpty)
     }
 
@@ -73,7 +109,7 @@ final class TodayWidgetTests: XCTestCase {
         let item = reminder(.feeding, "喂食", due: at(-1, 8))
         let store = makeStore([item])
         try files.save(TodayWidgetSync.checklist(for: [pet([item])], theme: "mint", now: at(-1, 9)))
-        try files.toggle(item.id, now: at(-1, 9))
+        try files.toggle(id(item), now: at(-1, 9))
         await sync(store).completePendingChecks()
         XCTAssertEqual(store.records.map(\.occurredAt), [at(-1, 9)])
         XCTAssertEqual(store.reminders[0].dueAt, at(0, 8))
@@ -87,7 +123,7 @@ final class TodayWidgetTests: XCTestCase {
         let item = reminder(.feeding, "喂食", due: at(-1, 8))
         let store = makeStore([item])
         try files.save(TodayWidgetSync.checklist(for: [pet([item])], theme: "mint", now: at(-1, 9)))
-        try files.toggle(item.id, now: at(-1, 9))
+        try files.toggle(id(item), now: at(-1, 9))
         _ = try await store.completeReminder(id: item.id)
         await sync(store).completePendingChecks()
         XCTAssertEqual(store.records.count, 1)
@@ -95,6 +131,10 @@ final class TodayWidgetTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    private func id(_ reminder: ReminderItem) -> String {
+        "\(reminder.id.uuidString)-\(reminder.dueAt.timeIntervalSinceReferenceDate)"
+    }
 
     private func ids(_ state: TodayChecklistState) -> [UUID] {
         if case .items(let items) = state.content { items.map(\.reminderID) } else { [] }

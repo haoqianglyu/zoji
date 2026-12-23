@@ -63,10 +63,9 @@ struct VetSummary {
                 .filter { kinds.contains($0.kind) && $0.occurredAt >= start && $0.occurredAt <= now }
                 .sorted { $0.occurredAt > $1.occurredAt }
                 .map { record in
-                    let isWritten = record.notes != nil && record.notes == record.localizedNotes
-                    return Line(
+                    Line(
                         id: record.id, title: L10n.dynamic(record.title), detail: record.providerName,
-                        notes: includesNotes && isWritten ? record.notes : nil, date: record.occurredAt,
+                        notes: includesNotes && !record.hasGeneratedNotes ? record.notes : nil, date: record.occurredAt,
                         timeZoneIdentifier: record.timeZoneIdentifier
                     )
                 }

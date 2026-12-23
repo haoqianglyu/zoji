@@ -74,7 +74,7 @@ final class ReminderActionTests: XCTestCase {
             let store = AppStore(selectedPetID: nil, pets: [], reminders: [], records: [], hospitals: [])
             let completion = RemoteReminderCompletion(store: store, familyStore: family)
             let outcome = await completion.complete(reminderID: reminder.id, dueAt: reminder.dueAt)
-            XCTAssertEqual(outcome, role == .editor ? .completed : .failed)
+            XCTAssertEqual(outcome, role == .editor ? .completed : .notAllowed)
             XCTAssertEqual(family.sharedPets[0].records.count, role == .editor ? 1 : 0)
         }
     }
@@ -88,6 +88,22 @@ final class ReminderActionTests: XCTestCase {
         XCTAssertTrue(env.store.records.isEmpty)
     }
 
+    /// The app was reading its data when the button was tapped.
+    func testACompletionDuringALoadIsNotOverwritten() async throws {
+        let reminder = makeReminder(at(0, 8))
+        let reminders = SlowReminderRepository(reminder)
+        let store = AppStore(
+            selectedPetID: pet.id, pets: [pet], reminders: [reminder], records: [], hospitals: [],
+            reminderRepository: reminders, completionHistory: ReminderCompletionHistory(directory: directory)
+        )
+        async let load: Void = store.loadPersistedRemindersIfNeeded()
+        try await Task.sleep(for: .milliseconds(30))
+        _ = try await store.completeReminder(id: reminder.id)
+        await load
+        XCTAssertNotNil(store.reminders[0].lastCompletedAt)
+        XCTAssertEqual(store.reminders[0].dueAt, at(1, 8))
+    }
+
     // MARK: Later
 
     func testSnoozeWaitsAnHourOrUntilMorning() {
@@ -95,6 +111,10 @@ final class ReminderActionTests: XCTestCase {
         XCTAssertEqual(ReminderSnooze.alertDate(from: at(0, 20).addingTimeInterval(59 * 60)), at(0, 21).addingTimeInterval(59 * 60))
         XCTAssertEqual(ReminderSnooze.alertDate(from: at(0, 21)), at(1, 9))
         XCTAssertEqual(ReminderSnooze.alertDate(from: at(0, 23)), at(1, 9))
+        XCTAssertEqual(ReminderSnooze.alertDate(from: at(1, 0).addingTimeInterval(30 * 60)), at(1, 9))
+        // The button that said "tomorrow morning" always means it.
+        XCTAssertEqual(ReminderSnooze.alertDate(from: at(1, 8), untilMorning: true), at(1, 9))
+        XCTAssertEqual(ReminderSnooze.alertDate(from: at(0, 20), untilMorning: true), at(1, 9))
     }
 
     func testSnoozeKeepsTheDueDateAndIsForgottenOnceDone() async {
@@ -199,6 +219,22 @@ private struct BrokenRecordRepository: HealthRecordRepository {
     func record(id: UUID) async throws -> HealthRecord? { nil }
     func save(_ record: HealthRecord) async throws { throw CocoaError(.fileWriteUnknown) }
     func delete(recordID: UUID) async throws { }
+    func deleteAll(petID: UUID) async throws { }
+    func purgeLegacySoftDeletedEntities() async throws { }
+}
+
+private actor SlowReminderRepository: ReminderRepository {
+    private var item: ReminderItem
+
+    init(_ item: ReminderItem) { self.item = item }
+
+    func listReminders(petID: UUID) async throws -> [ReminderItem] {
+        let read = item
+        try await Task.sleep(for: .milliseconds(120))
+        return [read]
+    }
+    func save(_ reminder: ReminderItem) async throws { item = reminder }
+    func delete(reminderID: UUID) async throws { }
     func deleteAll(petID: UUID) async throws { }
     func purgeLegacySoftDeletedEntities() async throws { }
 }

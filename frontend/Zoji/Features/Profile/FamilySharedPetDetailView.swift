@@ -68,6 +68,14 @@ struct FamilySharedPetDetailView: View {
             }
 
             Section {
+                NavigationLink {
+                    VetSummaryView(pet: .shared(sharedPet))
+                } label: {
+                    Label("给医生看", systemImage: "stethoscope")
+                }
+            }
+
+            Section {
                 if sharedPet.caregivers.isEmpty {
                     Text("Apple 暂未提供其他成员的显示信息。")
                         .foregroundStyle(.secondary)

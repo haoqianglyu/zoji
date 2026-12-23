@@ -97,16 +97,21 @@ struct ReminderSnooze: Codable, Equatable, Sendable {
     static let eveningHour = 21
     static let morningHour = 9
 
+    /// From nine at night until seven in the morning.
     static func isEvening(_ date: Date, calendar: Calendar = .current) -> Bool {
-        calendar.component(.hour, from: date) >= eveningHour
+        let hour = calendar.component(.hour, from: date)
+        return hour >= eveningHour || hour < 7
     }
 
-    /// An hour from now, or tomorrow at nine once it is late.
-    static func alertDate(from now: Date, calendar: Calendar = .current) -> Date {
+    /// An hour from now, or the next morning at nine once it is late.
+    static func alertDate(
+        from now: Date, untilMorning: Bool = false, calendar: Calendar = .current
+    ) -> Date {
         let later = now.addingTimeInterval(60 * 60)
-        guard isEvening(now, calendar: calendar),
-              let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) else { return later }
-        return calendar.date(bySettingHour: morningHour, minute: 0, second: 0, of: tomorrow) ?? later
+        guard untilMorning || isEvening(now, calendar: calendar) else { return later }
+        return calendar.nextDate(
+            after: now, matching: DateComponents(hour: morningHour, minute: 0), matchingPolicy: .nextTime
+        ) ?? later
     }
 }
 
