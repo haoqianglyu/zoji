@@ -730,7 +730,10 @@ final class AppStore {
         )
 
         try await healthRecordRepository?.save(record)
-        records[index] = Self.withoutAttachmentData(record)
+        // The list may have changed while the record was read and saved.
+        if let index = records.firstIndex(where: { $0.id == id }) {
+            records[index] = Self.withoutAttachmentData(record)
+        }
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: record.petID) {
             await enqueueFamilyChange(.save(record, replacing: originalRecord, at: location))
         }
