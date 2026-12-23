@@ -86,8 +86,9 @@ struct TodayItem: Identifiable {
         case ..<0:
             return String(localized: "已逾期 \(-days) 天", locale: L10n.locale)
         case 0:
-            return reminder.scheduleType == .intervalDays && reminder.intervalValue == 1
+            let day = reminder.scheduleType == .intervalDays && reminder.intervalValue == 1
                 ? L10n.string("每天") : L10n.string("今天")
+            return "\(day) · \(Self.time(dueAt))"
         case 1:
             return "\(L10n.string("明天")) · \(ReminderText.day(dueAt, now: now))"
         default:
@@ -95,11 +96,24 @@ struct TodayItem: Identifiable {
         }
     }
 
+    /// "09:00 · 每 30 天"; for something done, when it is due next.
+    func schedule() -> String {
+        let when = isDone
+            ? ReminderText.next(reminder)
+            : Self.time(dueAt)
+        let repeats = reminder.scheduleType == .oneOff ? nil : ReminderRepeatOption.displayName(for: reminder)
+        return [when, repeats].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private static func time(_ date: Date) -> String {
+        L10n.date(date, dateStyle: .omitted, timeStyle: .shortened)
+    }
+
     func spokenLabel(now: Date = Date()) -> String {
         [
             L10n.dynamic(reminder.title), pet.pet.name,
             isDone ? nil : L10n.string("未完成"),
-            status(now: now),
+            status(now: now), schedule(),
             pet.canEdit ? nil : L10n.string("仅查看")
         ]
         .compactMap { $0 }

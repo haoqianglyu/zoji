@@ -483,15 +483,14 @@ struct HealthRecord: Identifiable, Hashable, Codable, Sendable {
         return RegionalFormat.validatedCurrencyCode(currencyCode) ?? "XXX"
     }
 
+    /// Written by completing a reminder, in this version's words or an older one's.
+    var hasGeneratedNotes: Bool {
+        [Self.reminderCompletionNoteMarker, "由健康提醒完成后自动生成。", "由家庭共享提醒完成后自动生成。"]
+            .contains(notes)
+    }
+
     var localizedNotes: String? {
-        switch notes {
-        case Self.reminderCompletionNoteMarker,
-             "由健康提醒完成后自动生成。",
-             "由家庭共享提醒完成后自动生成。":
-            L10n.string("由健康提醒完成后自动生成。")
-        default:
-            notes
-        }
+        hasGeneratedNotes ? L10n.string("由健康提醒完成后自动生成。") : notes
     }
 
     func occurrenceYear(fallbackCalendar: Calendar = .autoupdatingCurrent) -> Int {

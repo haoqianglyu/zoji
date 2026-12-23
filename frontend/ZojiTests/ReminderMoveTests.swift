@@ -91,6 +91,20 @@ final class ReminderMoveTests: XCTestCase {
         }
     }
 
+    func testARecordOfAnotherReminderIsNeverTaken() {
+        let case_ = makeCase()
+        var other = case_.record
+        other.title = "体外驱虫"
+        let plan = ReminderUndoPlan(
+            reminder: case_.completed, records: [other], reminders: [case_.completed], snapshot: nil
+        )
+        XCTAssertNil(plan?.record)
+        let both = ReminderUndoPlan(
+            reminder: case_.completed, records: [other, case_.record], reminders: [case_.completed], snapshot: nil
+        )
+        XCTAssertEqual(both?.record?.id, case_.record.id)
+    }
+
     func testADateEditedAfterCompletingSurvivesMovingAndUndoing() throws {
         let case_ = makeCase()
         var edited = case_.completed

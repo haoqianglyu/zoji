@@ -88,6 +88,57 @@ final class TodayTests: XCTestCase {
         XCTAssertTrue(item.spokenLabel(now: now).contains(L10n.string("仅查看")))
     }
 
+    func testRowsSayWhenAndHowOften() {
+        let morning = reminder(bird, due: at(0, hour: 8), every: 1), evening = reminder(bird, due: at(0, hour: 18), every: 1)
+        let items = TodayItem.all(for: [pet(bird, [morning, evening])], now: now)
+        XCTAssertNotEqual(items[0].status(now: now), items[1].status(now: now))
+        XCTAssertTrue(items[0].spokenLabel(now: now).contains(ReminderRepeatOption.displayName(for: morning)))
+    }
+
+    /// The page must be right at once, before anything is written to disk.
+    func testATickedRowIsKnownWithoutTheHistoryOnDisk() async throws {
+        let overdue = reminder(cat, due: at(-2))
+        let store = makeStore(overdue)
+        _ = try await store.completeReminder(id: overdue.id)
+        XCTAssertEqual(store.recentCompletions[overdue.id]?.before, overdue)
+        let loaded = await store.reminderUndoPlan(for: overdue.id)
+        try await store.changeReminderCompletion(XCTUnwrap(loaded), to: ReminderCompletionRule.completionTime(on: at(-1)))
+        let item = TodayItem.all(for: [pet(cat, store.reminders)], snapshots: store.recentCompletions)[0]
+        XCTAssertTrue(item.isDone)
+        XCTAssertEqual(item.dueAt, overdue.dueAt)
+    }
+
+    func testAnUnfinishedLogSurvivesANotification() {
+        let navigation = AppNavigation()
+        let form = QuickLogForm(pet: pet(cat, []), kind: .record(.vaccine))
+        navigation.quickLog = form
+        form.notes = "写到一半"
+        navigation.open(ReminderNotificationRoute(reminderID: UUID(), petID: UUID()))
+        XCTAssertNotNil(navigation.quickLog)
+        form.notes = ""
+        navigation.open(ReminderNotificationRoute(reminderID: UUID(), petID: UUID()))
+        XCTAssertNil(navigation.quickLog)
+    }
+
+    func testArchivingTheLastOwnPetStillShowsSharedOnes() {
+        let shared = FamilySharedPet(
+            location: FamilyShareLocation(zoneName: "z", zoneOwnerName: "o", databaseScope: .shared),
+            ownerName: "o", role: .editor, payload: FamilyPetSharePayload(pet: bird, records: [], reminders: [])
+        )
+        let family = FamilySharingStore(restoredSharedPets: [shared])
+        family.selectPrivatePet()
+        let store = AppStore(selectedPetID: nil, pets: [], reminders: [], records: [], hospitals: [])
+        XCTAssertEqual(store.selectedPet(using: family)?.pet.id, bird.id)
+    }
+
+    func testSomethingLoggedJustNowCountsAsToday() {
+        let old = record(cat, .externalDeworming, -30)
+        var fresh = record(cat, .externalDeworming, 0)
+        fresh.occurredAt = now.addingTimeInterval(120)
+        let facts = LastTimeFact.facts(for: .local(pet: cat, records: [old, fresh], reminders: []), now: now)
+        XCTAssertEqual(facts[0].lastAt, fresh.occurredAt)
+    }
+
     // MARK: Facts and timeline
 
     func testLastTimeFactsUseTheNewestRecordPerKind() {

@@ -39,6 +39,9 @@ final class AppStore {
     var reminderPersistenceMessage: String?
     var notificationPermissionMessage: String?
     var initialCloudRestorePhase = InitialCloudRestorePhase.idle
+    /// Completions made since launch, known the moment a circle is tapped. The
+    /// history on disk has the same a little later.
+    private(set) var recentCompletions: [UUID: ReminderCompletionSnapshot] = [:]
 
     @ObservationIgnored private let petRepository: (any PetRepository)?
     @ObservationIgnored private let healthRecordRepository: (any HealthRecordRepository)?
@@ -92,7 +95,10 @@ final class AppStore {
            sharedPet.pet.isActiveProfile {
             return .shared(sharedPet)
         }
-        guard let selectedPet else { return nil }
+        guard let selectedPet else {
+            // The chosen pet was archived or left; never hide the others.
+            return selectablePets(using: familyStore).first
+        }
         return localSelection(for: selectedPet)
     }
 
@@ -824,6 +830,10 @@ final class AppStore {
         let completionRecord = outcome.record
 
         // Optimistically update the UI so the completion action feels immediate.
+        let snapshot = ReminderCompletionSnapshot(
+            before: originalReminder, completed: reminder, record: completionRecord
+        )
+        recentCompletions[id] = snapshot
         reminders[index] = reminder
         var didPersistCompletionRecord = false
         do {
@@ -840,11 +850,7 @@ final class AppStore {
             throw error
         }
         records.append(completionRecord)
-        await completionHistory.remember(ReminderCompletionSnapshot(
-            before: originalReminder,
-            completed: reminder,
-            record: completionRecord
-        ))
+        await completionHistory.remember(snapshot)
         if reminder.isEnabled {
             await scheduleNotifications(for: reminder, requestingAuthorization: false)
         } else {
@@ -873,6 +879,7 @@ final class AppStore {
         let original = reminders[index]
         let move = try plan.moving(original, to: completedAt)
         let changed = move.reminder
+        recentCompletions[changed.id] = move.snapshot
         reminders[index] = changed
 
         var movedRecord: HealthRecord?

@@ -103,6 +103,7 @@
 		98AC7E1C9E5B4D67C1294D01 /* ReminderActionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 527D168FBCEDA7108968D430 /* ReminderActionHandler.swift */; };
 		F8C3F9394BF287DB1601C7C0 /* ReminderNotificationContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C994FDCE57F8CA76D9237D6C /* ReminderNotificationContent.swift */; };
 		7A1E4D9BEDF207E0F17B3D60 /* ReminderActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */; };
+		AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD8C78DEE2673C557F41766 /* AppAlerts.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -222,6 +223,7 @@
 		527D168FBCEDA7108968D430 /* ReminderActionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderActionHandler.swift; sourceTree = "<group>"; };
 		C994FDCE57F8CA76D9237D6C /* ReminderNotificationContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderNotificationContent.swift; sourceTree = "<group>"; };
 		9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderActionTests.swift; sourceTree = "<group>"; };
+		DAD8C78DEE2673C557F41766 /* AppAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAlerts.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -303,6 +305,7 @@
 				F10000000000000000000002 /* RootTabView.swift */,
 				F10000000000000000000003 /* AppStore.swift */,
 				D41C62264EF032C4FC68E935 /* AppNavigation.swift */,
+				DAD8C78DEE2673C557F41766 /* AppAlerts.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -771,6 +774,7 @@
 				4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */,
 				98AC7E1C9E5B4D67C1294D01 /* ReminderActionHandler.swift in Sources */,
 				F8C3F9394BF287DB1601C7C0 /* ReminderNotificationContent.swift in Sources */,
+				AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

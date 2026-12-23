@@ -86,14 +86,17 @@ final class VetSummaryTests: XCTestCase {
         var ticked = record(cat, .medication, days: -2)
         ticked.notes = HealthRecord.reminderCompletionNoteMarker
 
-        let plain = VetSummary(pet: cat, records: [visit, ticked], now: now)
+        var older = record(cat, .medication, days: -4)
+        older.notes = "由健康提醒完成后自动生成。"
+
+        let plain = VetSummary(pet: cat, records: [visit, ticked, older], now: now)
         XCTAssertTrue(plain.sections.flatMap(\.lines).allSatisfy { $0.notes == nil })
         let text = try pdfText(plain)
         XCTAssertTrue(text.contains("安心宠物医院"))
         XCTAssertFalse(text.contains("私人备注XYZ"))
         XCTAssertFalse(text.contains("987"))
 
-        let withNotes = VetSummary(pet: cat, records: [visit, ticked], includesNotes: true, now: now)
+        let withNotes = VetSummary(pet: cat, records: [visit, ticked, older], includesNotes: true, now: now)
         XCTAssertEqual(withNotes.sections.flatMap(\.lines).compactMap(\.notes), ["私人备注XYZ"])
         let noted = try pdfText(withNotes)
         XCTAssertTrue(noted.contains("私人备注XYZ"))
@@ -119,6 +122,9 @@ final class VetSummaryTests: XCTestCase {
         let document = try XCTUnwrap(PDFDocument(data: VetSummaryPDF(
             summary: VetSummary(pet: cat, records: many, includesNotes: true, now: now)
         ).data()))
+        var wordy = record(cat, .medicalVisit, days: -1)
+        wordy.title = String(repeating: "长", count: 2_000) + "END"
+        XCTAssertTrue(try pdfText(VetSummary(pet: cat, records: [wordy], now: now)).contains("END"))
         XCTAssertGreaterThan(document.pageCount, 3)
         XCTAssertTrue(plain(document.string).contains("199"))
     }

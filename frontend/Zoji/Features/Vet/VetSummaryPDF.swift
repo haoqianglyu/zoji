@@ -50,7 +50,7 @@ struct VetSummaryPDF: Transferable {
             for section in summary.sections {
                 cursor.space(14)
                 // Keep a heading together with its first line.
-                cursor.reserve(60)
+                cursor.reserve(section.kind == .weight && summary.showsWeightCurve ? 140 : 60)
                 cursor.draw(summary.title(of: section.kind), font: .systemFont(ofSize: 14, weight: .semibold))
                 cursor.rule()
                 if section.lines.isEmpty {
@@ -132,6 +132,15 @@ struct VetSummaryPDF: Transferable {
         mutating func drawLine(_ line: VetSummary.Line) {
             let title = line.detail.map { "\(line.title)（\($0)）" } ?? line.title
             let dateWidth: CGFloat = 120
+            // Longer than any real title: set it like a note, so nothing is cut off.
+            if title.count > 200 {
+                draw(line.day, font: .systemFont(ofSize: 11), color: VetSummaryPDF.gray)
+                draw(title, font: .systemFont(ofSize: 11.5, weight: .medium))
+                if let notes = line.notes {
+                    draw(notes, font: .systemFont(ofSize: 10), color: VetSummaryPDF.gray, indent: 12)
+                }
+                return
+            }
             let titleText = text(title, font: .systemFont(ofSize: 11.5, weight: .medium), color: VetSummaryPDF.ink)
             let box = titleText.boundingRect(
                 with: CGSize(width: width - dateWidth, height: 400), options: .usesLineFragmentOrigin, context: nil

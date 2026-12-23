@@ -10,6 +10,7 @@ struct AppRootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppPrivacyConsent.storageKey) private var hasPrivacyConsent = false
     @AppStorage(InitialCloudRestore.storageKey) private var hasCompletedInitialCloudRestore = false
+    @State private var navigation = AppNavigation()
     @State private var shareAcceptance = FamilyShareAcceptanceState.shared
     @State private var shareAcceptanceError: String?
     @State private var initialCloudRestoreTask: Task<Void, Never>?
@@ -23,6 +24,7 @@ struct AppRootView: View {
                 }
             } else {
                 RootTabView()
+                    .environment(navigation)
                     .task {
                         if hasCompletedInitialCloudRestore {
                             await reloadDataAndSharedSnapshots()
@@ -92,20 +94,6 @@ struct AppRootView: View {
             Button("知道了", role: .cancel) { }
         } message: {
             Text(shareAcceptanceError ?? "请稍后重试。")
-        }
-        .alert("家庭共享动态", isPresented: Binding(
-            get: { familyStore.pendingActivity != nil },
-            set: { isPresented in
-                if !isPresented {
-                    Task { await familyStore.acknowledgeActivities() }
-                }
-            }
-        )) {
-            Button("知道了") {
-                Task { await familyStore.acknowledgeActivities() }
-            }
-        } message: {
-            Text(familyStore.pendingActivity?.message ?? "家庭共享成员已发生变化。")
         }
     }
 

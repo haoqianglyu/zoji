@@ -144,7 +144,11 @@ struct ReminderUndoPlan: Hashable, Sendable {
             recordWasEdited = record.map { !$0.hasSameContent(as: snapshot.record) } ?? false
         } else {
             completed = reminder
-            let created = petRecords.first { Date.isSameMoment($0.occurredAt, completedAt) }
+            // Two reminders can be completed within the same second. A record that
+            // plainly belongs to another one is never touched.
+            let candidates = petRecords.filter { Date.isSameMoment($0.occurredAt, completedAt) }
+            let created = candidates.first { $0.kind == reminder.kind && $0.title == reminder.title }
+                ?? candidates.first { !$0.isUntouchedReminderCompletion && $0.kind == reminder.kind }
             record = created
             recordWasEdited = created.map {
                 !$0.isUntouchedReminderCompletion || $0.title != reminder.title || $0.kind != reminder.kind
