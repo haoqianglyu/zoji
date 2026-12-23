@@ -97,7 +97,7 @@ struct FamilySharingView: View {
                 } header: {
                     Text("家人分享给我")
                 } footer: {
-                    Text("共享档案会出现在首页和记录页；有编辑权限时，家人的修改会同步到同一份 iCloud 数据。")
+                    Text("共享档案会出现在今天和记录页；有编辑权限时，家人的修改会同步到同一份 iCloud 数据。")
                 }
             }
 

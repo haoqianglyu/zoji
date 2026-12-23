@@ -11,6 +11,7 @@ struct ZojiApp: App {
     @AppStorage(AppColorTheme.storageKey) private var colorTheme = AppColorTheme.warm
 
     init() {
+        MovedNotice.prepare()
         let persistenceController = PersistenceController.shared
         self.persistenceController = persistenceController
         #if DEBUG

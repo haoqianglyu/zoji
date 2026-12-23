@@ -251,12 +251,16 @@ enum SelectedPet: Identifiable {
         return records.sorted { $0.occurredAt > $1.occurredAt }
     }
 
-    var reminders: [ReminderItem] {
-        let reminders = switch self {
+    /// Including one-off reminders that are already done.
+    var allReminders: [ReminderItem] {
+        switch self {
         case .local(_, _, let reminders): reminders
         case .shared(let sharedPet): sharedPet.reminders
         }
-        return reminders
+    }
+
+    var reminders: [ReminderItem] {
+        allReminders
             .filter(\.isEnabled)
             .sorted { $0.dueAt < $1.dueAt }
     }

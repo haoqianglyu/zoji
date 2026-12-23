@@ -198,37 +198,6 @@ final class PersistenceRepositoryTests: XCTestCase {
         XCTAssertEqual(store.selectablePets(using: familyStore).map(\.id), [.local(active.id)])
     }
 
-    @MainActor
-    func testCrossPetReminderOverviewIncludesOnlyOverdueAndNextSevenDays() {
-        let now = Date()
-        let firstPet = Pet(id: UUID(), name: "团子", species: .cat)
-        let secondPet = Pet(id: UUID(), name: "布布", species: .dog)
-        let overdue = ReminderItem(
-            id: UUID(), petID: firstPet.id, title: "复诊", kind: .medicalVisit,
-            dueAt: now.addingTimeInterval(-3_600)
-        )
-        let upcoming = ReminderItem(
-            id: UUID(), petID: secondPet.id, title: "驱虫", kind: .internalDeworming,
-            dueAt: now.addingTimeInterval(6 * 86_400)
-        )
-        let later = ReminderItem(
-            id: UUID(), petID: firstPet.id, title: "体检", kind: .medicalVisit,
-            dueAt: now.addingTimeInterval(8 * 86_400)
-        )
-        let disabled = ReminderItem(
-            id: UUID(), petID: secondPet.id, title: "停用", kind: .custom,
-            dueAt: now, isEnabled: false
-        )
-        let selections: [SelectedPet] = [
-            .local(pet: firstPet, records: [], reminders: [overdue, later]),
-            .local(pet: secondPet, records: [], reminders: [upcoming, disabled]),
-        ]
-
-        let entries = CrossPetReminderEntry.visibleEntries(from: selections, now: now)
-
-        XCTAssertEqual(Set(entries.map(\.reminder.id)), Set([overdue.id, upcoming.id]))
-    }
-
     func testHealthRecordRepositoryPreservesImageAndPDFThenRemovesDeletedAttachment() async throws {
         let container = try makeContainer()
         let repository = SwiftDataHealthRecordRepository(modelContainer: container)

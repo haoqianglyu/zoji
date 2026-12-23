@@ -100,7 +100,7 @@ struct PetManagementView: View {
                     } header: {
                         Text("日常档案")
                     } footer: {
-                        Text("日常档案会出现在首页、记录和提醒的宠物切换器中。")
+                        Text("日常档案会出现在今天和记录页顶上那一排头像里。")
                     }
                 }
 

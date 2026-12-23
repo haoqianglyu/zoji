@@ -27,16 +27,20 @@ enum ReminderText {
     }
 
     /// "今天", "昨天", "前天", or the date.
-    static func loggedDay(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+    static func loggedDay(
+        _ date: Date, midSentence: Bool = false, now: Date = Date(), calendar: Calendar = .current
+    ) -> String {
         let days = calendar.dateComponents(
             [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
         ).day ?? 0
-        return switch days {
-        case ...0: L10n.string("今天")
-        case 1: L10n.string("昨天")
-        case 2: L10n.string("前天")
-        default: day(date, now: now)
+        let name: String
+        switch days {
+        case ...0: name = L10n.string("今天")
+        case 1: name = L10n.string("昨天")
+        case 2: name = L10n.string("前天")
+        default: return day(date, now: now)
         }
+        return midSentence ? name.lowercased(with: L10n.locale) : name
     }
 
     static func next(_ reminder: ReminderItem, includesRepeat: Bool = false) -> String? {
