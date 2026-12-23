@@ -9555,6 +9555,40 @@
         }
       }
     },
+    "undo.banner.recordKept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminder undone. A family member just changed the record, so it was kept"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提醒已撤回。家人刚改过那条记录，记录保留了"
+          }
+        }
+      }
+    },
+    "undo.error.ambiguousRecord" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It isn’t clear which record this completion created, so nothing was undone. You can delete the extra record and set the reminder’s date yourself."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分不清哪条记录是这次完成留下的，所以没有撤回。可以在记录里删掉多出的那条，再改回提醒日期。"
+          }
+        }
+      }
+    },
     "undo.error.noLongerLatest" : {
       "extractionState" : "manual",
       "localizations" : {

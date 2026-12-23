@@ -891,6 +891,7 @@ final class AppStore {
     /// family's copy follows once it has been checked for later changes.
     @discardableResult
     func undoReminderCompletion(_ plan: ReminderUndoPlan, deletingRecord: Bool) async throws -> ReminderItem {
+        guard !plan.recordIsAmbiguous else { throw ReminderUndoError.ambiguousRecord }
         guard let index = reminders.firstIndex(where: { $0.id == plan.completed.id }),
               let restored = ReminderUndo.restoring(
                   reminders[index],

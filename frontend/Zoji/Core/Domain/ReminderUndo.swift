@@ -88,6 +88,8 @@ actor ReminderCompletionHistory {
 enum ReminderUndoError: LocalizedError, Equatable {
     /// Already undone, or completed again in the meantime.
     case noLongerLatest
+    /// Several records could belong to the completion.
+    case ambiguousRecord
     /// The record changed while the user was deciding, so they are asked anew.
     case recordChanged
     /// Only the person who completed it and the pet's owner may undo.
@@ -96,6 +98,7 @@ enum ReminderUndoError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .noLongerLatest: L10n.string("undo.error.noLongerLatest")
+        case .ambiguousRecord: L10n.string("undo.error.ambiguousRecord")
         case .recordChanged: L10n.string("undo.error.recordChanged")
         case .notAllowed: L10n.string("undo.shared.notAllowed")
         }
@@ -122,6 +125,9 @@ struct ReminderUndoPlan: Hashable, Sendable {
     let recordWasEdited: Bool
     /// Another reminder was created from the record, so it has to stay.
     let recordIsReferenced: Bool
+    /// More than one record could be the one this completion wrote. Undo is
+    /// refused rather than guessing.
+    let recordIsAmbiguous: Bool
 
     /// - Returns: `nil` when the reminder has never been completed.
     init?(
@@ -140,18 +146,21 @@ struct ReminderUndoPlan: Hashable, Sendable {
             dateSource = .known
             record = petRecords.first { $0.id == snapshot.record.id }
             recordWasEdited = record.map { !$0.hasSameContent(as: snapshot.record) } ?? false
+            recordIsAmbiguous = false
         } else {
             completed = reminder
-            // Two reminders can be completed in the same second, so the one that
-            // matches by name comes first. Without a match the user is asked.
+            // Names can be edited, so they do not prove which completion wrote a
+            // record. It is only trusted if nothing else happened to this pet in
+            // the same second and it still has the reminder's name.
             let candidates = petRecords.filter { Date.isSameMoment($0.occurredAt, completedAt) }
-            let created = candidates.first {
-                $0.isUntouchedReminderCompletion && $0.title == reminder.title && $0.kind == reminder.kind
-            } ?? candidates.first
-            record = created
-            recordWasEdited = created.map {
-                !$0.isUntouchedReminderCompletion || $0.title != reminder.title || $0.kind != reminder.kind
-            } ?? false
+            let isAlone = !reminders.contains {
+                $0.id != reminder.id && $0.petID == reminder.petID
+                    && Date.isSameMoment($0.lastCompletedAt, completedAt)
+            }
+            recordIsAmbiguous = !isAlone || candidates.count > 1
+                || candidates.contains { !$0.matches(reminder) }
+            record = recordIsAmbiguous ? nil : candidates.first
+            recordWasEdited = record.map { !$0.isUntouchedReminderCompletion } ?? false
             (before, dateSource) = Self.reconstruct(
                 reminder,
                 completedAt: completedAt,
@@ -168,6 +177,7 @@ struct ReminderUndoPlan: Hashable, Sendable {
     ///
     /// - Returns: `nil` when nothing should be deleted.
     func recordToDelete(records: [HealthRecord], reminders: [ReminderItem]) throws -> HealthRecord? {
+        guard !recordIsAmbiguous else { throw ReminderUndoError.ambiguousRecord }
         guard !recordIsReferenced, let record,
               let current = records.first(where: { $0.id == record.id }) else { return nil }
         guard current.hasSameContent(as: record),
@@ -191,7 +201,8 @@ struct ReminderUndoPlan: Hashable, Sendable {
             .max { $0.occurredAt < $1.occurredAt }
 
         var before = reminder
-        before.isEnabled = true
+        // Completing switches off a one-off reminder only.
+        if reminder.scheduleType == .oneOff { before.isEnabled = true }
         before.lastCompletedAt = previous?.occurredAt
         // Completing a one-off reminder never moves its date, and a record with
         // the same name must come from a different reminder.
@@ -271,7 +282,9 @@ enum ReminderUndo {
         guard isRetry || server.hasSameState(as: expected) else { return .refused(.reminderChanged) }
         if let seenRecord {
             if let serverRecord {
-                guard serverRecord.hasSameContent(as: seenRecord) else { return .refused(.recordChanged) }
+                guard serverRecord.hasSameContent(as: seenRecord) else {
+                    return .refused(isRetry ? .recordKept : .recordChanged)
+                }
             } else if !isRetry {
                 // Deleted by someone, or never there because another phone's
                 // completion of the same second was the one that counted.
@@ -280,6 +293,13 @@ enum ReminderUndo {
         }
         let deletesRecord = seenRecord != nil && serverRecord != nil
         return isRetry ? .alreadyDone(deletesRecord: deletesRecord) : .apply(deletesRecord: deletesRecord)
+    }
+
+    /// CloudKit checks the version of what it saves but never of what it
+    /// deletes. The undo therefore saves the record first, and deletes it only
+    /// while it still has the version that save produced.
+    static func mayDeleteRecord(savedVersion: String?, currentVersion: String?) -> Bool {
+        savedVersion != nil && savedVersion == currentVersion
     }
 
     /// The reminder whose latest completion created this record.
@@ -292,17 +312,88 @@ enum ReminderUndo {
            let reminder = reminders.first(where: { $0.id == snapshot.before.id }) {
             return Date.isSameMoment(reminder.lastCompletedAt, snapshot.completed.lastCompletedAt) ? reminder : nil
         }
-        return reminders.first {
+        let completedThen = reminders.filter {
             $0.petID == record.petID && $0.lastCompletedAt != nil
                 && Date.isSameMoment($0.lastCompletedAt, record.occurredAt)
         }
+        guard completedThen.count == 1, record.matches(completedThen[0]) else { return nil }
+        return completedThen[0]
     }
 }
 
-/// Why the family's copy did not accept an undo.
+/// Someone saved or deleted one of the undo's records since it was read.
+struct ReminderUndoConflict: Error { }
+
+/// The steps of an undo on the family's copy, apart from how they are sent.
+struct ReminderUndoUpload {
+    struct State {
+        let reminder: ReminderItem
+        let record: HealthRecord?
+    }
+
+    let expected: ReminderItem
+    let restored: ReminderItem
+    let seenRecord: HealthRecord?
+
+    /// The current copy, or `nil` once the reminder is gone.
+    let read: () async throws -> State?
+    /// Saves the reminder, if given, and the record, if asked to, in one step
+    /// that throws `ReminderUndoConflict` if either changed since `read`.
+    /// Returns the record's new version.
+    let save: (_ reminder: ReminderItem?, _ savesRecord: Bool) async throws -> String?
+    /// `nil` once the record is gone.
+    let recordVersion: () async throws -> String?
+    let deleteRecord: () async throws -> Void
+
+    /// Any other error leaves the change queued, and running it again picks up
+    /// where it stopped.
+    func run(isolation: isolated (any Actor)? = #isolation) async throws -> ReminderUndoRefusal? {
+        var isRestored = false
+        for _ in 0 ..< 2 {
+            guard let state = try await read() else { return .reminderChanged }
+            let deletesRecord: Bool
+            switch ReminderUndo.resolve(
+                server: state.reminder,
+                expected: expected,
+                restored: restored,
+                seenRecord: seenRecord,
+                serverRecord: state.record
+            ) {
+            case .refused(let refusal):
+                return refusal
+            case .alreadyDone(let deletes):
+                isRestored = true
+                deletesRecord = deletes
+                if !deletes { return nil }
+            case .apply(let deletes):
+                isRestored = false
+                deletesRecord = deletes
+            }
+            let savedVersion: String?
+            do {
+                savedVersion = try await save(isRestored ? nil : restored, deletesRecord)
+            } catch is ReminderUndoConflict {
+                continue
+            }
+            guard deletesRecord, let currentVersion = try await recordVersion() else { return nil }
+            guard ReminderUndo.mayDeleteRecord(
+                savedVersion: savedVersion,
+                currentVersion: currentVersion
+            ) else { return .recordKept }
+            try await deleteRecord()
+            return nil
+        }
+        return isRestored ? .recordKept : .reminderChanged
+    }
+}
+
+/// How the family's copy answered an undo when it did not simply apply.
 enum ReminderUndoRefusal: Equatable, Sendable {
     case reminderChanged
     case recordChanged
+    /// The reminder was restored, but the record changed at the last moment and
+    /// was left alone.
+    case recordKept
 }
 
 enum EarlyReminderCompletion {
@@ -350,6 +441,11 @@ extension HealthRecord {
     var isUntouchedReminderCompletion: Bool {
         notes == Self.reminderCompletionNoteMarker
             && attachments.isEmpty && providerName == nil && costCents == nil
+    }
+
+    /// Named and filed like a completion of this reminder.
+    func matches(_ reminder: ReminderItem) -> Bool {
+        petID == reminder.petID && kind == reminder.kind && title == reminder.title
     }
 
     /// Compares what the owner can see and edit. Attachments are compared by
