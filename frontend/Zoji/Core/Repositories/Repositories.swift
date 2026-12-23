@@ -334,11 +334,15 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
 
     func purgeLegacySoftDeletedEntities() async throws {
         let records = try modelContext.fetch(FetchDescriptor<HealthRecordEntity>())
-        let retainedRecordIDs = Set(records.lazy.filter { $0.deletedAt == nil }.map(\.id))
+        let liveRecordIDs = Set(records.lazy.filter { $0.deletedAt == nil }.map(\.id))
+        let deletedRecordIDs = Set(records.lazy.filter { $0.deletedAt != nil }.map(\.id))
+            .subtracting(liveRecordIDs)
         let attachments = try modelContext.fetch(FetchDescriptor<HealthRecordAttachmentEntity>())
         var hasChanges = false
+        // An attachment without its record is kept: iCloud may deliver the record
+        // later, and deleting the attachment here would delete it in iCloud too.
         for attachment in attachments
-        where attachment.deletedAt != nil || !retainedRecordIDs.contains(attachment.recordID) {
+        where attachment.deletedAt != nil || deletedRecordIDs.contains(attachment.recordID) {
             modelContext.delete(attachment)
             hasChanges = true
         }
