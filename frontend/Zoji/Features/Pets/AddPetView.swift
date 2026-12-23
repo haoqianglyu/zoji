@@ -55,7 +55,9 @@ struct PetEditorView: View {
         _sex = State(initialValue: pet?.sex ?? .unknown)
         _hasBirthday = State(initialValue: pet?.birthday != nil)
         _birthday = State(initialValue: pet?.birthday ?? Calendar.current.date(byAdding: .year, value: -1, to: Date())!)
-        _weight = State(initialValue: pet?.weightKilograms.map(RegionalFormat.massInputString) ?? "")
+        _weight = State(initialValue: pet?.weightKilograms.map {
+            RegionalFormat.massInputString(fromKilograms: $0, species: initialSpecies)
+        } ?? "")
         _avatarData = State(initialValue: pet?.avatarData)
         _avatarPresetID = State(initialValue: pet?.avatarPresetID)
         _showsOptionalDetails = State(initialValue: pet != nil)
@@ -148,7 +150,7 @@ struct PetEditorView: View {
                 loadAvatar(from: item)
             }
             .sheet(isPresented: $isShowingAvatarLibrary) {
-                PetAvatarLibraryView(selectedPresetID: avatarPresetID) { preset in
+                PetAvatarLibraryView(selectedPresetID: avatarPresetID, initialSpecies: species) { preset in
                     selectAvatarPreset(preset)
                 }
             }
@@ -224,7 +226,7 @@ struct PetEditorView: View {
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing)
                     .focused($focusedField, equals: .weight)
-                Text(RegionalFormat.massUnitSymbol)
+                Text(RegionalFormat.massUnitSymbol(for: species))
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: 150)
@@ -399,14 +401,18 @@ struct PetEditorView: View {
         if normalizedWeight.isEmpty {
             weightKilograms = nil
         } else if let parsed = RegionalFormat.parseNumber(normalizedWeight) {
-            let kilograms = RegionalFormat.kilograms(fromDisplayedMass: parsed)
+            let kilograms = RegionalFormat.kilograms(fromDisplayedMass: parsed, species: species)
             guard kilograms > 0, kilograms <= 200 else {
-                errorMessage = PetValidationError.weightOutOfRange.localizedDescription
+                errorMessage = species == .bird
+                    ? L10n.string("请检查体重数值，单位为克（g）。")
+                    : PetValidationError.weightOutOfRange.localizedDescription
                 return
             }
             weightKilograms = kilograms
         } else {
-            errorMessage = L10n.string("请输入正确的体重，例如 4.5。")
+            errorMessage = species == .bird
+                ? L10n.string("请输入正确的克数，例如 35.5。")
+                : L10n.string("请输入正确的体重，例如 4.5。")
             return
         }
 
@@ -419,7 +425,7 @@ struct PetEditorView: View {
                     var weightEntries = pet.weightEntries ?? []
                     if let weightKilograms,
                        pet.weightKilograms.map({
-                           !RegionalFormat.representsSameDisplayedMass($0, weightKilograms)
+                           !RegionalFormat.representsSameDisplayedMass($0, weightKilograms, species: species)
                        }) ?? true {
                         weightEntries.append(
                             WeightEntry(measuredAt: Date(), kilograms: weightKilograms)
@@ -516,6 +522,12 @@ struct PetEditorView: View {
 
     private func handleSpeciesChange(from oldSpecies: PetSpecies, to newSpecies: PetSpecies) {
         guard oldSpecies != newSpecies else { return }
+        if let displayedWeight = RegionalFormat.parseNumber(weight) {
+            let kilograms = RegionalFormat.kilograms(fromDisplayedMass: displayedWeight, species: oldSpecies)
+            // Preserve small weights when switching between grams and kg/lb.
+            weight = RegionalFormat.displayedMass(fromKilograms: kilograms, species: newSpecies)
+                .formatted(.number.precision(.fractionLength(0 ... 8)).locale(L10n.locale))
+        }
         clearIncompatibleAvatarPreset(for: newSpecies)
 
         if let preset = PetAvatarPreset.find(avatarPresetID), preset.species == newSpecies {
@@ -574,6 +586,7 @@ private struct PetAvatarLibraryView: View {
         case all
         case cat
         case dog
+        case bird
 
         var id: String { rawValue }
 
@@ -582,6 +595,7 @@ private struct PetAvatarLibraryView: View {
             case .all: "全部"
             case .cat: "猫咪"
             case .dog: "狗狗"
+            case .bird: "鸟类"
             }
         }
 
@@ -590,6 +604,7 @@ private struct PetAvatarLibraryView: View {
             case .all: nil
             case .cat: .cat
             case .dog: .dog
+            case .bird: .bird
             }
         }
     }
@@ -601,6 +616,12 @@ private struct PetAvatarLibraryView: View {
 
     let selectedPresetID: String?
     let onSelect: (PetAvatarPreset) -> Void
+
+    init(selectedPresetID: String?, initialSpecies: PetSpecies, onSelect: @escaping (PetAvatarPreset) -> Void) {
+        self.selectedPresetID = selectedPresetID
+        self.onSelect = onSelect
+        _speciesFilter = State(initialValue: initialSpecies == .bird ? .bird : .all)
+    }
 
     private let columns = [
         GridItem(.flexible(), spacing: 14),
@@ -616,17 +637,14 @@ private struct PetAvatarLibraryView: View {
                     if filteredPresets.isEmpty {
                         emptySearchResult
                     } else {
-                        if speciesFilter != .dog {
-                            avatarSection(
-                                title: "猫咪",
-                                presets: filteredPresets.filter { $0.species == .cat }
-                            )
-                        }
-                        if speciesFilter != .cat {
-                            avatarSection(
-                                title: "狗狗",
-                                presets: filteredPresets.filter { $0.species == .dog }
-                            )
+                        ForEach([PetSpecies.cat, .dog, .bird], id: \.self) { species in
+                            let presets = filteredPresets.filter { $0.species == species }
+                            if !presets.isEmpty {
+                                avatarSection(
+                                    title: species == .cat ? "猫咪" : species == .dog ? "狗狗" : "鸟类",
+                                    presets: presets
+                                )
+                            }
                         }
                     }
                 }
@@ -747,7 +765,7 @@ private struct PetAvatarLibraryView: View {
                                 )
                             }
 
-                            Text(preset.localizedBreed)
+                            Text(preset.localizedAvatarTitle)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
                                 .multilineTextAlignment(.center)
@@ -770,7 +788,7 @@ private struct PetAvatarLibraryView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(
                         String(
-                            localized: "使用\(preset.localizedBreed)默认头像",
+                            localized: "使用\(preset.localizedAvatarTitle)默认头像",
                             locale: L10n.locale
                         )
                     )

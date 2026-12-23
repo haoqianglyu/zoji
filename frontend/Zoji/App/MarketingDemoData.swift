@@ -11,6 +11,17 @@ import UIKit
 /// written to the developer's CloudKit container or shipped to users.
 @MainActor
 enum MarketingDemoData {
+    private static var isCreativeAssetScene: Bool {
+        ProcessInfo.processInfo.arguments.contains("-zojiMarketingCreativeAssets")
+    }
+
+    static var creativeSelectedPetID: UUID? {
+        guard isCreativeAssetScene else { return nil }
+        let suffix = ProcessInfo.processInfo.arguments.contains("-zojiMarketingBird") ? "003"
+            : ProcessInfo.processInfo.arguments.contains("-zojiMarketingCat") ? "001" : "002"
+        return uuid("B0C2F7A3-2E88-4F7C-9404-7C811914E\(suffix)")
+    }
+
     static func installIfRequested(in container: ModelContainer) {
         guard PersistenceController.isMarketingDemo else { return }
 
@@ -59,9 +70,25 @@ enum MarketingDemoData {
         zhazha.sexRawValue = PetSex.male.rawValue
         zhazha.birthday = calendar.date(byAdding: .year, value: -2, to: today)
         zhazha.weightKilograms = 4.6
+        zhazha.weightHistoryData = try? JSONEncoder().encode([
+            WeightEntry(measuredAt: calendar.date(byAdding: .month, value: -3, to: today)!, kilograms: 4.3),
+            WeightEntry(measuredAt: calendar.date(byAdding: .month, value: -1, to: today)!, kilograms: 4.5),
+            WeightEntry(measuredAt: today, kilograms: 4.6)
+        ])
         zhazha.profileStatusRawValue = PetProfileStatus.active.rawValue
 
+        if isCreativeAssetScene {
+            // Match the store artwork's dog, cat, bird order without changing
+            // that order when a different profile is selected for a capture.
+            zhazha.createdAt = today
+            huhu.createdAt = today.addingTimeInterval(1)
+        }
+
         [huhu, zhazha].forEach(context.insert)
+
+        if isCreativeAssetScene {
+            installBird(in: context, today: today, calendar: calendar)
+        }
 
         let records: [(UUID, RecordKind, String, Int, String?, Int?)] = [
             (uuid("C0C2F7A3-2E88-4F7C-9404-7C811914E001"), .vaccine, localized(chinese: "疫苗接种", english: "Vaccination"), -1, localized(chinese: "安心宠物医院", english: "Cedar Veterinary Center"), 32000),
@@ -88,6 +115,17 @@ enum MarketingDemoData {
                 )
                 : nil
             context.insert(record)
+            if isCreativeAssetScene {
+                let dogRecord = HealthRecordEntity(
+                    id: uuid(id.uuidString.replacingOccurrences(of: "C0C2", with: "C1C2")),
+                    petID: zhazhaID, kind: kind, title: title,
+                    occurredAt: record.occurredAt
+                )
+                dogRecord.providerName = provider
+                dogRecord.costCents = cost
+                dogRecord.currencyCode = record.currencyCode
+                context.insert(dogRecord)
+            }
         }
 
         let reminders: [(UUID, RecordKind, String, Int, ScheduleType, Int?)] = [
@@ -107,14 +145,84 @@ enum MarketingDemoData {
             reminder.intervalValue = interval
             reminder.advanceDays = [3, 1, 0]
             context.insert(reminder)
+            if isCreativeAssetScene {
+                let dogReminder = ReminderRuleEntity(
+                    id: uuid(id.uuidString.replacingOccurrences(of: "D0C2", with: "D1C2")),
+                    petID: zhazhaID, kind: kind, scheduleType: schedule,
+                    dueAt: reminder.dueAt
+                )
+                dogReminder.title = title
+                dogReminder.intervalValue = interval
+                dogReminder.advanceDays = [3, 1, 0]
+                context.insert(dogReminder)
+            }
         }
 
         try? context.save()
     }
 
+    private static func installBird(in context: ModelContext, today: Date, calendar: Calendar) {
+        let birdID = uuid("B0C2F7A3-2E88-4F7C-9404-7C811914E003")
+        let bird = PetEntity(
+            id: birdID,
+            ownerID: PrivateDataScope.ownerID,
+            name: localized(chinese: "啾啾", english: "Pip"),
+            species: .bird
+        )
+        bird.breed = localized(chinese: "牡丹鹦鹉", english: "Lovebird")
+        bird.avatarPresetID = "bird-lovebird-yellow-green"
+        bird.sexRawValue = PetSex.male.rawValue
+        bird.birthday = calendar.date(byAdding: .year, value: -1, to: today)
+        bird.weightKilograms = 0.0486
+        bird.weightHistoryData = try? JSONEncoder().encode([
+            WeightEntry(measuredAt: calendar.date(byAdding: .day, value: -28, to: today)!, kilograms: 0.0478),
+            WeightEntry(measuredAt: calendar.date(byAdding: .day, value: -14, to: today)!, kilograms: 0.0482),
+            WeightEntry(measuredAt: calendar.date(byAdding: .day, value: -7, to: today)!, kilograms: 0.0485),
+            WeightEntry(measuredAt: today, kilograms: 0.0486)
+        ])
+        bird.profileStatusRawValue = PetProfileStatus.active.rawValue
+        bird.createdAt = today.addingTimeInterval(2)
+        context.insert(bird)
+
+        let record = HealthRecordEntity(
+            id: uuid("C0C2F7A3-2E88-4F7C-9404-7C811914E005"),
+            petID: birdID,
+            kind: .wellnessObservation,
+            title: localized(chinese: "食欲与精神", english: "Appetite & Energy"),
+            occurredAt: today
+        )
+        record.notes = localized(chinese: "今天正常进食，精神活跃。", english: "Eating normally and active today.")
+        context.insert(record)
+
+        let tasks: [(RecordKind, String, Int)] = [
+            (.feeding, localized(chinese: "早间喂食", english: "Morning Feeding"), 9),
+            (.waterChange, localized(chinese: "更换饮水", english: "Fresh Water"), 10),
+            (.cageCleaning, localized(chinese: "笼舍清洁", english: "Cage Cleaning"), 18)
+        ]
+        for (index, task) in tasks.enumerated() {
+            let reminder = ReminderRuleEntity(
+                id: uuid("D0C2F7A3-2E88-4F7C-9404-7C811914E00\(index + 4)"),
+                petID: birdID,
+                kind: task.0,
+                scheduleType: .intervalDays,
+                dueAt: calendar.date(
+                    bySettingHour: task.2, minute: 0, second: 0,
+                    of: calendar.date(byAdding: .day, value: 1, to: today)!
+                )!
+            )
+            reminder.title = task.1
+            reminder.intervalValue = 1
+            reminder.advanceDays = [0]
+            context.insert(reminder)
+        }
+    }
+
     static func makeFamilySharingStore() -> FamilySharingStore {
         guard PersistenceController.isMarketingDemo else {
             return FamilySharingStore()
+        }
+        if isCreativeAssetScene {
+            return FamilySharingStore(restoredSharedPets: [])
         }
 
         let calendar = Calendar(identifier: .gregorian)

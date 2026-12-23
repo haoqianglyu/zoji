@@ -1060,6 +1060,21 @@ struct HealthRecordEditorView: View {
         }
     }
 
+    private var selectedSpecies: PetSpecies? {
+        sharedPet?.pet.species ?? store.pets.first(where: { $0.id == petID })?.species
+    }
+
+    private var availableKinds: [RecordKind] {
+        RecordKind.healthCases(for: selectedSpecies, preserving: record?.kind)
+    }
+
+    private func updateDefaultKind() {
+        guard record == nil, !availableKinds.contains(kind) else { return }
+        let usesDefaultTitle = title.isEmpty || title == kind.defaultTitle
+        kind = selectedSpecies?.defaultRecordKind ?? .vaccine
+        if usesDefaultTitle { title = kind.defaultTitle }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -1105,8 +1120,10 @@ struct HealthRecordEditorView: View {
                 loadImages(from: items)
             }
             .task {
+                updateDefaultKind()
                 restoreLinkedReminderIfNeeded()
             }
+            .onChange(of: petID) { _, _ in updateDefaultKind() }
             .onDisappear {
                 recognitionTask?.cancel()
                 recognitionTask = nil
@@ -1298,7 +1315,9 @@ struct HealthRecordEditorView: View {
                 )
                 .overlay(alignment: .topLeading) {
                     if notes.isEmpty {
-                        Text("详细记录症状、诊断、用药和医生建议…")
+                        Text(selectedSpecies == .bird && (kind.isBirdCare || kind == .custom)
+                             ? "记录食物、饮水、清洁情况或观察到的变化…"
+                             : "详细记录症状、诊断、用药和医生建议…")
                             .foregroundStyle(.tertiary)
                             .padding(.horizontal, 13)
                             .padding(.vertical, 16)
@@ -1337,7 +1356,7 @@ struct HealthRecordEditorView: View {
         case .pet:
             HealthRecordPetSelectionView(pets: store.activePets, selection: $petID)
         case .recordKind:
-            HealthRecordKindSelectionView(selection: $kind)
+            HealthRecordKindSelectionView(selection: $kind, kinds: availableKinds)
         case .currency:
             HealthRecordCurrencySelectionView(selection: $currencyCode)
         }
@@ -2130,10 +2149,11 @@ private struct HealthRecordKindSelectionView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appColorTheme) private var theme
     @Binding var selection: RecordKind
+    let kinds: [RecordKind]
 
     var body: some View {
         NavigationStack {
-            List(RecordKind.healthCases, id: \.self) { kind in
+            List(kinds, id: \.self) { kind in
                 Button {
                     selection = kind
                     dismiss()

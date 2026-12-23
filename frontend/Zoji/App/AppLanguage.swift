@@ -123,30 +123,36 @@ enum RegionalFormat {
         usesPounds ? "lb" : "kg"
     }
 
-    static func displayedMass(fromKilograms kilograms: Double) -> Double {
-        usesPounds ? kilograms * poundsPerKilogram : kilograms
+    static func massUnitSymbol(for species: PetSpecies?) -> String {
+        species == .bird ? "g" : massUnitSymbol
     }
 
-    static func kilograms(fromDisplayedMass value: Double) -> Double {
-        usesPounds ? value / poundsPerKilogram : value
+    static func displayedMass(fromKilograms kilograms: Double, species: PetSpecies? = nil) -> Double {
+        if species == .bird { return kilograms * 1_000 }
+        return usesPounds ? kilograms * poundsPerKilogram : kilograms
     }
 
-    static func massInputString(fromKilograms kilograms: Double) -> String {
-        displayedMass(fromKilograms: kilograms).formatted(
+    static func kilograms(fromDisplayedMass value: Double, species: PetSpecies? = nil) -> Double {
+        if species == .bird { return value / 1_000 }
+        return usesPounds ? value / poundsPerKilogram : value
+    }
+
+    static func massInputString(fromKilograms kilograms: Double, species: PetSpecies? = nil) -> String {
+        displayedMass(fromKilograms: kilograms, species: species).formatted(
             .number
                 .precision(.fractionLength(0 ... 2))
                 .locale(L10n.locale)
         )
     }
 
-    static func representsSameDisplayedMass(_ lhsKilograms: Double, _ rhsKilograms: Double) -> Bool {
-        let lhs = (displayedMass(fromKilograms: lhsKilograms) * 100).rounded()
-        let rhs = (displayedMass(fromKilograms: rhsKilograms) * 100).rounded()
+    static func representsSameDisplayedMass(_ lhsKilograms: Double, _ rhsKilograms: Double, species: PetSpecies? = nil) -> Bool {
+        let lhs = (displayedMass(fromKilograms: lhsKilograms, species: species) * 100).rounded()
+        let rhs = (displayedMass(fromKilograms: rhsKilograms, species: species) * 100).rounded()
         return lhs == rhs
     }
 
-    static func massString(fromKilograms kilograms: Double) -> String {
-        "\(massInputString(fromKilograms: kilograms)) \(massUnitSymbol)"
+    static func massString(fromKilograms kilograms: Double, species: PetSpecies? = nil) -> String {
+        "\(massInputString(fromKilograms: kilograms, species: species)) \(massUnitSymbol(for: species))"
     }
 
     static func distanceString(fromMeters meters: Double) -> String {

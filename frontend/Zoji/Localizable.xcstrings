@@ -1,72 +1,72 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
-    "使用头像" : {
+    "例如：早间喂食" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use Avatar"
+            "value" : "For example: Morning feeding"
           }
         }
       }
     },
-    "头像裁剪区域" : {
+    "例如：更换清洁饮水" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avatar Crop Area"
+            "value" : "For example: Fresh drinking water"
           }
         }
       }
     },
-    "拖动照片调整位置，双指缩放" : {
+    "例如：清洁笼底和食水碗" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag to reposition, pinch to zoom"
+            "value" : "For example: Clean the cage floor and bowls"
           }
         }
       }
     },
-    "无法裁剪这张照片，请重试。" : {
+    "例如：今日洗浴" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This photo could not be cropped. Please try again."
+            "value" : "For example: Today’s bath"
           }
         }
       }
     },
-    "缩放" : {
+    "例如：记录换羽情况" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zoom"
+            "value" : "For example: Molting observations"
           }
         }
       }
     },
-    "裁剪头像" : {
+    "例如：今天的食欲与精神" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Crop Avatar"
+            "value" : "For example: Today’s appetite and energy"
           }
         }
       }
     },
-    "重置" : {
+    "例如：记录粪便颜色与形态" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reset"
+            "value" : "For example: Droppings color and appearance"
           }
         }
       }
@@ -797,6 +797,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use the %@ default avatar"
+          }
+        }
+      }
+    },
+    "使用头像" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Avatar"
           }
         }
       }
@@ -1549,6 +1559,17 @@
         }
       }
     },
+    "到记录页保存生活照片，或记录喂食、换羽、食欲与就诊情况。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Records to save everyday photos or track feeding, molting, appetite, and vet visits."
+          }
+        }
+      }
+    },
     "刷新云端数据" : {
       "localizations" : {
         "en" : {
@@ -2017,6 +2038,17 @@
         }
       }
     },
+    "和尚鹦鹉" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monk Parakeet"
+          }
+        }
+      }
+    },
     "品种" : {
       "localizations" : {
         "en" : {
@@ -2033,6 +2065,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Breed, sex, birthday, and weight can be added later"
+          }
+        }
+      }
+    },
+    "喂食" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feeding"
+          }
+        }
+      }
+    },
+    "喂食、换水、清洁和状态观察，每项都可单独选择，创建后可调整时间与频率。" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose feeding, fresh water, cleaning, and observation tasks individually. Adjust their times and frequency after creating the plan."
           }
         }
       }
@@ -2275,6 +2329,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avatars"
+          }
+        }
+      }
+    },
+    "头像裁剪区域" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avatar Crop Area"
           }
         }
       }
@@ -2684,6 +2748,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Access to %lld pets will be revoked. Pet data and other members are unaffected."
+          }
+        }
+      }
+    },
+    "小太阳鹦鹉" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Green-cheeked Conure"
           }
         }
       }
@@ -3104,6 +3179,26 @@
         }
       }
     },
+    "常用养鸟提醒" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Common Bird Care Reminders"
+          }
+        }
+      }
+    },
+    "常用养鸟记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Common Bird Care Records"
+          }
+        }
+      }
+    },
     "常用周期" : {
       "localizations" : {
         "en" : {
@@ -3327,6 +3422,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Current Weight"
+          }
+        }
+      }
+    },
+    "当前宠物可以使用右上角加号创建自定义提醒。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use the plus button at the top right to create a custom reminder for this pet."
           }
         }
       }
@@ -3638,6 +3743,16 @@
         }
       }
     },
+    "拖动照片调整位置，双指缩放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to reposition, pinch to zoom"
+          }
+        }
+      }
+    },
     "拥有者" : {
       "localizations" : {
         "en" : {
@@ -3716,6 +3831,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Try another keyword for a title, type, or hospital."
+          }
+        }
+      }
+    },
+    "换羽观察" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Molting Observations"
           }
         }
       }
@@ -4222,6 +4348,28 @@
         }
       }
     },
+    "文鸟" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Java Sparrow"
+          }
+        }
+      }
+    },
+    "斑胸草雀" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zebra Finch"
+          }
+        }
+      }
+    },
     "斯芬克斯" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4404,6 +4552,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unable to accept the family invitation. Make sure you are signed in to iCloud."
+          }
+        }
+      }
+    },
+    "无法裁剪这张照片，请重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This photo could not be cropped. Please try again."
           }
         }
       }
@@ -4719,6 +4877,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "More Settings"
+          }
+        }
+      }
+    },
+    "更换饮水" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Drinking Water"
           }
         }
       }
@@ -5717,6 +5886,17 @@
         }
       }
     },
+    "洗浴" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bathing"
+          }
+        }
+      }
+    },
     "洗澡护理" : {
       "localizations" : {
         "en" : {
@@ -5807,6 +5987,16 @@
         }
       }
     },
+    "添加喂食、换水、笼舍清洁或复诊提醒，Zoji 会按时通知你。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add reminders for feeding, fresh water, cage cleaning, or follow-up visits."
+          }
+        }
+      }
+    },
     "添加图片或 PDF" : {
       "localizations" : {
         "en" : {
@@ -5878,6 +6068,17 @@
         }
       }
     },
+    "清洁食水碗与笼底" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clean Bowls and Cage Floor"
+          }
+        }
+      }
+    },
     "清理旧版已删除数据失败：%@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5895,6 +6096,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear Search"
+          }
+        }
+      }
+    },
+    "灰玄凤" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grey Cockatiel"
           }
         }
       }
@@ -5977,6 +6189,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zoji only displays map listings and does not guarantee a hospital’s credentials, current hours, or services. Call ahead before visiting."
+          }
+        }
+      }
+    },
+    "牡丹鹦鹉" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lovebird"
           }
         }
       }
@@ -6144,11 +6367,23 @@
       }
     },
     "猫狗以外的宠物可以使用右上角加号创建自定义提醒。" : {
+      "extractionState" : "stale",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "For pets other than cats and dogs, use the plus button in the top-right to create custom reminders."
+          }
+        }
+      }
+    },
+    "玄凤鹦鹉" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cockatiel"
           }
         }
       }
@@ -6462,6 +6697,17 @@
         }
       }
     },
+    "笼舍清洁" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cage Cleaning"
+          }
+        }
+      }
+    },
     "等待接受" : {
       "localizations" : {
         "en" : {
@@ -6594,6 +6840,17 @@
         }
       }
     },
+    "粪便观察" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Droppings Observations"
+          }
+        }
+      }
+    },
     "系统" : {
       "localizations" : {
         "en" : {
@@ -6641,6 +6898,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Year"
+          }
+        }
+      }
+    },
+    "绿虎皮" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Green Budgie"
           }
         }
       }
@@ -6744,6 +7012,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Edit Pet"
+          }
+        }
+      }
+    },
+    "缩放" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom"
           }
         }
       }
@@ -6908,6 +7186,28 @@
         }
       }
     },
+    "蓝白牡丹" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blue-white Lovebird"
+          }
+        }
+      }
+    },
+    "蓝虎皮" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blue Budgie"
+          }
+        }
+      }
+    },
     "薄荷青" : {
       "localizations" : {
         "en" : {
@@ -6924,6 +7224,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lavender"
+          }
+        }
+      }
+    },
+    "虎皮鹦鹉" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Budgerigar"
           }
         }
       }
@@ -6948,6 +7259,16 @@
         }
       }
     },
+    "裁剪头像" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crop Avatar"
+          }
+        }
+      }
+    },
     "西伯利亚哈士奇" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6955,6 +7276,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Siberian Husky"
+          }
+        }
+      }
+    },
+    "观察食欲、精神与粪便" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Observe Appetite, Energy, and Droppings"
           }
         }
       }
@@ -7110,6 +7442,16 @@
         }
       }
     },
+    "记录喂食、换水、换羽观察和就诊情况，建立专属照护时间线。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track feeding, fresh water, molting observations, and vet visits in a care timeline."
+          }
+        }
+      }
+    },
     "记录对象" : {
       "localizations" : {
         "en" : {
@@ -7206,6 +7548,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Record Details"
+          }
+        }
+      }
+    },
+    "记录食物、饮水、清洁情况或观察到的变化…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note food, water, cleaning, or changes you observed…"
           }
         }
       }
@@ -7453,6 +7805,16 @@
         }
       }
     },
+    "请检查体重数值，单位为克（g）。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the weight value. The unit is grams (g)."
+          }
+        }
+      }
+    },
     "请检查填写内容。" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7543,6 +7905,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter a valid weight, for example 4.5."
+          }
+        }
+      }
+    },
+    "请输入正确的克数，例如 35.5。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a valid weight in grams, such as 35.5."
           }
         }
       }
@@ -8292,6 +8664,16 @@
         }
       }
     },
+    "重置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset"
+          }
+        }
+      }
+    },
     "重试" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8309,6 +8691,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retry Unsynced Changes"
+          }
+        }
+      }
+    },
+    "金丝雀" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canary"
           }
         }
       }
@@ -8428,6 +8821,17 @@
         }
       }
     },
+    "食欲与精神" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appetite and Energy"
+          }
+        }
+      }
+    },
     "首年免疫加强评估" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8497,6 +8901,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AMap failed to initialize. Check the key type and Bundle ID."
+          }
+        }
+      }
+    },
+    "鸟" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bird"
+          }
+        }
+      }
+    },
+    "鸟类" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Birds"
+          }
+        }
+      }
+    },
+    "鸟类日常照护" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily Bird Care"
+          }
+        }
+      }
+    },
+    "鸽子" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pigeon"
+          }
+        }
+      }
+    },
+    "黄化玄凤" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lutino Cockatiel"
+          }
+        }
+      }
+    },
+    "黄绿牡丹" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yellow-green Lovebird"
           }
         }
       }
