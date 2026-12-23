@@ -48,6 +48,7 @@ final class AppStore {
     @ObservationIgnored private var hasLoadedPersistedRecords = false
     @ObservationIgnored private var hasLoadedPersistedReminders = false
     @ObservationIgnored private var hasPurgedLegacySoftDeletes = false
+    @ObservationIgnored private var hasCountedDuplicates = false
     @ObservationIgnored private var familyReloadTask: Task<Void, Never>?
 
     init(
@@ -228,6 +229,16 @@ final class AppStore {
         await loadPersistedPetsIfNeeded()
         await loadPersistedRecordsIfNeeded()
         await loadPersistedRemindersIfNeeded()
+        await countDuplicatesIfNeeded()
+    }
+
+    private func countDuplicatesIfNeeded() async {
+        guard !hasCountedDuplicates, let petRepository, let healthRecordRepository, let reminderRepository,
+              let pets = try? await petRepository.duplicateCounts(),
+              let records = try? await healthRecordRepository.duplicateCounts(),
+              let reminders = try? await reminderRepository.duplicateCounts() else { return }
+        hasCountedDuplicates = true
+        (pets + records + reminders).store()
     }
 
     private func purgeLegacySoftDeletesIfNeeded() async {
