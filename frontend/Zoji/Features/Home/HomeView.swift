@@ -1804,7 +1804,7 @@ struct ReminderEditorView: View {
         self.reminder = reminder
         self.sharedPet = sharedPet
         _petID = State(initialValue: reminder?.petID ?? initialPetID)
-        _title = State(initialValue: reminder?.title ?? RecordKind.vaccine.defaultTitle)
+        _title = State(initialValue: reminder.map { L10n.dynamic($0.title) } ?? RecordKind.vaccine.defaultTitle)
         _kind = State(initialValue: reminder?.kind ?? .vaccine)
         _dueAt = State(initialValue: max(
             reminder?.dueAt ?? Calendar.current.date(byAdding: .day, value: 7, to: Date())!,
@@ -1981,6 +1981,10 @@ struct ReminderEditorView: View {
         return max(current.dueAt, Calendar.current.startOfDay(for: Date()))
     }
 
+    private var titleToSave: String {
+        L10n.stored(title, original: reminder?.title)
+    }
+
     private func save() {
         guard let petID else { return }
         let dueAt = dueAtToSave
@@ -1992,7 +1996,7 @@ struct ReminderEditorView: View {
                         id: reminder?.id ?? UUID(),
                         petID: petID,
                         sourceRecordID: reminder?.sourceRecordID,
-                        title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                        title: titleToSave.trimmingCharacters(in: .whitespacesAndNewlines),
                         kind: kind,
                         dueAt: dueAt,
                         scheduleType: repeatOption.scheduleType,
@@ -2006,7 +2010,7 @@ struct ReminderEditorView: View {
                     try await store.updateReminder(
                         id: reminder.id,
                         petID: petID,
-                        title: title,
+                        title: titleToSave,
                         kind: kind,
                         dueAt: dueAt,
                         scheduleType: repeatOption.scheduleType,
@@ -2017,7 +2021,7 @@ struct ReminderEditorView: View {
                 } else {
                     try await store.addReminder(
                         petID: petID,
-                        title: title,
+                        title: titleToSave,
                         kind: kind,
                         dueAt: dueAt,
                         scheduleType: repeatOption.scheduleType,

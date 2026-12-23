@@ -1049,7 +1049,7 @@ struct HealthRecordEditorView: View {
         let initialKind = record?.kind ?? .vaccine
         _petID = State(initialValue: record?.petID ?? initialPetID)
         _kind = State(initialValue: initialKind)
-        _title = State(initialValue: record?.title ?? initialKind.defaultTitle)
+        _title = State(initialValue: record.map { L10n.dynamic($0.title) } ?? initialKind.defaultTitle)
         _occurredAt = State(initialValue: record?.occurredAt ?? Date())
         _providerName = State(initialValue: record?.providerName ?? "")
         _notes = State(initialValue: record?.localizedNotes ?? "")
@@ -1575,6 +1575,10 @@ struct HealthRecordEditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var titleToSave: String {
+        L10n.stored(title, original: record?.title)
+    }
+
     private func save() {
         Task {
             isSaving = true
@@ -1589,7 +1593,7 @@ struct HealthRecordEditorView: View {
                         id: record?.id ?? UUID(),
                         petID: petID,
                         kind: kind,
-                        title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                        title: titleToSave.trimmingCharacters(in: .whitespacesAndNewlines),
                         occurredAt: occurredAt,
                         providerName: providerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             ? nil : providerName.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1614,7 +1618,7 @@ struct HealthRecordEditorView: View {
                     try await store.updateHealthRecord(
                         id: record.id,
                         kind: kind,
-                        title: title,
+                        title: titleToSave,
                         occurredAt: occurredAt,
                         providerName: providerName,
                         costCents: costCents,
@@ -1627,7 +1631,7 @@ struct HealthRecordEditorView: View {
                     let savedRecord = try await store.addHealthRecord(
                         petID: petID,
                         kind: kind,
-                        title: title,
+                        title: titleToSave,
                         occurredAt: occurredAt,
                         providerName: providerName,
                         costCents: costCents,
@@ -1688,7 +1692,7 @@ struct HealthRecordEditorView: View {
                     id: linkedReminderID ?? UUID(),
                     petID: petID,
                     sourceRecordID: recordID,
-                    title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                    title: titleToSave.trimmingCharacters(in: .whitespacesAndNewlines),
                     kind: kind,
                     dueAt: reminderDueAt,
                     scheduleType: reminderRepeatOption.scheduleType,
@@ -1710,7 +1714,7 @@ struct HealthRecordEditorView: View {
                 try await store.updateReminder(
                     id: linkedReminderID,
                     petID: petID,
-                    title: title,
+                    title: titleToSave,
                     kind: kind,
                     dueAt: reminderDueAt,
                     scheduleType: reminderRepeatOption.scheduleType,
@@ -1721,7 +1725,7 @@ struct HealthRecordEditorView: View {
                 try await store.addReminder(
                     petID: petID,
                     sourceRecordID: recordID,
-                    title: title,
+                    title: titleToSave,
                     kind: kind,
                     dueAt: reminderDueAt,
                     scheduleType: reminderRepeatOption.scheduleType,

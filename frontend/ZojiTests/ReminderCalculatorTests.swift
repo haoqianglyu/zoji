@@ -883,4 +883,12 @@ final class HealthRecordAttachmentPolicyTests: XCTestCase {
         let formatted = HealthRecordAttachmentPolicy.formattedByteCount(2_500_000)
         XCTAssertTrue(formatted.contains("MB") || formatted.contains("兆"))
     }
+
+    /// Titles of care plans are stored in Chinese and shown translated.
+    func testSavingAnUntouchedTitleKeepsTheStoredOne() {
+        let original = "体内驱虫"
+        XCTAssertEqual(L10n.stored(L10n.dynamic(original), original: original), original)
+        XCTAssertEqual(L10n.stored("Milo's pill", original: original), "Milo's pill")
+        XCTAssertEqual(L10n.stored("Milo's pill", original: nil), "Milo's pill")
+    }
 }

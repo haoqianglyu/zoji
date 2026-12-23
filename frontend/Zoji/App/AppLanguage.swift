@@ -35,6 +35,14 @@ enum L10n {
         String(localized: String.LocalizationValue(key))
     }
 
+    /// What to save after a value shown with `dynamic` was edited. Left as it
+    /// was, the stored value stays, so family members who use the other
+    /// language keep seeing it in theirs.
+    static func stored(_ edited: String, original: String?) -> String {
+        guard let original, edited == dynamic(original) else { return edited }
+        return original
+    }
+
     static func date(
         _ date: Date,
         dateStyle: Date.FormatStyle.DateStyle,
