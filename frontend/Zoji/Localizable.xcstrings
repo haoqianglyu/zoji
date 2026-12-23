@@ -2985,6 +2985,16 @@
         }
       }
     },
+    "以下宠物暂时撤回失败：%@。请刷新后重试。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not remove access to these pets: %@. Refresh and try again."
+          }
+        }
+      }
+    },
     "已收藏" : {
       "extractionState" : "manual",
       "localizations" : {

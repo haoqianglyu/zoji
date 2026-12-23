@@ -762,7 +762,7 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!selection.canEdit)
-                .accessibilityLabel("查看提醒详情：\(reminder.title)")
+                .accessibilityLabel("查看提醒详情：\(L10n.dynamic(reminder.title))")
 
                 if selection.canEdit {
                     Button {

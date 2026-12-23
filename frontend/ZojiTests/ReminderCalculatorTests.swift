@@ -216,7 +216,7 @@ final class EnglishTextTests: XCTestCase {
             "已合并恢复 %lld 只宠物、%lld 条记录和 %lld 个提醒。", "计划已创建", "无法创建计划",
             "收藏常去的医院后，会在这里快速找到。", "移动地图或更换关键词后重新搜索。",
             "另有 %lld 个文件超出 9 个附件上限。", "%@的宠物档案", "邀请待接受", "已离开的家庭成员",
-            "家庭成员（一位）", "病例图片.jpg", "病例附件.pdf",
+            "家庭成员（一位）", "以下宠物暂时撤回失败：%@。请刷新后重试。", "病例图片.jpg", "病例附件.pdf",
         ] {
             let text = english.localizedString(forKey: key, value: nil, table: nil)
             XCTAssertNil(text.range(of: "\\p{Han}", options: .regularExpression), "\(key) → \(text)")

@@ -265,7 +265,7 @@ struct RecordsView: View {
                 .environment(store)
             }
             .alert(
-                "删除“\(recordPendingDeletion?.title ?? "这条记录")”？",
+                "删除“\(recordPendingDeletion.map { L10n.dynamic($0.title) } ?? L10n.string("这条记录"))”？",
                 isPresented: Binding(
                     get: { recordPendingDeletion != nil },
                     set: { if !$0 { recordPendingDeletion = nil } }
@@ -2451,7 +2451,7 @@ struct HealthRecordDetailView: View {
                         initialAttachmentID: presentation.initialAttachmentID
                     )
                 }
-                .alert("删除“\(record.title)”？", isPresented: $isConfirmingDeletion) {
+                .alert("删除“\(L10n.dynamic(record.title))”？", isPresented: $isConfirmingDeletion) {
                     Button("取消", role: .cancel) { }
                     Button("删除记录", role: .destructive) { deleteRecord(record) }
                 } message: {
