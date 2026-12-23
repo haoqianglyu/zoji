@@ -56,7 +56,9 @@ struct ZojiBackupArchive: Codable, Sendable {
             total += pet.avatarData?.count ?? 0
         }
         for record in records {
-            guard record.attachments.count <= HealthRecordAttachmentPolicy.maximumCount else {
+            // Twice the limit of the editor: a record can hold the owner's and the
+            // family's attachments, and a backup must include all of them.
+            guard record.attachments.count <= 2 * HealthRecordAttachmentPolicy.maximumCount else {
                 throw ZojiBackupError.tooManyAttachments
             }
             var recordAttachmentBytes = 0
@@ -68,7 +70,7 @@ struct ZojiBackupArchive: Codable, Sendable {
                 recordAttachmentBytes += attachment.data.count
                 binaryDataBytes += attachment.data.count
             }
-            guard recordAttachmentBytes <= HealthRecordAttachmentPolicy.maximumTotalBytes else {
+            guard recordAttachmentBytes <= 2 * HealthRecordAttachmentPolicy.maximumTotalBytes else {
                 throw ZojiBackupError.attachmentsTotalTooLarge
             }
         }
