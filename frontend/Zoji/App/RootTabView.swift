@@ -28,6 +28,12 @@ struct RootTabView: View {
         .toolbarBackground(theme.surface, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
         .environment(navigation)
+        .syncsTodayWidget()
+        .onOpenURL { url in
+            guard url.scheme == "zoji", url.host() == "today" else { return }
+            navigation.tab = .today
+            navigation.showsAllReminders = false
+        }
         .sheet(item: $navigation.quickLog) { form in
             QuickLogSheet(form: form) { pet in
                 ReminderBannerCenter.shared.show(.saved(pet.pet))
