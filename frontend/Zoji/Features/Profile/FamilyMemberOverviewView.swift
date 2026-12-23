@@ -244,8 +244,8 @@ struct FamilyMemberOverviewView: View {
                 }
             }
             operationMessage = failures.isEmpty
-                ? "已撤销此成员的全部宠物共享。"
-                : "以下宠物暂时撤回失败：\(failures.joined(separator: "、"))。请刷新后重试。"
+                ? L10n.string("已撤销此成员的全部宠物共享。")
+                : L10n.string("以下宠物暂时撤回失败：\(failures.joined(separator: L10n.usesEnglish ? ", " : "、"))。请刷新后重试。")
         }
     }
 }

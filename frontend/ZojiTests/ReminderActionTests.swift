@@ -141,13 +141,80 @@ final class ReminderActionTests: XCTestCase {
         XCTAssertEqual(env.store.reminders[0].dueAt, at(0, 8))
         XCTAssertTrue(env.store.records.isEmpty)
         let snoozes = ReminderSnoozeStore(defaults: defaults)
-        XCTAssertEqual(snoozes.active(for: env.store.reminders).count, 1)
         _ = await env.handler.handle(action: Action.snooze, userInfo: env.userInfo)
         XCTAssertEqual(snoozes.all().count, 1)
+        // It really is planned, an hour from now, and leaves the others alone.
+        let later = env.scheduler.planned.filter(\.isSnooze)
+        XCTAssertEqual(later.map(\.alertAt), snoozes.all().map(\.alertAt))
+        XCTAssertGreaterThan(env.scheduler.planned.count, 1)
 
         _ = await env.handler.handle(action: Action.done, userInfo: env.userInfo)
-        XCTAssertTrue(snoozes.active(for: env.store.reminders).isEmpty)
+        XCTAssertFalse(env.scheduler.planned.contains(where: \.isSnooze))
+        // Forgotten once its time has passed.
+        XCTAssertTrue(snoozes.upcoming(now: Date().addingTimeInterval(2 * 86_400)).isEmpty)
         XCTAssertTrue(snoozes.all().isEmpty)
+    }
+
+    // MARK: The shared list of notifications
+
+    private func plan(
+        _ own: [ReminderItem], family: [FamilyAlertSource] = [], snoozes: [ReminderSnooze] = []
+    ) -> ReminderNotificationPlanner.Plan {
+        ReminderNotificationPlanner.plan(
+            for: own, petNames: [pet.id: pet.name], family: family, snoozes: snoozes, now: at(0, 7)
+        )
+    }
+
+    private func familyReminder(_ dueAt: Date) -> ReminderItem {
+        ReminderItem(
+            id: UUID(), petID: UUID(), title: "换水", kind: .waterChange, dueAt: dueAt,
+            scheduleType: .intervalDays, intervalValue: 1, advanceDays: [0]
+        )
+    }
+
+    func testSnoozeTakesOneSlotAndSaysHowLateItIs() {
+        let reminder = makeReminder(at(0, 8))
+        let evening = ReminderSnooze(reminderID: reminder.id, dueAt: reminder.dueAt, alertAt: at(1, 9))
+        let later = plan([reminder], snoozes: [evening]).notifications.filter(\.isSnooze)
+        XCTAssertEqual(later.map(\.advanceDay), [-1])
+        XCTAssertEqual(later.map(\.canComplete), [true])
+
+        // One for a date the reminder no longer has does not ring.
+        let outdated = ReminderSnooze(reminderID: reminder.id, dueAt: at(-1, 8), alertAt: at(0, 9))
+        XCTAssertFalse(plan([reminder], snoozes: [outdated]).notifications.contains(where: \.isSnooze))
+
+        let many = (0 ..< 20).map { _ in makeReminder(at(0, 12)) }
+        let soon = ReminderSnooze(reminderID: many[0].id, dueAt: many[0].dueAt, alertAt: at(0, 9))
+        let full = plan(many, snoozes: [soon])
+        XCTAssertEqual(full.notifications.count, ReminderNotificationPlanner.maximumCount)
+        XCTAssertEqual(full.notifications.first?.isSnooze, true)
+    }
+
+    func testFamilyRemindersShareTheSlots() {
+        let own = (0 ..< 12).map { makeReminder(at(3 + $0, 8)) }
+        let first = familyReminder(at(0, 8)), viewed = familyReminder(at(0, 9))
+        let result = plan(own, family: [
+            FamilyAlertSource(petName: "豆包", canComplete: true, reminders: [first, own[0]]),
+            FamilyAlertSource(petName: "啾啾", canComplete: false, reminders: [viewed])
+        ])
+        XCTAssertEqual(result.notifications.count, ReminderNotificationPlanner.maximumCount)
+        XCTAssertEqual(result.notifications.prefix(2).map(\.reminderID), [first.id, viewed.id])
+        XCTAssertEqual(result.notifications.prefix(2).map(\.petName), ["豆包", "啾啾"])
+        XCTAssertEqual(result.notifications.prefix(2).map(\.canComplete), [true, false])
+        // A reminder known both ways rings once.
+        XCTAssertEqual(result.notifications.filter { $0.reminderID == own[0].id && $0.advanceDay == 0 }.count, 1)
+    }
+
+    func testFamilyRemindersArePlannedWithTheOwnOnes() async {
+        let env = makeEnvironment(at(1, 8))
+        let shared = familyReminder(at(1, 9))
+        var sources = [FamilyAlertSource(petName: "豆包", canComplete: true, reminders: [shared])]
+        env.store.familyAlerts = { sources }
+        await env.store.rescheduleNotificationsForCurrentLanguage()
+        XCTAssertEqual(Set(env.scheduler.planned.map(\.reminderID)), [shared.id, env.store.reminders[0].id])
+        sources = []
+        await env.store.rescheduleNotificationsForCurrentLanguage()
+        XCTAssertEqual(Set(env.scheduler.planned.map(\.reminderID)), [env.store.reminders[0].id])
     }
 
     // MARK: Words and buttons
@@ -191,17 +258,21 @@ final class ReminderActionTests: XCTestCase {
         let handler: ReminderActionHandler
         let userInfo: [AnyHashable: Any]
         let failures: Failures
+        let scheduler: PlanningScheduler
     }
 
     private func makeEnvironment(
         _ dueAt: Date, every days: Int = 1, records: (any HealthRecordRepository)? = nil
     ) -> Environment {
         let reminder = makeReminder(dueAt, every: days)
+        let scheduler = PlanningScheduler()
         let store = AppStore(
             selectedPetID: pet.id, pets: [pet], reminders: [reminder], records: [], hospitals: [],
             healthRecordRepository: records,
+            notificationScheduler: scheduler,
             completionHistory: ReminderCompletionHistory(directory: directory)
         )
+        store.snoozes = ReminderSnoozeStore(defaults: defaults)
         let failures = Failures()
         return Environment(
             store: store,
@@ -215,7 +286,8 @@ final class ReminderActionTests: XCTestCase {
             userInfo: ReminderNotificationContent.make(
                 reminder: reminder, petName: pet.name, advanceDay: 0, alertAt: dueAt, canComplete: true
             ).userInfo,
-            failures: failures
+            failures: failures,
+            scheduler: scheduler
         )
     }
 
@@ -232,6 +304,15 @@ final class ReminderActionTests: XCTestCase {
     }
 }
 
+private final class PlanningScheduler: ReminderNotificationScheduling, @unchecked Sendable {
+    private(set) var planned: [PlannedReminderNotification] = []
+
+    func requestAuthorization() async -> Bool { true }
+    func replaceAllNotifications(with notifications: [PlannedReminderNotification]) async throws {
+        planned = notifications
+    }
+}
+
 private struct BrokenRecordRepository: HealthRecordRepository {
     func listRecords(petID: UUID, includingAttachmentData: Bool) async throws -> [HealthRecord] { [] }
     func record(id: UUID) async throws -> HealthRecord? { nil }
@@ -239,6 +320,8 @@ private struct BrokenRecordRepository: HealthRecordRepository {
     func delete(recordID: UUID) async throws { }
     func deleteAll(petID: UUID) async throws { }
     func purgeLegacySoftDeletedEntities() async throws { }
+    func updateDates(petID: UUID) async throws -> [UUID: Date] { [:] }
+    func duplicateCounts() async throws -> DuplicateCounts { DuplicateCounts() }
 }
 
 private actor SlowReminderRepository: ReminderRepository {
@@ -255,6 +338,8 @@ private actor SlowReminderRepository: ReminderRepository {
     func delete(reminderID: UUID) async throws { }
     func deleteAll(petID: UUID) async throws { }
     func purgeLegacySoftDeletedEntities() async throws { }
+    func updateDates(petID: UUID) async throws -> [UUID: Date] { [:] }
+    func duplicateCounts() async throws -> DuplicateCounts { DuplicateCounts() }
 }
 
 private struct SlowRecordRepository: HealthRecordRepository {
@@ -264,4 +349,6 @@ private struct SlowRecordRepository: HealthRecordRepository {
     func delete(recordID: UUID) async throws { }
     func deleteAll(petID: UUID) async throws { }
     func purgeLegacySoftDeletedEntities() async throws { }
+    func updateDates(petID: UUID) async throws -> [UUID: Date] { [:] }
+    func duplicateCounts() async throws -> DuplicateCounts { DuplicateCounts() }
 }

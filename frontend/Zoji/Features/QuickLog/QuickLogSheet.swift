@@ -42,6 +42,9 @@ struct QuickLogSheet: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(theme.background)
         .interactiveDismissDisabled(form.isSaving || form.attachments.isLoadingAttachments)
+        .onChange(of: form.errorMessage) { _, message in
+            if message != nil { ReviewPromptCenter.shared.noteError() }
+        }
         .recordAttachmentPresentations(form.attachments)
         .sheet(isPresented: $showsCurrencies) {
             HealthRecordCurrencySelectionView(selection: $form.currencyCode)
@@ -487,6 +490,7 @@ extension QuickLogSheet {
             let pet = form.pet
             guard await form.save(using: RecordWriter(store: store, familyStore: familyStore)) else { return }
             store.select(pet, using: familyStore)
+            ReviewPromptCenter.shared.noteSuccess(with: pet.pet)
             onSaved(pet)
             dismiss()
         }

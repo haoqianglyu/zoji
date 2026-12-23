@@ -36,7 +36,7 @@ struct PreparedFamilyInvitationView: View {
                 }
 
                 Text(invitation.role == .editor
-                     ? "对方可以修改宠物资料、生活与健康记录、附件和提醒。"
+                     ? "对方可以修改宠物资料，并添加、修改和删除生活与健康记录、附件和提醒。"
                      : "对方可以查看档案，但不能修改或删除内容。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

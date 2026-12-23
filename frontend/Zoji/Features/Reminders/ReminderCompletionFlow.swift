@@ -68,10 +68,14 @@ final class ReminderCompletionFlow {
                     try await store.completeReminder(id: reminder.id)
                 }
                 completionCount += 1
+                ReviewPromptCenter.shared.noteSuccess(
+                    with: sharedPet?.pet ?? store.pets.first { $0.id == reminder.petID }
+                )
                 ReminderBannerCenter.shared.show(
                     .completed(reminder, nextDueAt: nextDueAt, sharedPetID: sharedPet?.id)
                 )
             } catch {
+                ReviewPromptCenter.shared.noteError()
                 errorMessage = error.localizedDescription
             }
         }
@@ -96,6 +100,7 @@ final class ReminderCompletionFlow {
     }
 
     func move(_ request: UndoRequest, to day: Date, store: AppStore, familyStore: FamilySharingStore) {
+        ReviewPromptCenter.shared.clear()
         guard ReminderActivity.shared.begin(request.reminder.id) else { return }
         let completedAt = ReminderCompletionRule.completionTime(on: day)
         Task {
@@ -111,6 +116,7 @@ final class ReminderCompletionFlow {
                     to: completedAt, reminderID: request.reminder.id, sharedPetID: request.sharedPet?.id
                 ))
             } catch {
+                ReviewPromptCenter.shared.noteError()
                 errorMessage = error.localizedDescription
             }
         }
@@ -122,6 +128,7 @@ final class ReminderCompletionFlow {
         let sharedPet = target.sharedPetID.flatMap { id in familyStore.sharedPets.first { $0.id == id } }
         let reminders = target.sharedPetID == nil ? store.reminders : sharedPet?.reminders ?? []
         guard let reminder = reminders.first(where: { $0.id == target.reminderID }) else {
+            ReviewPromptCenter.shared.noteError()
             errorMessage = ReminderUndoError.noLongerLatest.localizedDescription
             return nil
         }
@@ -135,6 +142,7 @@ final class ReminderCompletionFlow {
         familyStore: FamilySharingStore,
         perform: @escaping @MainActor (ReminderUndoPlan) -> Void
     ) {
+        ReviewPromptCenter.shared.clear()
         guard ReminderActivity.shared.begin(reminder.id) else { return }
         Task {
             let plan = if let sharedPet {
@@ -144,7 +152,13 @@ final class ReminderCompletionFlow {
             }
             ReminderActivity.shared.end(reminder.id)
             guard let plan else {
+                ReviewPromptCenter.shared.noteError()
                 errorMessage = ReminderUndoError.noLongerLatest.localizedDescription
+                return
+            }
+            guard !plan.recordIsAmbiguous else {
+                ReviewPromptCenter.shared.noteError()
+                errorMessage = ReminderUndoError.ambiguousRecord.localizedDescription
                 return
             }
             perform(plan)
@@ -202,6 +216,7 @@ final class ReminderCompletionFlow {
                 request.onFinished?()
                 ReminderBannerCenter.shared.show(.undone(restored))
             } catch {
+                ReviewPromptCenter.shared.noteError()
                 errorMessage = error.localizedDescription
             }
         }
@@ -241,10 +256,9 @@ private struct ReminderCompletionFlowModifier: ViewModifier {
                     flow.move(request, to: day, store: store, familyStore: familyStore)
                 }
             }
-            .confirmationDialog(
+            .alert(
                 L10n.string("undo.record.title"),
                 isPresented: isPresented($flow.recordQuestion),
-                titleVisibility: .visible,
                 presenting: flow.recordQuestion
             ) { request in
                 Button(L10n.string("undo.record.keep")) { answer(request, deletesRecord: false) }

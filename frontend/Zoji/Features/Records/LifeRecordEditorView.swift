@@ -109,6 +109,9 @@ struct LifeRecordEditorView: View {
                 )
             }
             .interactiveDismissDisabled(isSaving || isLoadingPhotos)
+            .onChange(of: errorMessage) { _, message in
+                if message != nil { ReviewPromptCenter.shared.noteError() }
+            }
             .alert("无法保存生活记录", isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
@@ -341,6 +344,11 @@ struct LifeRecordEditorView: View {
                     )
                 }
                 if sharedPet == nil { familyStore.selectPrivatePet() }
+                if record == nil {
+                    ReviewPromptCenter.shared.noteSuccess(
+                        with: sharedPet?.pet ?? store.pets.first { $0.id == petID }
+                    )
+                }
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription

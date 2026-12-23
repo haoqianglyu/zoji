@@ -225,6 +225,7 @@ struct TodayView: View {
             GroupLabel(text: pet.pet.name)
             PetFactsView(pet: pet, now: today.now) { navigation.openRecords(.weight) }
         }
+        RecapHomeCard(selection: pet, pets: store.selectablePets(using: familyStore))
         recent(pet)
     }
 

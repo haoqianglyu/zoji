@@ -32,6 +32,8 @@
     <false/>
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>用于查找附近的宠物医院并计算距离。</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>允许爪记把年度回顾图片存到相册。</string>
     <key>UIBackgroundModes</key>
     <array>
         <string>remote-notification</string>

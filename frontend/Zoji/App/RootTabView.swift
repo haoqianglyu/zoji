@@ -28,6 +28,9 @@ struct RootTabView: View {
         }
         .toolbarBackground(theme.surface, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
+        .requestsReviewWhenAppropriate()
+        .onChange(of: navigation.tab) { ReviewPromptCenter.shared.clear() }
+        .plansFamilyAlerts()
         .syncsTodayWidget()
         .onOpenURL { url in
             guard url.scheme == "zoji", url.host() == "today" else { return }

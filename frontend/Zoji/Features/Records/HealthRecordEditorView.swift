@@ -68,7 +68,7 @@ struct HealthRecordEditorView: View {
         let initialKind = record?.kind ?? .vaccine
         _petID = State(initialValue: record?.petID ?? initialPetID)
         _kind = State(initialValue: initialKind)
-        _title = State(initialValue: record?.title ?? initialKind.defaultTitle)
+        _title = State(initialValue: record.map { L10n.dynamic($0.title) } ?? initialKind.defaultTitle)
         _occurredAt = State(initialValue: record?.occurredAt ?? Date())
         _providerName = State(initialValue: record?.providerName ?? "")
         _notes = State(initialValue: record?.localizedNotes ?? "")
@@ -169,7 +169,10 @@ struct HealthRecordEditorView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
-            .interactiveDismissDisabled(isSaving)
+            .interactiveDismissDisabled(isSaving || attachments.isLoadingAttachments)
+            .onChange(of: errorMessage) { _, message in
+                if message != nil { ReviewPromptCenter.shared.noteError() }
+            }
             .alert("无法保存", isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
@@ -419,6 +422,8 @@ struct HealthRecordEditorView: View {
                     : nil
                 // Checked before the record is written, so nothing is half saved.
                 _ = try linkedReminder?.intervalValue()
+                var draft = draft
+                draft.title = L10n.stored(title, original: record?.title)
                 let recordID = try await writer.save(
                     draft,
                     replacing: record,
@@ -434,6 +439,11 @@ struct HealthRecordEditorView: View {
                 )
                 if sharedPet == nil {
                     familyStore.selectPrivatePet()
+                }
+                if record == nil {
+                    ReviewPromptCenter.shared.noteSuccess(
+                        with: sharedPet?.pet ?? store.pets.first { $0.id == petID }
+                    )
                 }
                 dismiss()
             } catch {

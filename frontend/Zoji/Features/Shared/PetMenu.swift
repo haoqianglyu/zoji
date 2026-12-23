@@ -17,6 +17,7 @@ struct PetMenu: View {
     @State private var page: Page?
     @State private var statusChange: PetStatusChange?
     @State private var pendingDeletion: Pet?
+    @State private var recap: RecapPresentation?
 
     var body: some View {
         Menu {
@@ -33,6 +34,15 @@ struct PetMenu: View {
                 }
             }
             Button(action: onVetSummary) { Label("给医生看", systemImage: "stethoscope") }
+            if let recap = RecapPresentation.available(for: pet, among: store.selectablePets(using: familyStore)) {
+                Button { self.recap = recap } label: {
+                    Label {
+                        Text(verbatim: L10n.string("recap.navigation.title"))
+                    } icon: {
+                        Image(systemName: "photo.on.rectangle.angled")
+                    }
+                }
+            }
             Section {
                 Button { editor = PetEditorPresentation(pet: nil) } label: {
                     Label("添加宠物", systemImage: "plus")
@@ -62,6 +72,7 @@ struct PetMenu: View {
         .buttonStyle(.plain)
         .accessibilityLabel("管理 \(pet.pet.name) 的资料")
         .sheet(item: $editor) { PetEditorView(pet: $0.pet) }
+        .recapSheet($recap, store: store)
         .sheet(item: $page) { page in
             NavigationStack {
                 Group {

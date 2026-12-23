@@ -229,7 +229,7 @@ final class RecordAttachmentController {
 
                 let omittedCount = max(0, urls.count - selectedURLs.count)
                 if omittedCount > 0 {
-                    failureReasons.append("另有 \(omittedCount) 个文件超出 9 个附件上限。")
+                    failureReasons.append(L10n.string("另有 \(omittedCount) 个文件超出 9 个附件上限。"))
                 }
 
                 attachments.append(contentsOf: accepted)
@@ -430,7 +430,7 @@ struct RecordAttachmentRows: View {
                                     .resizable()
                                     .scaledToFill()
                             } else {
-                                attachmentFallback(symbol: "doc.richtext", title: attachment.originalName)
+                                attachmentFallback(symbol: "doc.richtext", title: attachment.displayName)
                             }
                         }
                         .buttonStyle(.plain)

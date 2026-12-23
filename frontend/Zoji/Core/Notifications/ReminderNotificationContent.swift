@@ -94,6 +94,10 @@ struct ReminderSnooze: Codable, Equatable, Sendable {
     let dueAt: Date
     let alertAt: Date
 
+    func isWaiting(for reminder: ReminderItem, now: Date) -> Bool {
+        alertAt > now && reminder.id == reminderID && reminder.isEnabled && Date.isSameMoment(reminder.dueAt, dueAt)
+    }
+
     static let eveningHour = 21
     static let morningHour = 9
 
@@ -128,17 +132,13 @@ struct ReminderSnoozeStore {
         save(all().filter { $0.reminderID != snooze.reminderID } + [snooze])
     }
 
-    /// Those still waiting for a reminder that has not moved on. The rest are
-    /// forgotten: done, deleted, rescheduled or already delivered.
-    func active(for reminders: [ReminderItem], now: Date = Date()) -> [ReminderSnooze] {
+    /// Those still to come. Whether the reminder has moved on since is decided
+    /// when the notifications are planned: a shared one may not be loaded yet.
+    func upcoming(now: Date = Date()) -> [ReminderSnooze] {
         let stored = all()
-        let active = stored.filter { snooze in
-            snooze.alertAt > now && reminders.contains {
-                $0.id == snooze.reminderID && $0.isEnabled && Date.isSameMoment($0.dueAt, snooze.dueAt)
-            }
-        }
-        if active != stored { save(active) }
-        return active
+        let upcoming = stored.filter { $0.alertAt > now }
+        if upcoming != stored { save(upcoming) }
+        return upcoming
     }
 
     private func save(_ snoozes: [ReminderSnooze]) {

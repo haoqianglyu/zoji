@@ -195,7 +195,7 @@ struct AppRootView: View {
                 }
             }
 
-            await reloadDataAndSharedSnapshots()
+            await appStore.reloadPersistedData()
             finishInitialCloudRestore()
         }
     }
@@ -226,7 +226,7 @@ struct AppRootView: View {
             // into the local model context before hiding the status.
             try? await Task.sleep(for: .milliseconds(1_200))
             guard !Task.isCancelled else { return }
-            await reloadDataAndSharedSnapshots()
+            await appStore.reloadPersistedData()
             finishInitialCloudRestore()
         }
     }
@@ -237,6 +237,9 @@ struct AppRootView: View {
         initialCloudRestoreSettleTask?.cancel()
         initialCloudRestoreSettleTask = nil
         hasCompletedInitialCloudRestore = true
+        // The family's changes are applied only from here on. A separate task,
+        // because the one that called this has just been cancelled.
+        Task { await reloadDataAndSharedSnapshots() }
 
         withAnimation(.easeInOut(duration: 0.25)) {
             appStore.initialCloudRestorePhase = .idle

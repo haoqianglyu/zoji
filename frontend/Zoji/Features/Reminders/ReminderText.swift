@@ -8,7 +8,7 @@ enum ReminderText {
     }
 
     static func dayAndTime(_ date: Date, now: Date = Date()) -> String {
-        date.formatted(style(for: date, now: now).hour().minute())
+        "\(day(date, now: now)) \(L10n.date(date, dateStyle: .omitted, timeStyle: .shortened))"
     }
 
     private static func style(for date: Date, now: Date) -> Date.FormatStyle {

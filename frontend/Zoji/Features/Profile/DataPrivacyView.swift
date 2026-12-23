@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct DataPrivacyView: View {
     @Environment(AppStore.self) private var store
+    @Environment(FamilySharingStore.self) private var familyStore
     @Environment(\.appColorTheme) private var theme
     @State private var backupDocument: ZojiBackupDocument?
     @State private var isExportingBackup = false
@@ -117,9 +118,9 @@ struct DataPrivacyView: View {
         ) { result in
             switch result {
             case .success:
-                showBackupMessage("完整备份已导出。", isError: false)
+                showBackupMessage(L10n.string("完整备份已导出。"), isError: false)
             case .failure(let error):
-                showBackupMessage("导出失败：\(error.localizedDescription)", isError: true)
+                showBackupMessage(L10n.string("导出失败：\(error.localizedDescription)"), isError: true)
             }
         }
         .fileImporter(
@@ -129,7 +130,7 @@ struct DataPrivacyView: View {
         ) { result in
             guard case .success(let urls) = result, let url = urls.first else {
                 if case .failure(let error) = result {
-                    showBackupMessage("无法选择备份：\(error.localizedDescription)", isError: true)
+                    showBackupMessage(L10n.string("无法选择备份：\(error.localizedDescription)"), isError: true)
                 }
                 return
             }
@@ -179,7 +180,7 @@ struct DataPrivacyView: View {
                 backupDocument = ZojiBackupDocument(archive: archive)
                 isExportingBackup = true
             } catch {
-                showBackupMessage("导出失败：\(error.localizedDescription)", isError: true)
+                showBackupMessage(L10n.string("导出失败：\(error.localizedDescription)"), isError: true)
             }
         }
     }
@@ -196,11 +197,14 @@ struct DataPrivacyView: View {
                 let archive = try ZojiBackupDocument.decode(data)
                 try await store.importBackupArchive(archive)
                 showBackupMessage(
-                    "已合并恢复 \(archive.pets.count) 只宠物、\(archive.records.count) 条记录和 \(archive.reminders.count) 个提醒。",
+                    L10n.string("已合并恢复 \(archive.pets.count) 只宠物、\(archive.records.count) 条记录和 \(archive.reminders.count) 个提醒。"),
                     isError: false
                 )
+                // Sends what was restored to the family, before another device
+                // of the owner sees it as deleted.
+                await store.reloadPersistedAndFamilyData(using: familyStore)
             } catch {
-                showBackupMessage("恢复失败：\(error.localizedDescription)", isError: true)
+                showBackupMessage(L10n.string("恢复失败：\(error.localizedDescription)"), isError: true)
             }
         }
     }

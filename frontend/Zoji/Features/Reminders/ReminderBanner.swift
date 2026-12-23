@@ -60,6 +60,7 @@ struct ReminderBanner: Identifiable {
         switch refusal {
         case .reminderChanged: .plain(L10n.string("undo.banner.reminderChanged"), isSuccess: false)
         case .dayNotChanged: .plain(L10n.string("家人刚改过这次完成，没有改日期"), isSuccess: false)
+        case .recordKept: .plain(L10n.string("undo.banner.recordKept"))
         case .recordChanged: .plain(L10n.string("undo.banner.recordChanged"), isSuccess: false)
         }
     }
