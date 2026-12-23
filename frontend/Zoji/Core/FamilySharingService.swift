@@ -71,7 +71,7 @@ enum FamilyAccessRole: String, Codable, CaseIterable, Identifiable, Hashable, Se
     var detail: String {
         switch self {
         case .owner: L10n.string("管理宠物资料、记录、提醒和共享成员")
-        case .editor: L10n.string("可以添加和修改资料、记录及提醒")
+        case .editor: L10n.string("可以修改资料，并添加、修改和删除记录及提醒")
         case .viewer: L10n.string("可以查看档案，但不能修改或删除内容")
         }
     }
@@ -213,6 +213,8 @@ struct FamilySharedPet: Codable, Identifiable, Hashable, Sendable {
     var records: [HealthRecord] { payload.records }
     var reminders: [ReminderItem] { payload.reminders }
     var canEdit: Bool { role.canEdit }
+    /// Reminders alert only on the owner's devices.
+    var notifiesHere: Bool { role == .owner }
     var caregivers: [FamilyShareMember] { members ?? [] }
 }
 
