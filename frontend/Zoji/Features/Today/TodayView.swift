@@ -58,6 +58,14 @@ struct TodayView: View {
             await familyNotices.refreshPermission()
             hasReadPermission = true
         }
+        #if DEBUG
+        .task {
+            guard MarketingDemoData.isTodayScene, MarketingDemoData.scene == "when" else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let done = store.reminders.first(where: { $0.lastCompletedAt != nil }) else { return }
+            flow.requestDateChange(done, sharedPet: nil, store: store, familyStore: familyStore)
+        }
+        #endif
         .sheet(item: $sharedPetPage) { pet in
             NavigationStack {
                 FamilySharedPetDetailView(sharedPet: pet)

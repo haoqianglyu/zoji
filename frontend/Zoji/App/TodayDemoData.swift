@@ -128,6 +128,7 @@ extension MarketingDemoData {
             )
         )])
         store.selectPrivatePet()
+        if scene != "family-notice" { FamilyNotices.shared.close(store.sharedPets) }
         return store
     }
 
@@ -185,7 +186,7 @@ extension MarketingDemoData {
         case "reminders": navigation.showsAllReminders = true
         case "settings": navigation.showsSettings = true
         case "hospitals": navigation.tab = .hospitals
-        case "done", "banner":
+        case "done", "banner", "when":
             await complete(1)
             await complete(2)
             if scene == "banner", let reminder = store.reminders.first(where: { $0.id == id(302) }) {
@@ -193,6 +194,15 @@ extension MarketingDemoData {
                     reminder.withDueDate(day(0)), nextDueAt: reminder.dueAt, sharedPetID: nil
                 ))
             }
+        case "early":
+            await complete(4)
+            if let reminder = store.reminders.first(where: { $0.id == id(304) }) {
+                navigation.showsAllReminders = true
+                ReminderBannerCenter.shared.show(.completed(
+                    reminder.withDueDate(day(1)), nextDueAt: reminder.dueAt, sharedPetID: nil
+                ))
+            }
+        case "moved-notice": UserDefaults.standard.set(true, forKey: MovedNotice.storageKey)
         case "bird":
             if let bird = store.selectablePets(using: familyStore).first(where: { $0.pet.id == birdID }) {
                 store.select(bird, using: familyStore)

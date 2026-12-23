@@ -47,7 +47,7 @@ struct MovedNoticeCard: View {
 
     private static var isForced: Bool {
         #if DEBUG
-        ProcessInfo.processInfo.arguments.contains("-zojiShowMovedNotice")
+        MarketingDemoData.scene == "moved-notice"
         #else
         false
         #endif
