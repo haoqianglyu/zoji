@@ -523,6 +523,9 @@ private struct RecordAttachmentPresentations: ViewModifier {
                 controller.loadImages(from: items)
             }
             .onDisappear { controller.cancelRecognition() }
+            .onChange(of: controller.errorMessage) { _, message in
+                if message != nil { ReviewPromptCenter.shared.noteError() }
+            }
             .fileImporter(
                 isPresented: $controller.isImportingPDFs,
                 allowedContentTypes: [.pdf],

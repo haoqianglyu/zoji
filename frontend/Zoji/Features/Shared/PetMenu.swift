@@ -8,9 +8,17 @@ struct PetMenu: View {
     let pet: SelectedPet
     let onVetSummary: () -> Void
 
-    private enum Page: String, Identifiable {
-        case sharing, sharedPet
-        var id: Self { self }
+    private enum Page: Identifiable {
+        case sharing
+        /// The pet it was opened for, whichever is selected later.
+        case sharedPet(FamilySharedPet)
+
+        var id: String {
+            switch self {
+            case .sharing: "sharing"
+            case .sharedPet(let pet): pet.id
+            }
+        }
     }
 
     @State private var editor: PetEditorPresentation?
@@ -22,7 +30,7 @@ struct PetMenu: View {
     var body: some View {
         Menu {
             if let sharedPet = pet.sharedPet {
-                Button { page = .sharedPet } label: {
+                Button { page = .sharedPet(sharedPet) } label: {
                     Label(sharedPet.canEdit ? "资料和共享" : "查看资料和共享", systemImage: "person.2")
                 }
             } else {
@@ -78,8 +86,7 @@ struct PetMenu: View {
                 Group {
                     switch page {
                     case .sharing: FamilySharingView()
-                    case .sharedPet:
-                        if let sharedPet = pet.sharedPet { FamilySharedPetDetailView(sharedPet: sharedPet) }
+                    case .sharedPet(let sharedPet): FamilySharedPetDetailView(sharedPet: sharedPet)
                     }
                 }
                 .toolbar {

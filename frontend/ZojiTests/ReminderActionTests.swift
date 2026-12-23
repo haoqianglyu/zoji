@@ -188,6 +188,13 @@ final class ReminderActionTests: XCTestCase {
         let full = plan(many, snoozes: [soon])
         XCTAssertEqual(full.notifications.count, ReminderNotificationPlanner.maximumCount)
         XCTAssertEqual(full.notifications.first?.isSnooze, true)
+
+        // Also when more alerts than there are slots come before it.
+        let crowd = (0 ..< 70).map { _ in makeReminder(at(0, 12)) }
+        let last = ReminderSnooze(reminderID: crowd[0].id, dueAt: crowd[0].dueAt, alertAt: at(1, 9))
+        let crowded = plan(crowd, snoozes: [last])
+        XCTAssertEqual(crowded.notifications.count, ReminderNotificationPlanner.maximumCount)
+        XCTAssertEqual(crowded.notifications.last?.isSnooze, true)
     }
 
     func testFamilyRemindersShareTheSlots() {

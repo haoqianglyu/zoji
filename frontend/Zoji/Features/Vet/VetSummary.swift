@@ -24,7 +24,7 @@ struct VetSummary {
     }
 
     struct Section: Identifiable, Equatable {
-        enum Kind: CaseIterable { case vaccines, deworming, weight, observations, visits }
+        enum Kind: CaseIterable { case vaccines, deworming, weight, observations, visits, other }
 
         let kind: Kind
         let lines: [Line]
@@ -80,15 +80,18 @@ struct VetSummary {
             )
         })
         let visits = Section(kind: .visits, lines: lines([.medicalVisit, .medication], since: start))
+        // Listed only when there is something: a vet must know of it either way.
+        let other = Section(kind: .other, lines: lines([.custom], since: start))
+        let others = other.lines.isEmpty ? [] : [other]
         if pet.species == .bird {
             let observations = Section(kind: .observations, lines: lines(
                 [.molting, .wellnessObservation, .droppingsObservation, .birdBath],
                 since: range == .all ? .distantPast : monthAgo
             ))
             // Birds have neither by default, but what was recorded is not hidden.
-            sections = [vaccines, deworming].filter { !$0.lines.isEmpty } + [weight, observations, visits]
+            sections = [vaccines, deworming].filter { !$0.lines.isEmpty } + [weight, observations, visits] + others
         } else {
-            sections = [vaccines, deworming, weight, visits]
+            sections = [vaccines, deworming, weight, visits] + others
         }
     }
 
@@ -99,6 +102,7 @@ struct VetSummary {
         case .weight: L10n.string("体重")
         case .observations: range == .all ? L10n.string("日常观察") : L10n.string("日常观察（近 30 天）")
         case .visits: L10n.string("就诊与用药")
+        case .other: L10n.string("其他健康记录")
         }
     }
 

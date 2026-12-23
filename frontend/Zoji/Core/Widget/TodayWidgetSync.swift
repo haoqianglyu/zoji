@@ -28,12 +28,13 @@ struct TodayWidgetSync {
             _ = await previous?.value
             let completion = RemoteReminderCompletion(store: store, familyStore: familyStore)
             var completed: Set<UUID> = []
-            for check in files.pending() {
+            for check in files.pending() where files.claim(check) {
                 let tappedAt = Date(
                     timeIntervalSinceReferenceDate: check.tappedAt.timeIntervalSinceReferenceDate.rounded(.down)
                 )
                 let outcome = await completion.complete(
-                    reminderID: check.reminderID, dueAt: check.dueAt, at: min(tappedAt, .completionTime())
+                    reminderID: check.reminderID, dueAt: check.dueAt, at: min(tappedAt, .completionTime()),
+                    recordID: check.id
                 )
                 if outcome == .completed { completed.insert(check.reminderID) }
                 // One that failed to save stays ticked and is tried again next time.
@@ -145,7 +146,7 @@ private struct TodayWidgetSyncing: ViewModifier {
     private var watched: Watched {
         Watched(
             reminders: store.reminders + familyStore.sharedPets.flatMap(\.reminders),
-            pets: store.activePets.map(\.name) + familyStore.sharedPets.map(\.pet.name),
+            pets: store.activePets.map(\.name) + familyStore.sharedPets.map { "\($0.pet.name) \($0.canEdit)" },
             theme: theme, isActive: scenePhase == .active, isLoaded: store.isLoaded
         )
     }

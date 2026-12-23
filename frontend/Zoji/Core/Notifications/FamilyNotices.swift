@@ -143,8 +143,6 @@ private struct FamilyAlertPlanning: ViewModifier {
     }
 
     private func plan() {
-        // Before that, the own reminders are unknown and would be left out.
-        guard store.hasLoadedEverything else { return }
         Task { await store.rescheduleNotificationsForCurrentLanguage() }
     }
 }

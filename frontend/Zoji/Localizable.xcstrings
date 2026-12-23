@@ -11266,6 +11266,26 @@
           }
         }
       }
+    },
+    "提醒规则可以同步，通知由每台设备分别安排。家人共享的宠物，可以在共享详情里打开或关掉通知。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminder rules can sync, but each device schedules its own notifications. For pets shared with you, turn them on or off in the sharing details."
+          }
+        }
+      }
+    },
+    "其他健康记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other Health Records"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -18,15 +18,20 @@ struct RemoteReminderCompletion {
     let store: AppStore
     let familyStore: FamilySharingStore
 
-    /// - Parameter dueAt: the date the notification or the list was about.
-    func complete(reminderID: UUID, dueAt: Date?, at completedAt: Date = .completionTime()) async -> Outcome {
+    /// - Parameters:
+    ///   - dueAt: the date the notification or the list was about.
+    ///   - recordID: the same for every attempt, so that one repeated after the
+    ///     app was stopped halfway never adds a second record.
+    func complete(
+        reminderID: UUID, dueAt: Date?, at completedAt: Date = .completionTime(), recordID: UUID = UUID()
+    ) async -> Outcome {
         await store.loadForBackgroundWork()
         // Something shown as done may still fail to be stored.
         await store.finishWrites()
         if let reminder = store.reminders.first(where: { $0.id == reminderID }) {
             guard isOpen(reminder, dueAt: dueAt, at: completedAt) else { return .alreadyHandled }
             do {
-                try await store.completeReminder(id: reminderID, at: completedAt)
+                try await store.completeReminder(id: reminderID, at: completedAt, recordID: recordID)
                 return .completed
             } catch HealthRecordValidationError.petNotFound {
                 return .notAllowed
@@ -38,7 +43,9 @@ struct RemoteReminderCompletion {
             guard let reminder = sharedPet.reminders.first(where: { $0.id == reminderID }) else { continue }
             guard isOpen(reminder, dueAt: dueAt, at: completedAt) else { return .alreadyHandled }
             do {
-                _ = try await familyStore.completeReminder(reminder, in: sharedPet, at: completedAt)
+                _ = try await familyStore.completeReminder(
+                    reminder, in: sharedPet, at: completedAt, recordID: recordID
+                )
                 // The change is safely queued by now; its upload has already
                 // started and is retried if the app is stopped first.
                 return .completed
@@ -121,7 +128,11 @@ struct ReminderActionHandler {
                 )
             ))
             await completion.store.loadForBackgroundWork()
-            await completion.store.rescheduleNotificationsForCurrentLanguage()
+            if completion.store.canPlanNotifications {
+                await completion.store.rescheduleNotificationsForCurrentLanguage()
+            } else {
+                await notifyFailure(userInfo)
+            }
         default:
             break
         }

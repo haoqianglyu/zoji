@@ -41,7 +41,7 @@ struct QuickLogSheet: View {
         .presentationDetents(detents)
         .presentationDragIndicator(.visible)
         .presentationBackground(theme.background)
-        .interactiveDismissDisabled(form.isSaving || form.attachments.isLoadingAttachments)
+        .interactiveDismissDisabled(form.isSaving || form.attachments.isLoadingAttachments || form.hasContent)
         .onChange(of: form.errorMessage) { _, message in
             if message != nil { ReviewPromptCenter.shared.noteError() }
         }

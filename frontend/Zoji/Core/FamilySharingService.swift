@@ -750,6 +750,10 @@ struct FamilyMissingEntries: Equatable {
     var recordIDs: Set<UUID> = []
     var attachmentIDs: [UUID: Set<UUID>] = [:]
     var reminderIDs: Set<UUID> = []
+    /// An entry was changed on this device in the meantime and left alone, with
+    /// it what the family deleted inside it. The next refresh has to hear of
+    /// these deletions again.
+    var leftSomethingOut = false
 }
 
 actor FamilySharingLocalStore {
@@ -3793,7 +3797,7 @@ final class FamilySharingStore {
     var sharedPets: [FamilySharedPet] = []
     /// Anything changed on this device since then may be missing from what the
     /// last refresh brought.
-    @ObservationIgnored private(set) var fetchStartedAt = ContinuousClock.now
+    @ObservationIgnored private var fetchStartedAt = ContinuousClock.now
     var ownedSharedPets: [FamilySharedPet] = []
     /// One per owned pet that was just fetched and not yet applied locally.
     @ObservationIgnored private var ownedZoneStates: [UUID: FamilyOwnedZoneState] = [:]
@@ -4003,10 +4007,12 @@ final class FamilySharingStore {
 
     /// Hands out each fetched copy once, so that a failed refresh cannot apply
     /// the previous one again over newer local edits.
-    func takeFetchedOwnedPets() -> [(payload: FamilyPetSharePayload, zone: FamilyOwnedZoneState)] {
+    func takeFetchedOwnedPets() -> [(
+        payload: FamilyPetSharePayload, zone: FamilyOwnedZoneState, fetchedAt: ContinuousClock.Instant
+    )] {
         defer { ownedZoneStates = [:] }
         return ownedSharedPets.compactMap { pet in
-            ownedZoneStates[pet.pet.id].map { (pet.payload, $0) }
+            ownedZoneStates[pet.pet.id].map { (pet.payload, $0, fetchStartedAt) }
         }
     }
 
@@ -4202,7 +4208,8 @@ final class FamilySharingStore {
     func completeReminder(
         _ reminder: ReminderItem,
         in sharedPet: FamilySharedPet,
-        at completedAt: Date = .completionTime()
+        at completedAt: Date = .completionTime(),
+        recordID: UUID = UUID()
     ) async throws -> Date? {
         var updated = try liveEditablePet(sharedPet)
         guard let baseReminder = updated.reminders.first(where: { $0.id == reminder.id }) else {
@@ -4212,11 +4219,12 @@ final class FamilySharingStore {
             throw ReminderCompletionError.currentCycleAlreadyCompleted
         }
 
-        let outcome = ReminderCompletionRule.complete(baseReminder, at: completedAt)
+        let outcome = ReminderCompletionRule.complete(baseReminder, at: completedAt, recordID: recordID)
         let completedReminder = outcome.reminder
         let completionRecord = outcome.record
         updated.payload.reminders.removeAll { $0.id == completedReminder.id }
         updated.payload.reminders.append(completedReminder)
+        updated.payload.records.removeAll { $0.id == recordID }
         updated.payload.records.append(completionRecord)
         // Remembered before the screens update, so the undo button is right the
         // first time they draw it. If saving fails it matches nothing.

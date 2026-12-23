@@ -44,6 +44,8 @@ struct PlannedReminderNotification: Equatable, Sendable {
     var isSnooze = false
 
     var reminderID: UUID { reminder.id }
+
+    fileprivate var key: String { "\(reminderID.uuidString).\(isSnooze ? "later" : String(advanceDay))" }
 }
 
 /// A pet that someone else shares, whose reminders ring on this device as well.
@@ -113,9 +115,13 @@ enum ReminderNotificationPlanner {
             ($0.alertAt, -$0.advanceDay, $0.reminderID.uuidString)
                 < ($1.alertAt, -$1.advanceDay, $1.reminderID.uuidString)
         }
+        // Whoever asked to be reminded later is, whatever else is due before.
+        let others = sorted.filter { !$0.isSnooze }
+        let slots = maximumCount - min(maximumCount, sorted.count - others.count)
+        let planned = Set(others.prefix(slots).map(\.key))
         return Plan(
-            notifications: Array(sorted.prefix(maximumCount)),
-            leavesOutAlerts: sorted.dropFirst(maximumCount).contains { $0.advanceDay >= 0 }
+            notifications: sorted.filter { $0.isSnooze || planned.contains($0.key) },
+            leavesOutAlerts: others.dropFirst(slots).contains { $0.advanceDay >= 0 }
         )
     }
 
@@ -199,8 +205,7 @@ struct LocalReminderNotificationScheduler: ReminderNotificationScheduling, @unch
     }
 
     private func identifier(for notification: PlannedReminderNotification) -> String {
-        let suffix = notification.isSnooze ? "later" : String(notification.advanceDay)
-        return "\(identifierPrefix)\(notification.reminderID.uuidString).\(suffix)"
+        identifierPrefix + notification.key
     }
 
     private func request(for notification: PlannedReminderNotification) -> UNNotificationRequest {

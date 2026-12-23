@@ -15,8 +15,8 @@ final class VetSummaryTests: XCTestCase {
             record(cat, .medicalVisit, months: -1), record(cat, .medication, months: -14),
             record(cat, .life, months: -1), record(cat, .bathGrooming, months: -1), record(cat, .custom, months: -1)
         ], now: now)
-        XCTAssertEqual(summary.sections.map(\.kind), [.vaccines, .deworming, .weight, .visits])
-        XCTAssertEqual(counts(summary), [.vaccines: 2, .deworming: 1, .weight: 0, .visits: 1])
+        XCTAssertEqual(summary.sections.map(\.kind), [.vaccines, .deworming, .weight, .visits, .other])
+        XCTAssertEqual(counts(summary), [.vaccines: 2, .deworming: 1, .weight: 0, .visits: 1, .other: 1])
         let all = VetSummary(pet: cat, records: [
             record(cat, .externalDeworming, months: -13), record(cat, .medication, months: -14)
         ], range: .all, now: now)

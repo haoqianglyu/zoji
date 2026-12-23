@@ -75,6 +75,30 @@ final class ChangesDuringRefreshTests: XCTestCase {
         XCTAssertEqual(store.pets[0].sortedWeightEntries.map(\.kilograms), [0.09])
     }
 
+    /// What was skipped may contain deletions, so the refresh is not final.
+    func testARefreshThatLeavesSomethingOutHearsOfDeletionsAgain() async throws {
+        let (store, _) = try await makeStore(makeReminder())
+        try await store.addWeightEntry(petID: pet.id, kilograms: 0.09, measuredAt: Date())
+        let wrong = try XCTUnwrap(store.pets[0].sortedWeightEntries.first)
+        // The family deleted this weight.
+        let copy = payload(store.reminders)
+        let deleted = FamilyOwnedZoneState(
+            location: location, presentRecordNames: copy.reminders.map { "reminder_\($0.id)" }, reportedDeletions: [],
+            sharedWeightEntryIDs: [], previous: FamilyZoneCheckpoint(weightEntryIDs: [wrong.id]), changeToken: nil
+        )
+        let fetchedAt = ContinuousClock.now
+        try await store.addWeightEntry(petID: pet.id, kilograms: 0.1, measuredAt: Date())
+        let first = try await store.applyOwnedFamilyPayload(
+            copy, zone: deleted, fetchedAt: fetchedAt, isRestoreComplete: true
+        )
+        XCTAssertEqual(first?.leftSomethingOut, true)
+        XCTAssertEqual(first?.weightIDs, [])
+
+        let second = try await store.applyOwnedFamilyPayload(copy, zone: deleted, isRestoreComplete: true)
+        XCTAssertEqual(second?.leftSomethingOut, false)
+        XCTAssertEqual(store.pets[0].sortedWeightEntries.map(\.kilograms), [0.1])
+    }
+
     func testDeletionsByTheFamilyStillApply() async throws {
         let reminder = makeReminder()
         let (store, _) = try await makeStore(reminder)
