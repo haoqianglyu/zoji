@@ -290,8 +290,8 @@ enum ReminderUndo {
                     return .refused(isRetry ? .recordKept : .recordChanged)
                 }
             } else if !isRetry {
-                // Deleted by someone, or never there because another phone's
-                // completion of the same second was the one that counted.
+                // Deleted by someone. Two phones that complete in the same
+                // second both add their record, so it is not missing for that.
                 return .refused(.recordChanged)
             }
         }
