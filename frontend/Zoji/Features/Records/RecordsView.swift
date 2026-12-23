@@ -684,6 +684,9 @@ struct LifeRecordEditorView: View {
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(theme.background)
+            .onChange(of: errorMessage) { _, message in
+                if message != nil { ReviewPromptCenter.shared.noteError() }
+            }
             .navigationTitle(record == nil ? "记录生活" : "编辑生活记录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -951,7 +954,6 @@ struct LifeRecordEditorView: View {
                 }
                 dismiss()
             } catch {
-                ReviewPromptCenter.shared.noteError()
                 errorMessage = error.localizedDescription
             }
         }
@@ -1099,6 +1101,9 @@ struct HealthRecordEditorView: View {
                 KeyboardDismissTapBridge {
                     focusedField = nil
                 }
+            }
+            .onChange(of: errorMessage) { _, message in
+                if message != nil { ReviewPromptCenter.shared.noteError() }
             }
             .navigationTitle(record == nil ? "添加健康记录" : "编辑健康记录")
             .navigationBarTitleDisplayMode(.inline)
@@ -1642,7 +1647,6 @@ struct HealthRecordEditorView: View {
                 }
                 dismiss()
             } catch {
-                ReviewPromptCenter.shared.noteError()
                 errorTitle = L10n.string("无法保存")
                 errorMessage = error.localizedDescription
             }
