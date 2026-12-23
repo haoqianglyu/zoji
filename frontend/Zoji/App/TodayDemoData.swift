@@ -37,7 +37,9 @@ extension MarketingDemoData {
         if let appearance = argument(after: "-zojiAppearance") {
             UserDefaults.standard.set(appearance, forKey: AppAppearance.storageKey)
         }
-        UserDefaults.standard.set(AppUnitSystem.metric.rawValue, forKey: AppUnitSystem.storageKey)
+        UserDefaults.standard.set(
+            (L10n.usesEnglish ? AppUnitSystem.us : .metric).rawValue, forKey: AppUnitSystem.storageKey
+        )
 
         let calendar = Calendar.current
         let cat = Pet(
@@ -152,7 +154,7 @@ extension MarketingDemoData {
     ) -> HealthRecord {
         HealthRecord(
             id: id(200 + number), petID: petID, kind: kind, title: title ?? kind.defaultTitle, occurredAt: day(offset),
-            providerName: provider, costCents: cost.map { $0 * 100 }, currencyCode: cost == nil ? nil : "CNY",
+            providerName: provider, costCents: cost.map { $0 * 100 }, currencyCode: cost == nil ? nil : L10n.usesEnglish ? "USD" : "CNY",
             notes: isCompletion ? HealthRecord.reminderCompletionNoteMarker : nil
         )
     }

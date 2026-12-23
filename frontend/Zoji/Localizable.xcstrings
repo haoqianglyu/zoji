@@ -10151,16 +10151,6 @@
         }
       }
     },
-    "提醒搬到了今天，设置在右上角" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reminders are now in Today. Settings are at the top right."
-          }
-        }
-      }
-    },
     "设置" : {
       "localizations" : {
         "en" : {
@@ -11313,6 +11303,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You have many reminders. Later ones get their notification closer to the date, so open Zoji now and then."
+          }
+        }
+      }
+    },
+    "「提醒」搬进了「今天」，「我的」在右上角的设置里" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminders are now part of Today. Profile is now Settings, at the top right."
           }
         }
       }

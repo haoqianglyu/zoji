@@ -756,6 +756,11 @@ struct FamilyMissingEntries: Equatable {
     var leftSomethingOut = false
 }
 
+struct FamilyReminderCorrection: Sendable {
+    let before: ReminderItem
+    let completed: ReminderItem
+}
+
 actor FamilySharingLocalStore {
     static let shared = FamilySharingLocalStore()
 
@@ -1085,6 +1090,34 @@ actor FamilySharingLocalStore {
             try? noteDiscarded(recordID: recordID, for: completion.petID)
         }
         return true
+    }
+
+    /// A completion was counted from the family's version of the reminder. An
+    /// undo or a change of day already waiting behind it starts from there too.
+    func correctChanges(after completion: FamilyReminderCorrection, at location: FamilyShareLocation) throws {
+        try loadIfNeeded()
+        var isChanged = false
+        for (index, change) in pendingChanges.enumerated()
+        where change.location == location && change.entityID == completion.completed.id
+            && Date.isSameMoment(change.baseReminder?.lastCompletedAt, completion.completed.lastCompletedAt) {
+            switch change.kind {
+            case .undoReminderCompletion:
+                pendingChanges[index] = .undoCompletion(
+                    expecting: completion.completed, restoring: completion.before,
+                    deleting: change.healthRecord, at: location
+                )
+            case .moveReminderCompletion:
+                guard let day = change.reminder?.lastCompletedAt else { continue }
+                pendingChanges[index] = .moveCompletion(
+                    expecting: completion.completed,
+                    to: ReminderCompletionRule.complete(completion.before, at: day).reminder,
+                    seen: change.baseHealthRecord, moved: change.healthRecord, at: location
+                )
+            default: continue
+            }
+            isChanged = true
+        }
+        if isChanged { try persistPendingChanges() }
     }
 
     func beginFetch() {
@@ -2767,15 +2800,15 @@ actor FamilySharingService {
                     )
                 }
                 return
-            case .save:
+            case .save, .completeAgain:
                 break
             }
 
-            let mergedReminder = Self.mergingReminderChange(
-                server: serverReminder,
-                desired: desiredReminder,
-                base: baseReminder
-            )
+            let mergedReminder = step == .completeAgain
+                ? ReminderCompletionRule.complete(
+                    serverReminder, at: completionRecord.occurredAt, recordID: completionRecord.id
+                ).reminder
+                : Self.mergingReminderChange(server: serverReminder, desired: desiredReminder, base: baseReminder)
             cloudReminder[RecordSchema.bodyData] = try encoder.encode(mergedReminder) as CKRecordValue
             cloudReminder[RecordSchema.updatedAt] = completedOn as CKRecordValue
 
@@ -2804,11 +2837,22 @@ actor FamilySharingService {
 
             do {
                 var saving: [CKRecord] = []
-                if case .save(let reminder, let record) = step {
+                switch step {
+                case .save(let reminder, let record):
                     if reminder { saving.append(cloudReminder) }
                     if record { saving.append(cloudHealth) }
+                default:
+                    saving = [cloudReminder, cloudHealth]
                 }
                 try await saveRecords(saving, deleting: [], in: database, keepingConflicts: false)
+                if step == .completeAgain {
+                    await ReminderCompletionHistory.shared.correct(
+                        recordID: completionRecord.id, before: serverReminder, completed: mergedReminder
+                    )
+                    try? await FamilySharingLocalStore.shared.correctChanges(
+                        after: FamilyReminderCorrection(before: serverReminder, completed: mergedReminder), at: location
+                    )
+                }
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
                 continue
@@ -3021,6 +3065,9 @@ actor FamilySharingService {
         case alreadyDone
         case completedByOthers
         case save(reminder: Bool, record: Bool)
+        /// Someone else changed when it was last done, but it was due all the
+        /// same. This one counts from the family's version.
+        case completeAgain
     }
 
     /// Another device of the owner may have received the reminder or the record
@@ -3038,7 +3085,20 @@ actor FamilySharingService {
         if isSameStoredDate(server.lastCompletedAt, base.lastCompletedAt) {
             return .save(reminder: true, record: !hasRecord)
         }
-        return hasRecord ? .alreadyDone : .completedByOthers
+        if hasRecord { return .alreadyDone }
+        return isStillDue(server, for: desired, since: base) ? .completeAgain : .completedByOthers
+    }
+
+    /// The other person's completion was undone or moved to another day, or was
+    /// for an earlier time than this one. Dropping this one would lose it.
+    private nonisolated static func isStillDue(
+        _ server: ReminderItem, for desired: ReminderItem, since base: ReminderItem
+    ) -> Bool {
+        guard let completedAt = desired.lastCompletedAt, !server.isCompletionLocked(at: completedAt) else { return false }
+        let calendar = Calendar.current
+        if calendar.startOfDay(for: server.dueAt) <= calendar.startOfDay(for: completedAt) { return true }
+        // Only undoing or moving ever turns this back.
+        return base.lastCompletedAt.map { base in server.lastCompletedAt.map { $0 < base } ?? true } ?? false
     }
 
     /// The shared copy stores dates without fractions of a second.

@@ -103,6 +103,48 @@ class UpgradeFrom103Tests: XCTestCase {
         XCTAssertEqual(url.deletingLastPathComponent().standardizedFileURL.path, folder.standardizedFileURL.path)
     }
 
+    /// The ways the new interface changes data, on what the old version wrote.
+    func testTheNewWaysOfChangingThingsKeepTheOldData() async throws {
+        let expected = try expected()
+        let store = try makeStore()
+        await store.reloadPersistedData()
+        let family = FamilySharingStore(restoredSharedPets: [])
+        let monthly = try XCTUnwrap(store.reminders.first { $0.scheduleType == .calendarMonths })
+        let pet = try XCTUnwrap(store.selectablePets(using: family).first { $0.pet.id == monthly.petID })
+
+        let form = QuickLogForm(pet: pet, kind: .record(.externalDeworming))
+        let isSaved = await form.save(using: RecordWriter(store: store, familyStore: family))
+        XCTAssertTrue(isSaved)
+        let logged = try XCTUnwrap(store.records.first { record in !expected.records.contains { $0.id == record.id } })
+
+        _ = try await store.completeReminder(id: monthly.id)
+        var loaded = await store.reminderUndoPlan(for: monthly.id)
+        try await store.changeReminderCompletion(XCTUnwrap(loaded), to: Date().addingTimeInterval(-86_400))
+        loaded = await store.reminderUndoPlan(for: monthly.id)
+        try await store.undoReminderCompletion(XCTUnwrap(loaded), deletingRecord: true)
+
+        // Changing one old record keeps its files and leaves the others alone.
+        let old = try XCTUnwrap(expected.records.first { !$0.attachments.isEmpty })
+        let complete = try await store.healthRecordWithAttachments(id: old.id)
+        let attachments = try XCTUnwrap(complete).attachments
+        try await store.updateHealthRecord(
+            id: old.id, kind: old.kind, title: "改过的名字", occurredAt: old.occurredAt, providerName: old.providerName,
+            costCents: old.costCents, currencyCode: old.currencyCode, notes: old.notes, attachments: attachments
+        )
+
+        let again = try makeStore()
+        await again.reloadPersistedData()
+        XCTAssertEqual(sorted(again.reminders), sorted(expected.reminders))
+        XCTAssertEqual(Set(again.records.map(\.id)), Set(expected.records.map(\.id)).union([logged.id]))
+        for record in expected.records where record.id != old.id {
+            let stored = try XCTUnwrap(again.records.first { $0.id == record.id })
+            XCTAssertEqual(stored.withoutAttachmentData(), record)
+        }
+        let reread = try await again.healthRecordWithAttachments(id: old.id)
+        XCTAssertEqual(reread?.title, "改过的名字")
+        XCTAssertEqual(reread?.attachments.map(\.data), attachments.map(\.data))
+    }
+
     // MARK: Helpers
 
     private var storeURL: URL { folder.appendingPathComponent("Zoji-\(Self.appVersion).store") }
@@ -133,6 +175,62 @@ class UpgradeFrom103Tests: XCTestCase {
 
     private func sorted<Item: Identifiable>(_ items: [Item]) -> [Item] where Item.ID == UUID {
         items.sorted { $0.id.uuidString < $1.id.uuidString }
+    }
+}
+
+/// What 1.0.3 left behind for family sharing: changes it still had to send, and
+/// the pet somebody shares with this device.
+@MainActor
+final class FamilyFilesFrom103Tests: XCTestCase {
+    private var folder: URL!
+
+    override func setUp() async throws {
+        let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "store-1.0.3", withExtension: nil))
+        folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.copyItem(at: fixture.appendingPathComponent("queue"), to: folder)
+    }
+
+    override func tearDown() async throws { try? FileManager.default.removeItem(at: folder) }
+
+    func testEveryQueuedChangeIsSentOnceAndInOrder() async throws {
+        let queue = FamilySharingLocalStore(directory: folder)
+        let stored = try await queue.allPendingChanges()
+        XCTAssertEqual(
+            stored.map(\.kind), [.savePet, .saveHealthRecord, .saveReminder, .deleteHealthRecord, .completeReminder]
+        )
+        XCTAssertEqual(stored[1].healthRecord?.attachments.first?.data, Data(repeating: 5, count: 120_000))
+        let sent = Sent()
+        let result = await FamilySharingUploadCoordinator(store: queue) { change in
+            await sent.add(change.id)
+            return nil
+        }.synchronize()
+        let ids = await sent.ids
+        XCTAssertEqual(ids, stored.map(\.id))
+        XCTAssertEqual(result.remainingCount, 0)
+        XCTAssertNil(result.errorDescription)
+    }
+
+    func testTheSharedPetAndItsTickAreShownAtOnce() async throws {
+        let pets = FamilySharingLocalStore.cachedSharedPetsForLaunch(directory: folder)
+        XCTAssertEqual(pets.map(\.pet.name), ["豆包"])
+        let queue = FamilySharingLocalStore(directory: folder)
+        let queued = try await queue.allPendingChanges()
+        let shown = FamilySharingStore.applying(uploaded: [], queued: queued, to: pets)
+        XCTAssertNotNil(shown[0].reminders[0].lastCompletedAt)
+        XCTAssertEqual(shown[0].records.count, 2)
+        // Nothing counts as unsent: 1.0.3 may have sent it without seeing the reply.
+        let done = try XCTUnwrap(queued.last)
+        let undo = FamilyPendingChange.undoCompletion(
+            expecting: try XCTUnwrap(done.reminder), restoring: try XCTUnwrap(done.baseReminder),
+            deleting: done.healthRecord, at: done.location
+        )
+        let isCancelled = try await queue.cancelUnsentCompletion(reversedBy: undo)
+        XCTAssertFalse(isCancelled)
+    }
+
+    private actor Sent {
+        private(set) var ids: [UUID] = []
+        func add(_ id: UUID) { ids.append(id) }
     }
 }
 

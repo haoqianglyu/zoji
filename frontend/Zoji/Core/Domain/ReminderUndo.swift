@@ -55,6 +55,16 @@ actor ReminderCompletionHistory {
 
     func all() -> [UUID: ReminderCompletionSnapshot] { load() }
 
+    /// The completion counted from the family's version, not from the one this
+    /// device had. Undoing it has to lead back to that.
+    func correct(recordID: UUID, before: ReminderItem, completed: ReminderItem) {
+        guard let snapshot = snapshot(recordID: recordID) else { return }
+        remember(ReminderCompletionSnapshot(
+            before: before, completed: completed, record: snapshot.record,
+            tappedAt: snapshot.tappedAt, isCertain: snapshot.isCertain
+        ))
+    }
+
     func snapshots(petID: UUID) -> [ReminderCompletionSnapshot] {
         load().values.filter { $0.before.petID == petID }
     }
