@@ -746,6 +746,9 @@ actor FamilySharingLocalStore {
     /// Their content was read for the migration of an old share and may be
     /// uploaded from that copy, including completions that are still queued.
     private var migratingPetIDs: Set<UUID> = []
+    /// Queued completions that a finished migration may have uploaded. After a
+    /// relaunch every loaded change counts as possibly sent anyway.
+    private var possiblyMigratedIDs: Set<UUID> = []
     private let directoryOverride: URL?
 
     private enum PendingAttachmentSlot: String {
@@ -974,6 +977,7 @@ actor FamilySharingLocalStore {
 
     func endMigration(petIDs: Set<UUID>) {
         migratingPetIDs.subtract(petIDs)
+        possiblyMigratedIDs.formUnion(pendingChanges.filter { petIDs.contains($0.petID) }.map(\.id))
     }
 
     /// Drops a completion together with its undo while it is still only on this
@@ -996,7 +1000,8 @@ actor FamilySharingLocalStore {
                 && ($0.entityID == undo.entityID || $0.entityID == completion.healthRecord?.id)
         }
         // Keeping the record means the family still has to receive it.
-        guard !possiblySentIDs.contains(completion.id), !isBuiltUpon, undo.healthRecord != nil else { return false }
+        guard !possiblySentIDs.contains(completion.id), !possiblyMigratedIDs.contains(completion.id),
+              !isBuiltUpon, undo.healthRecord != nil else { return false }
         pendingChanges.remove(at: index)
         do {
             try persistPendingChanges()
