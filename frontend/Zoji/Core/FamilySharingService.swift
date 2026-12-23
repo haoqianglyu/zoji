@@ -578,9 +578,11 @@ actor FamilySharingLocalStore {
         } else {
             // Edits that a queued completion or undo builds on stay in front of
             // it, or that undo would find a state it does not expect.
-            pendingChanges.removeAll {
+            // Decided first: the queue must not be read while it is being edited.
+            let supersededIDs = Set(pendingChanges.filter {
                 $0.coalescingKey == change.coalescingKey && !hasCompletionOrUndo(of: change, after: $0)
-            }
+            }.map(\.id))
+            pendingChanges.removeAll { supersededIDs.contains($0.id) }
             pendingChanges.append(change)
         }
         try persistPendingChanges()
