@@ -145,6 +145,7 @@ final class ReminderCompletionFlow {
                 return
             }
             guard !plan.recordIsAmbiguous else {
+                ReviewPromptCenter.shared.noteError()
                 errorMessage = ReminderUndoError.ambiguousRecord.localizedDescription
                 return
             }
