@@ -10702,6 +10702,188 @@
           }
         }
       }
+    },
+    "%@和%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ and %@"
+          }
+        }
+      }
+    },
+    "%lld 只共享宠物" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld shared pet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld shared pets"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@的提醒，你这边也会响了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ll now get %@’s reminders"
+          }
+        }
+      }
+    },
+    "要在%@该照顾时提醒你吗？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get reminders for %@?"
+          }
+        }
+      }
+    },
+    "%@的提醒现在可以通知你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’s reminders can now notify you"
+          }
+        }
+      }
+    },
+    "到点时这台设备会通知你。不想收，可以在共享详情里关掉。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device will notify you when care is due. You can turn this off in sharing details."
+          }
+        }
+      }
+    },
+    "允许通知后，%@的提醒到点时这台设备也会响。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow notifications and this device will alert you when %@’s care is due."
+          }
+        }
+      }
+    },
+    "这台设备关了爪记的通知。想收的话，去系统设置里打开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications for Zoji are off on this device. Turn them on in Settings to get them."
+          }
+        }
+      }
+    },
+    "去看看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View Settings"
+          }
+        }
+      }
+    },
+    "允许通知" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Notifications"
+          }
+        }
+      }
+    },
+    "暂不" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        }
+      }
+    },
+    "去设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        }
+      }
+    },
+    "不用了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Thanks"
+          }
+        }
+      }
+    },
+    "提醒也通知我" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify Me Too"
+          }
+        }
+      }
+    },
+    "这台设备关了爪记的通知" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications for Zoji are off on this device"
+          }
+        }
+      }
+    },
+    "%@的提醒到点时，这台设备会收到通知。只对这台设备生效，不影响其他家人。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device gets a notification when %@’s care is due. Applies to this device only and doesn’t affect other family members."
+          }
+        }
+      }
+    },
+    "%@的提醒到点时，这台设备会收到通知，但不能在通知上打勾。只对这台设备生效。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device gets a notification when %@’s care is due, but you can’t check it off from the notification. Applies to this device only."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

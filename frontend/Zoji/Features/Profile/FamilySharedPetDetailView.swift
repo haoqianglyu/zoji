@@ -75,6 +75,10 @@ struct FamilySharedPetDetailView: View {
                 }
             }
 
+            if sharedPet.location.databaseScope == .shared {
+                FamilyNoticeSection(pet: sharedPet)
+            }
+
             Section {
                 if sharedPet.caregivers.isEmpty {
                     Text("Apple 暂未提供其他成员的显示信息。")
