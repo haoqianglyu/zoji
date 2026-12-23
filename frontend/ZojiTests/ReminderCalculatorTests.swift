@@ -606,6 +606,22 @@ final class FamilyPendingQueueStorageTests: XCTestCase {
         XCTAssertEqual(result.attempt.recoveries, [.shareUnavailable(location("a"))])
     }
 
+    /// As in 1.0.3, a member who is invited again still has everything queued
+    /// after the first change that found no pet.
+    func testChangesOfARemovedMemberStayQueuedAndDoNotBlockOtherPets() async throws {
+        let gone = FamilyShareLocation(zoneName: "gone", zoneOwnerName: "owner", databaseScope: .shared)
+        let pet = FamilyPendingChange.save(Pet(id: UUID(), name: "a", species: .cat), at: gone)
+        let record = FamilyPendingChange.save(makeRecord(attachmentData: Data([1])), at: gone)
+        let other = FamilyPendingChange.save(makeReminder(), at: location("b"))
+        let result = try await synchronize([pet, record, other], failing: [
+            pet.id: FamilySharingError.sharedPetNotFound,
+            record.id: CKError(.zoneNotFound),
+        ])
+        XCTAssertEqual(result.tried, [pet.id, other.id])
+        XCTAssertEqual(result.remaining, [pet.id, record.id])
+        XCTAssertTrue(result.attempt.recoveries.isEmpty)
+    }
+
     func testCompletionOfADeletedReminderStillUploadsItsRecord() async throws {
         let reminder = makeReminder()
         let record = makeRecord(attachmentData: Data([1]))

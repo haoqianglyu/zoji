@@ -357,7 +357,7 @@ final class AppStore {
             // One above the attachment limit cannot be uploaded and stays here only.
             guard let record = try await healthRecordRepository?.record(id: id),
                   (try? HealthRecordAttachmentPolicy.validate(record.attachments)) != nil,
-                  !Self.isRecentCompletion(record) else { continue }
+                  !missing.recordIDs.contains(id) || !Self.isRecentCompletion(record) else { continue }
             var base = record
             if let attachmentIDs = missing.attachmentIDs[id] {
                 base.attachments.removeAll { attachmentIDs.contains($0.id) }
@@ -441,6 +441,7 @@ final class AppStore {
                 guard let missing = try await applyOwnedFamilyPayload(payload, zone: zone) else { continue }
                 // Only now, so that a failure above applies the deletions again.
                 try await FamilySharingLocalStore.shared.saveZoneCheckpoint(of: zone, for: petID)
+                guard zone.isMigrated else { continue }
                 let changes = try await changesUploading(missing, petID: petID, to: zone.location)
                 try await FamilySharingLocalStore.shared.enqueueMissing(changes)
                 if !changes.isEmpty {

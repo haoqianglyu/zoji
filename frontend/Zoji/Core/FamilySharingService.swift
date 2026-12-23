@@ -505,6 +505,9 @@ struct FamilyOwnedZoneState: Sendable {
     let previous: FamilyZoneCheckpoint?
     /// To be stored once the deletions have been applied.
     let checkpoint: FamilyZoneCheckpoint
+    /// `false` while the share still has only the snapshot of an old version.
+    /// The migration uploads what is missing from the content it has read.
+    var isMigrated = true
     private let present: Set<String>
     private let deleted: Set<String>
 
@@ -829,10 +832,13 @@ actor FamilySharingLocalStore {
         try persistCache()
     }
 
-    func nextPendingChange(skipping failed: [FamilyPendingChange] = []) throws -> FamilyPendingChange? {
+    func nextPendingChange(
+        skipping failed: [FamilyPendingChange] = [],
+        at unavailable: Set<FamilyShareLocation> = []
+    ) throws -> FamilyPendingChange? {
         try loadIfNeeded()
         var waiting = failed
-        for change in pendingChanges {
+        for change in pendingChanges where !unavailable.contains(change.location) {
             guard waiting.contains(where: { $0.id == change.id || change.depends(on: $0) }) else { return change }
             waiting.append(change)
         }
@@ -1317,10 +1323,16 @@ actor FamilySharingUploadCoordinator {
             // Tried again at the next synchronization. Until then they only
             // hold back changes to the same entry.
             var failedChanges: [FamilyPendingChange] = []
+            // Shares this member has no access to. Their changes stay queued in
+            // case the member is invited again.
+            var unavailableLocations: Set<FamilyShareLocation> = []
             var errorDescription: String?
             do {
                 while !Task.isCancelled,
-                      let change = try await store.nextPendingChange(skipping: failedChanges) {
+                      let change = try await store.nextPendingChange(
+                          skipping: failedChanges,
+                          at: unavailableLocations
+                      ) {
                     do {
                         try await upload(change)
                         try await store.markCompleted(change.id)
@@ -1338,6 +1350,9 @@ actor FamilySharingUploadCoordinator {
                         } else if FamilySharingService.affectsEveryUpload(error) {
                             throw error
                         } else {
+                            if (error as? FamilySharingError) == .sharedPetNotFound {
+                                unavailableLocations.insert(change.location)
+                            }
                             failedChanges.append(change)
                             errorDescription = errorDescription ?? error.localizedDescription
                         }
@@ -1712,7 +1727,7 @@ actor FamilySharingService {
             ) else { continue }
             pets.append(pet)
 
-            zoneStates[petID] = FamilyOwnedZoneState(
+            var state = FamilyOwnedZoneState(
                 location: location,
                 presentRecordNames: zone.unreadableIDs.union(zone.records.keys).map(\.recordName),
                 reportedDeletions: try await deletedRecordNames(zoneID: zoneID, since: previous?.changeToken),
@@ -1724,6 +1739,8 @@ actor FamilySharingService {
                     try? NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true)
                 }
             )
+            state.isMigrated = isMigrated
+            zoneStates[petID] = state
         }
         try? await FamilySharingLocalStore.shared.reconcileOwned(
             registrations,
@@ -2427,11 +2444,28 @@ actor FamilySharingService {
 
         for attempt in 0 ..< 2 {
             let hasRecord = try await existingRecord(id: healthID, in: database) != nil
-            guard let cloudReminder = try await existingRecord(id: reminderID, in: database),
-                  let data = cloudReminder[RecordSchema.bodyData] as? Data else {
-                throw FamilySharingError.sharedReminderNotFound
+            let cloudReminder: CKRecord
+            let serverReminder: ReminderItem
+            if let existing = try await existingRecord(id: reminderID, in: database),
+               let data = existing[RecordSchema.bodyData] as? Data {
+                cloudReminder = existing
+                serverReminder = try decoder.decode(ReminderItem.self, from: data)
+            } else {
+                let rootID = Self.rootRecordID(for: desiredReminder.petID, zoneID: location.zoneID)
+                guard try await existingRecord(id: rootID, in: database) != nil else {
+                    throw FamilySharingError.sharedPetNotFound
+                }
+                // The owner's other device may not have uploaded the reminder yet.
+                guard location.databaseScope == .ownerPrivate,
+                      try await !isKnownDeleted(reminderID, petID: desiredReminder.petID) else {
+                    throw FamilySharingError.sharedReminderNotFound
+                }
+                cloudReminder = CKRecord(recordType: RecordSchema.reminder, recordID: reminderID)
+                cloudReminder.parent = CKRecord.Reference(recordID: rootID, action: .none)
+                cloudReminder[RecordSchema.entityID] = desiredReminder.id.uuidString as CKRecordValue
+                cloudReminder[RecordSchema.petID] = desiredReminder.petID.uuidString as CKRecordValue
+                serverReminder = baseReminder
             }
-            let serverReminder = try decoder.decode(ReminderItem.self, from: data)
             guard serverReminder.petID == desiredReminder.petID else {
                 throw FamilySharingError.invalidPayload
             }
@@ -2503,6 +2537,12 @@ actor FamilySharingService {
             }
         }
         throw FamilySharingError.editConflict
+    }
+
+    private func isKnownDeleted(_ recordID: CKRecord.ID, petID: UUID) async throws -> Bool {
+        let checkpoint = try? await FamilySharingLocalStore.shared.zoneCheckpoint(for: petID)
+        return try await deletedRecordNames(zoneID: recordID.zoneID, since: checkpoint?.changeToken)
+            .contains(recordID.recordName)
     }
 
     enum CompletionStep: Equatable {
