@@ -116,7 +116,9 @@ extension MarketingDemoData {
             weightEntries: weights([(-60, 9.2), (-20, 9.4)], from: 140)
         )
         let store = FamilySharingStore(restoredSharedPets: [FamilySharedPet(
-            location: FamilyShareLocation(zoneName: "demo-dog", zoneOwnerName: "demo", databaseScope: .shared),
+            location: FamilyShareLocation(
+                // Never seen before, so the note comes up every time.
+                zoneName: scene == "family-notice" ? "demo-\(UUID().uuidString)" : "demo-dog", zoneOwnerName: "demo", databaseScope: .shared),
             ownerName: word("小雨", "Alex"),
             role: ProcessInfo.processInfo.arguments.contains("-zojiViewer") ? .viewer : .editor,
             payload: FamilyPetSharePayload(
