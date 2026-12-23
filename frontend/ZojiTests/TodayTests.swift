@@ -216,6 +216,20 @@ final class TodayTests: XCTestCase {
         }
     }
 
+    func testOnlyFoldablesMayTurn() {
+        for size in [CGSize(width: 1206, height: 2622), CGSize(width: 1320, height: 2868), CGSize(width: 750, height: 1334)] {
+            XCTAssertEqual(SupportedOrientations.mask(forDisplay: size), .portrait)
+        }
+        for size in [CGSize(width: 1878, height: 2670), CGSize(width: 2670, height: 1878), CGSize(width: 1398, height: 2034)] {
+            XCTAssertEqual(SupportedOrientations.mask(forDisplay: size), .allButUpsideDown)
+        }
+    }
+
+    func testWholeAmountsAreShort() {
+        XCTAssertFalse(RegionalFormat.shortCurrencyString(minorUnits: 12_000, code: "CNY").contains("00"))
+        XCTAssertTrue(RegionalFormat.shortCurrencyString(minorUnits: 12_050, code: "CNY").contains("120.5"))
+    }
+
     // MARK: Helpers
 
     private func at(_ day: Int, hour: Int = 9) -> Date {

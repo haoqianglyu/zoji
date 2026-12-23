@@ -27,7 +27,7 @@ struct TodoRow: View {
                 .padding(.vertical, 6)
             } else {
                 texts.frame(maxWidth: .infinity, alignment: .leading)
-                PetNameTag(pet: item.pet.pet).layoutPriority(-1)
+                PetNameTag(pet: item.pet.pet).frame(maxWidth: 130, alignment: .trailing).fixedSize()
             }
         }
         .padding(.leading, 8)
