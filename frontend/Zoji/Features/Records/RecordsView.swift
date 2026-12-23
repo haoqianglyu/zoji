@@ -1101,7 +1101,11 @@ struct HealthRecordEditorView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { save() }
                         .fontWeight(.semibold)
-                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                        .disabled(
+                            title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || isSaving
+                                || isLoadingAttachments
+                        )
                 }
             }
             .onChange(of: kind) { oldValue, newValue in
@@ -1152,7 +1156,7 @@ struct HealthRecordEditorView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
-            .interactiveDismissDisabled(isSaving)
+            .interactiveDismissDisabled(isSaving || isLoadingAttachments)
             .alert(errorTitle, isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
@@ -2329,9 +2333,16 @@ struct HealthRecordDetailView: View {
     @State private var isConfirmingDeletion = false
     @State private var loadedRecord: HealthRecord?
     @State private var hasLoadedAttachmentData = false
+    /// The entry in the store that `loadedRecord` was read for.
+    @State private var loadedEntry: HealthRecord?
 
     private var record: HealthRecord? {
-        loadedRecord ?? store.records.first { $0.id == recordID }
+        loadedRecord ?? storedEntry
+    }
+
+    /// Without attachment data. It changes with every edit.
+    private var storedEntry: HealthRecord? {
+        store.records.first { $0.id == recordID }
     }
 
     var body: some View {
@@ -2422,7 +2433,8 @@ struct HealthRecordDetailView: View {
                                 editor = presentation
                             }
                         }
-                        .disabled(!hasLoadedAttachmentData)
+                        // Editing outdated content would save it over the last edit.
+                        .disabled(!hasLoadedAttachmentData || storedEntry == nil || loadedEntry != storedEntry)
                     }
                 }
                 .sheet(item: $editor) { presentation in
@@ -2457,9 +2469,14 @@ struct HealthRecordDetailView: View {
                 ContentUnavailableView("记录不存在", systemImage: "exclamationmark.triangle")
             }
         }
-        .task(id: recordID) {
+        .task(id: storedEntry) {
+            let entry = storedEntry
             do {
-                loadedRecord = try await store.healthRecordWithAttachments(id: recordID)
+                // Keeps showing a record that was just deleted while the page closes.
+                let latest = try await store.healthRecordWithAttachments(id: recordID) ?? loadedRecord
+                guard !Task.isCancelled else { return }
+                loadedRecord = latest
+                loadedEntry = entry
                 hasLoadedAttachmentData = true
             } catch {
                 store.recordPersistenceMessage = String(localized: "读取健康记录附件失败：\(error.localizedDescription)", locale: L10n.locale)
