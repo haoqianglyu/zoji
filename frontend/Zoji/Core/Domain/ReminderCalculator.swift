@@ -48,7 +48,8 @@ struct PlannedReminderNotification: Equatable, Sendable {
 enum ReminderNotificationPlanner {
     /// A few of the 64 stay free for other notifications.
     static let maximumCount = 60
-    private static let overdueAlertCount = 4
+    /// Enough for about two months without opening the app.
+    private static let overdueAlertCount = 10
 
     static func plan(
         for reminders: [ReminderItem],
@@ -77,7 +78,7 @@ enum ReminderNotificationPlanner {
     }
 
     /// The chosen days before and on the due date, then 1, 3 and 7 days after it
-    /// and once a week for as long as the reminder stays open.
+    /// and then once a week.
     private static func alertDays(
         for reminder: ReminderItem,
         now: Date,

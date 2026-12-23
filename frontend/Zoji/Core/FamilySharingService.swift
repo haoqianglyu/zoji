@@ -637,7 +637,15 @@ actor FamilySharingLocalStore {
     func enqueueMissing(_ changes: [FamilyPendingChange]) throws {
         try loadIfNeeded()
         let queued = Set(pendingChanges.map(\.coalescingKey))
-        let added = changes.filter { !queued.contains($0.coalescingKey) }
+        // A completion brings its own record, or drops it if it was a duplicate.
+        let completionRecordIDs = Set(pendingChanges.compactMap {
+            $0.kind == .completeReminder ? $0.healthRecord?.id : nil
+        })
+        let added = changes.filter { change in
+            !queued.contains(change.coalescingKey)
+                && !completionRecordIDs.contains(change.entityID)
+                && zoneCheckpoints[change.petID]?.discardedRecordIDs.contains(change.entityID) != true
+        }
         guard !added.isEmpty else { return }
         pendingChanges.append(contentsOf: added)
         try persistPendingChanges()
@@ -1817,7 +1825,7 @@ actor FamilySharingService {
                 try Self.validateSaveResult(result.saveResults, recordID: rootID)
                 if location.databaseScope == .ownerPrivate {
                     try? await FamilySharingLocalStore.shared.noteUploaded(
-                        weightEntryIDs: Set(pet.sortedWeightEntries.map(\.id)),
+                        weightEntryIDs: Set(mergedPet.sortedWeightEntries.map(\.id)),
                         for: pet.id
                     )
                 }
@@ -1918,7 +1926,7 @@ actor FamilySharingService {
         if desired.intervalValue != base.intervalValue { merged.intervalValue = desired.intervalValue }
         if desired.advanceDays != base.advanceDays { merged.advanceDays = desired.advanceDays }
 
-        let serverCompletedSinceBase = server.lastCompletedAt != base.lastCompletedAt
+        let serverCompletedSinceBase = !isSameStoredDate(server.lastCompletedAt, base.lastCompletedAt)
         let desiredCompletedSinceBase = desired.lastCompletedAt != base.lastCompletedAt
         if serverCompletedSinceBase && !desiredCompletedSinceBase {
             merged.dueAt = server.dueAt

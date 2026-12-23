@@ -118,18 +118,22 @@ final class ReminderCalculatorTests: XCTestCase {
         return plan.map(\.advanceDay)
     }
 
+    private func weekly(from day: Int, count: Int) -> [Int] {
+        (0 ..< count).map { -(day + $0 * 7) }
+    }
+
     func testReminderAlertsBeforeAndAfterItsDueDate() throws {
         let dueAt = try date(2026, 8, 20, 9)
-        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 12, 12)), [3, 1, 0, -1, -3, -7, -14])
-        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 20, 12)), [-1, -3, -7, -14])
-        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 21, 8)), [-1, -3, -7, -14])
-        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 21, 10)), [-3, -7, -14, -21])
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 12, 12)), [3, 1, 0, -1, -3] + weekly(from: 7, count: 8))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 20, 12)), [-1, -3] + weekly(from: 7, count: 8))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 21, 8)), [-1, -3] + weekly(from: 7, count: 8))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 21, 10)), [-3] + weekly(from: 7, count: 9))
     }
 
     func testLongOverdueReminderKeepsAlertingOnceAWeek() throws {
         let dueAt = try date(2026, 8, 1, 9)
-        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 12, 12)), [-14, -21, -28, -35])
-        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2027, 8, 1, 12)), [-371, -378, -385, -392])
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2026, 8, 12, 12)), weekly(from: 14, count: 10))
+        XCTAssertEqual(alertDays(dueAt: dueAt, now: try date(2027, 8, 1, 12)), weekly(from: 371, count: 10))
     }
 
     /// Two care plans of the first pet used to take every slot.

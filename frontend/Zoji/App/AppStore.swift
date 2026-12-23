@@ -53,6 +53,8 @@ final class AppStore {
     @ObservationIgnored private var hasCountedDuplicates = false
     @ObservationIgnored private var familyReloadTask: Task<Void, Never>?
     @ObservationIgnored private var notificationTask: Task<Void, Error>?
+    /// Completion records that are stored but whose completion is not queued yet.
+    @ObservationIgnored private var unqueuedCompletionRecordIDs: Set<UUID> = []
 
     init(
         selectedPetID: UUID?,
@@ -329,7 +331,8 @@ final class AppStore {
             base.weightEntries?.removeAll { missing.weightIDs.contains($0.id) }
             if base != pet { changes.append(.save(pet, replacing: base, at: location)) }
         }
-        for id in missing.recordIDs.union(missing.attachmentIDs.keys) {
+        for id in missing.recordIDs.union(missing.attachmentIDs.keys)
+        where !unqueuedCompletionRecordIDs.contains(id) {
             // One above the attachment limit cannot be uploaded and stays here only.
             guard let record = try await healthRecordRepository?.record(id: id),
                   (try? HealthRecordAttachmentPolicy.validate(record.attachments)) != nil else { continue }
@@ -476,7 +479,9 @@ final class AppStore {
             reminders = persistedReminders
             hasLoadedPersistedReminders = true
 
-            try? await rescheduleNotifications()
+            // Without the pets nothing could be planned, and an empty plan would
+            // remove what is already scheduled.
+            if hasLoadedPersistedPets { try? await rescheduleNotifications() }
         } catch {
             reminderPersistenceMessage = L10n.string("读取提醒失败，请稍后重试。")
         }
@@ -960,6 +965,8 @@ final class AppStore {
             attachments: []
         )
 
+        unqueuedCompletionRecordIDs.insert(completionRecord.id)
+        defer { unqueuedCompletionRecordIDs.remove(completionRecord.id) }
         // Optimistically update the UI so the completion action feels immediate.
         reminders[index] = reminder
         var didPersistCompletionRecord = false
