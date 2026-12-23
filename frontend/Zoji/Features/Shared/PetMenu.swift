@@ -81,6 +81,12 @@ struct PetMenu: View {
         .accessibilityLabel("管理 \(pet.pet.name) 的资料")
         .sheet(item: $editor) { PetEditorView(pet: $0.pet) }
         .recapSheet($recap, store: store)
+        #if DEBUG
+        .onAppear {
+            guard MarketingDemoData.isTodayScene, MarketingDemoData.scene == "recap" else { return }
+            recap = .available(for: pet, among: store.selectablePets(using: familyStore))
+        }
+        #endif
         .sheet(item: $page) { page in
             NavigationStack {
                 Group {

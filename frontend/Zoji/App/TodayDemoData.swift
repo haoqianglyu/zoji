@@ -179,7 +179,9 @@ extension MarketingDemoData {
             let form = QuickLogForm(pet: pet, kind: .record(.medicalVisit))
             QuickLogForm.Detail.allCases.forEach(form.add)
             navigation.quickLog = form
-        case "records": navigation.openRecords(.timeline)
+        // The page starts at its end, or its menu opens the recap.
+        case "recap-card": break
+        case "recap", "records": navigation.openRecords(.timeline)
         case "weight": navigation.openRecords(.weight)
         case "costs": navigation.openRecords(.costs)
         case "vet":

@@ -33,6 +33,9 @@ struct TodayView: View {
                             .padding(.bottom, 24)
                         }
                         .refreshable { await refresh() }
+                        #if DEBUG
+                        .defaultScrollAnchor(MarketingDemoData.scene == "recap-card" ? .bottom : .top)
+                        #endif
                     } trailing: {
                         ScrollView {
                             VStack(spacing: 22) { about(pet) }
