@@ -10,6 +10,8 @@ struct RemoteReminderCompletion {
         /// The reminder has moved on since: done here, by family, or changed.
         /// Nothing is recorded a second time.
         case alreadyHandled
+        /// The pet may no longer be changed from this device. Trying again is useless.
+        case notAllowed
         case failed
     }
 
@@ -33,9 +35,11 @@ struct RemoteReminderCompletion {
             guard isOpen(reminder, dueAt: dueAt, at: completedAt) else { return .alreadyHandled }
             do {
                 _ = try await familyStore.completeReminder(reminder, in: sharedPet, at: completedAt)
-                // The change is safely queued by now; a failed upload is retried.
-                await familyStore.synchronizePendingChanges()
+                // The change is safely queued by now; its upload has already
+                // started and is retried if the app is stopped first.
                 return .completed
+            } catch FamilySharingError.readOnly, FamilySharingError.sharedPetNotFound {
+                return .notAllowed
             } catch {
                 return .failed
             }
@@ -67,7 +71,8 @@ struct ReminderActionHandler {
     var notifyFailure: @MainActor ([AnyHashable: Any]) async -> Void = Self.postFailure
 
     func handle(
-        action: String, userInfo: [AnyHashable: Any], now: Date = Date(), calendar: Calendar = .current
+        action: String, userInfo: [AnyHashable: Any], category: String = "",
+        now: Date = Date(), calendar: Calendar = .current
     ) async -> Response {
         guard [ReminderNotificationContent.Action.done, ReminderNotificationContent.Action.snooze,
                ReminderNotificationContent.Action.acknowledge].contains(action) else { return .openApp }
@@ -78,7 +83,7 @@ struct ReminderActionHandler {
         switch action {
         case ReminderNotificationContent.Action.done:
             let outcome = await completion.complete(reminderID: reminderID, dueAt: dueAt)
-            if outcome == .failed {
+            if outcome == .failed || outcome == .notAllowed {
                 await notifyFailure(userInfo)
             } else {
                 // Also after somebody else did it: what is pending is outdated.
@@ -88,7 +93,10 @@ struct ReminderActionHandler {
             guard let dueAt else { break }
             snoozes.add(ReminderSnooze(
                 reminderID: reminderID, dueAt: dueAt,
-                alertAt: ReminderSnooze.alertDate(from: now, calendar: calendar)
+                alertAt: ReminderSnooze.alertDate(
+                    from: now, untilMorning: category == ReminderNotificationContent.Category.dueEvening,
+                    calendar: calendar
+                )
             ))
             await completion.store.loadForBackgroundWork()
             await completion.store.rescheduleNotificationsForCurrentLanguage()

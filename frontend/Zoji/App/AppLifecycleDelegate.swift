@@ -37,6 +37,27 @@ enum SupportedOrientations {
     }
 }
 
+/// Asks the system for time to finish, and says when it runs out.
+@MainActor
+final class BackgroundTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+
+    init(onExpiration: @escaping @MainActor () async -> Void) {
+        id = UIApplication.shared.beginBackgroundTask { [weak self] in
+            Task { @MainActor in
+                await onExpiration()
+                self?.end()
+            }
+        }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+}
+
 final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
     func application(
         _ application: UIApplication,
@@ -75,11 +96,17 @@ final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UN
             completion: RemoteReminderCompletion(store: store, familyStore: familyStore)
         )
         // Asks for the time to finish writing when the app is not on screen.
-        let task = UIApplication.shared.beginBackgroundTask()
-        if await handler.handle(action: response.actionIdentifier, userInfo: userInfo) == .openApp {
-            ReminderNotificationRouter.publish(userInfo: userInfo)
+        let isCompletion = response.actionIdentifier == ReminderNotificationContent.Action.done
+        let time = BackgroundTime {
+            // Stopped before it was done: say so rather than let it look done.
+            if isCompletion { await ReminderActionHandler.postFailure(userInfo: userInfo) }
         }
-        UIApplication.shared.endBackgroundTask(task)
+        let result = await handler.handle(
+            action: response.actionIdentifier, userInfo: userInfo,
+            category: response.notification.request.content.categoryIdentifier
+        )
+        if result == .openApp { ReminderNotificationRouter.publish(userInfo: userInfo) }
+        time.end()
     }
 
     func application(

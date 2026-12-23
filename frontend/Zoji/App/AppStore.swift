@@ -31,8 +31,8 @@ enum InitialCloudRestorePhase: Equatable {
 final class AppStore {
     var selectedPetID: UUID?
     var pets: [Pet]
-    var reminders: [ReminderItem]
-    var records: [HealthRecord]
+    var reminders: [ReminderItem] { didSet { remindersVersion += 1 } }
+    var records: [HealthRecord] { didSet { recordsVersion += 1 } }
     var hospitals: [HospitalSummary]
     var petPersistenceMessage: String?
     var recordPersistenceMessage: String?
@@ -48,6 +48,10 @@ final class AppStore {
     @ObservationIgnored private let reminderRepository: (any ReminderRepository)?
     @ObservationIgnored private let notificationScheduler: any ReminderNotificationScheduling
     @ObservationIgnored private let completionHistory: ReminderCompletionHistory
+    /// Tell a list that was read from one that has changed while it was read.
+    @ObservationIgnored private var remindersVersion = 0
+    @ObservationIgnored private var recordsVersion = 0
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var hasLoadedPersistedPets = false
     @ObservationIgnored private var hasLoadedPersistedRecords = false
     @ObservationIgnored private var hasLoadedPersistedReminders = false
@@ -230,13 +234,27 @@ final class AppStore {
     }
 
     func reloadPersistedData() async {
-        await purgeLegacySoftDeletesIfNeeded()
-        hasLoadedPersistedPets = false
-        hasLoadedPersistedRecords = false
-        hasLoadedPersistedReminders = false
-        await loadPersistedPetsIfNeeded()
-        await loadPersistedRecordsIfNeeded()
-        await loadPersistedRemindersIfNeeded()
+        await load { store in
+            await store.purgeLegacySoftDeletesIfNeeded()
+            store.hasLoadedPersistedPets = false
+            store.hasLoadedPersistedRecords = false
+            store.hasLoadedPersistedReminders = false
+        }
+    }
+
+    /// Two loads never overlap: the app coming to the front and a notification
+    /// button can ask for the same data at the same moment.
+    private func load(preparing prepare: @escaping @MainActor (AppStore) async -> Void = { _ in }) async {
+        let previous = loadTask
+        let task = Task { @MainActor in
+            await previous?.value
+            await prepare(self)
+            await loadPersistedPetsIfNeeded()
+            await loadPersistedRecordsIfNeeded()
+            await loadPersistedRemindersIfNeeded()
+        }
+        loadTask = task
+        await task.value
     }
 
     private func purgeLegacySoftDeletesIfNeeded() async {
@@ -303,10 +321,8 @@ final class AppStore {
     /// Reads what is on this device, without the network, for work done while
     /// the app is not on screen.
     func loadForBackgroundWork() async {
-        guard !hasLoadedEverything else { return }
-        await loadPersistedPetsIfNeeded()
-        await loadPersistedRecordsIfNeeded()
-        await loadPersistedRemindersIfNeeded()
+        guard !hasLoadedEverything || loadTask != nil else { return }
+        await load()
     }
 
     func loadPersistedPetsIfNeeded() async {
@@ -328,9 +344,14 @@ final class AppStore {
 
         do {
             var persistedRecords: [HealthRecord] = []
-            for pet in pets {
-                persistedRecords.append(contentsOf: try await healthRecordRepository.listRecords(petID: pet.id))
-            }
+            var version: Int
+            repeat {
+                version = recordsVersion
+                persistedRecords = []
+                for pet in pets {
+                    persistedRecords.append(contentsOf: try await healthRecordRepository.listRecords(petID: pet.id))
+                }
+            } while version != recordsVersion
             records = persistedRecords
             hasLoadedPersistedRecords = true
         } catch {
@@ -343,9 +364,16 @@ final class AppStore {
 
         do {
             var persistedReminders: [ReminderItem] = []
-            for pet in pets {
-                persistedReminders.append(contentsOf: try await reminderRepository.listReminders(petID: pet.id))
-            }
+            var version: Int
+            repeat {
+                // A completion saved while this was reading must not be undone
+                // by the older list.
+                version = remindersVersion
+                persistedReminders = []
+                for pet in pets {
+                    persistedReminders.append(contentsOf: try await reminderRepository.listReminders(petID: pet.id))
+                }
+            } while version != remindersVersion
             reminders = persistedReminders
             hasLoadedPersistedReminders = true
 
