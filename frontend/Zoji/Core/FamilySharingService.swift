@@ -3058,7 +3058,7 @@ actor FamilySharingService {
             // In an atomic save the others fail only because of the one that did.
             for case .failure(let error as CKError) in result.saveResults.values
             where error.code != .batchRequestFailed {
-                throw error
+                throw Self.saveError(for: error)
             }
             for record in records {
                 try Self.validateSaveResult(result.saveResults, recordID: record.recordID)
@@ -3091,6 +3091,13 @@ actor FamilySharingService {
                 try Self.validateSaveResult(retry.saveResults, recordID: record.recordID)
             }
         }
+    }
+
+    /// A record that was deleted while it was being edited is a conflict like
+    /// any other, so the caller fetches again. `unknownItem` would read as the
+    /// whole share being gone; a missing zone has its own error.
+    nonisolated static func saveError(for error: CKError) -> CKError {
+        error.code == .unknownItem ? CKError(.serverRecordChanged) : error
     }
 
     private func makeTemporaryFile(data: Data, extension fileExtension: String) throws -> URL {

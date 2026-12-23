@@ -1446,6 +1446,19 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         XCTAssertEqual(result.undecidedCount, 1)
     }
 
+    /// Discarding the share would drop every queued change of the pet.
+    func testPhotoDeletedDuringAnUploadDoesNotEndTheShare() {
+        let location = FamilyShareLocation(zoneName: "z", zoneOwnerName: "o", databaseScope: .shared)
+        let deleted = FamilySharingService.saveError(for: CKError(.unknownItem))
+        XCTAssertEqual(deleted.code, .serverRecordChanged)
+        XCTAssertNil(FamilySharingService.syncRecovery(for: deleted, location: location))
+        XCTAssertFalse(FamilySharingService.affectsEveryUpload(deleted))
+        let gone = FamilySharingService.saveError(for: CKError(.zoneNotFound))
+        XCTAssertEqual(
+            FamilySharingService.syncRecovery(for: gone, location: location), .shareUnavailable(location)
+        )
+    }
+
     func testStoredDatesIgnoreFractionsOfASecond() {
         let date = Date(timeIntervalSince1970: 1_780_000_000.7)
         XCTAssertTrue(FamilySharingService.isSameStoredDate(date, Date(timeIntervalSince1970: 1_780_000_000)))
