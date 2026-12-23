@@ -157,6 +157,8 @@ struct WeightChart: View {
         }
         .chartYScale(domain: domain)
         .chartYAxis(.hidden)
+        // Larger dates would run into each other; the list below has them all.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                 AxisValueLabel(format: .dateTime.month(.abbreviated).day().locale(L10n.locale))

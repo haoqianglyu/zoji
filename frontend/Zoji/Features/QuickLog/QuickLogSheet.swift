@@ -320,10 +320,9 @@ struct QuickLogSheet: View {
                        ? "记录食物、饮水、清洁情况或观察到的变化…"
                        : "详细记录症状、诊断、用药和医生建议…")
         case .cost:
-            field("费用") {
+            HStack(spacing: 10) {
                 TextField("0", text: $form.costAmount)
                     .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
                     .focused($focus, equals: .cost)
                     .accessibilityLabel("费用")
                 Button {
@@ -336,6 +335,9 @@ struct QuickLogSheet: View {
                 }
                 .buttonStyle(.plain)
             }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .groupSurface(cornerRadius: 14)
         case .provider:
             TextField("选填", text: $form.providerName)
                 .focused($focus, equals: .provider)

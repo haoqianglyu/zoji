@@ -51,6 +51,7 @@ struct PetIdentityHeader: View {
             pet.weightKilograms.map { RegionalFormat.massString(fromKilograms: $0, species: pet.species) }
         ]
         .compactMap { $0 }
+        .map(\.unbroken)
         .joined(separator: " · ")
     }
 
@@ -60,4 +61,9 @@ struct PetIdentityHeader: View {
         if let months = age.month, months > 0 { return String(localized: "\(months) 个月", locale: L10n.locale) }
         return L10n.string("未满月")
     }
+}
+
+extension String {
+    /// Keeps a number and its unit on one line.
+    var unbroken: String { replacingOccurrences(of: " ", with: "\u{00A0}") }
 }

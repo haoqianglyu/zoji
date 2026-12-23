@@ -93,6 +93,10 @@ final class TodayTests: XCTestCase {
         let items = TodayItem.all(for: [pet(bird, [morning, evening])], now: now)
         XCTAssertNotEqual(items[0].status(now: now), items[1].status(now: now))
         XCTAssertTrue(items[0].spokenLabel(now: now).contains(ReminderRepeatOption.displayName(for: morning)))
+        // The time is said once.
+        XCTAssertNil(items[0].schedule(now: now))
+        let weekly = TodayItem.all(for: [pet(cat, [reminder(cat, due: at(3), every: 7)])], now: now)[0]
+        XCTAssertEqual(weekly.schedule(now: now)?.contains(ReminderRepeatOption.weekly.displayName), true)
     }
 
     /// The page must be right at once, before anything is written to disk.

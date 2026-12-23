@@ -94,7 +94,7 @@ struct VetSummary {
 
     func title(of kind: Section.Kind) -> String {
         switch kind {
-        case .vaccines: L10n.string("疫苗")
+        case .vaccines: L10n.string("vet.vaccines")
         case .deworming: L10n.string("驱虫")
         case .weight: L10n.string("体重")
         case .observations: range == .all ? L10n.string("日常观察") : L10n.string("日常观察（近 30 天）")
@@ -113,6 +113,7 @@ struct VetSummary {
         ]
         .compactMap { $0 }
         .filter { !$0.isEmpty }
+        .map(\.unbroken)
         .joined(separator: " · ")
     }
 

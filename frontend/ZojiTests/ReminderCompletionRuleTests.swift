@@ -73,7 +73,8 @@ final class ReminderCompletionRuleTests: XCTestCase {
                 let done = calendar.date(byAdding: .day, value: offset, to: reminder.dueAt)!
                 let gap = calendar.dateComponents([.day], from: done, to: next(reminder, done: done)!).day!
                 XCTAssertGreaterThanOrEqual(gap, months * 14, "\(months) months, done \(offset) days after")
-                XCTAssertLessThanOrEqual(gap, months * 47, "\(months) months, done \(offset) days after")
+                // Done long before it was due, the date simply stays.
+                XCTAssertLessThanOrEqual(gap, max(months * 47, -offset), "\(months) months, done \(offset) days after")
             }
         }
     }

@@ -10626,6 +10626,22 @@
           }
         }
       }
+    },
+    "vet.vaccines" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaccines"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "疫苗"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

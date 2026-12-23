@@ -96,13 +96,15 @@ struct TodayItem: Identifiable {
         }
     }
 
-    /// "09:00 · 每 30 天"; for something done, when it is due next.
-    func schedule() -> String {
-        let when = isDone
-            ? ReminderText.next(reminder)
-            : Self.time(dueAt)
-        let repeats = reminder.scheduleType == .oneOff ? nil : ReminderRepeatOption.displayName(for: reminder)
-        return [when, repeats].compactMap { $0 }.joined(separator: " · ")
+    /// What the status leaves out: "9:00 · 每 30 天", or when it is due next.
+    func schedule(now: Date = Date(), calendar: Calendar = .current) -> String? {
+        let isDaily = reminder.scheduleType == .intervalDays && reminder.intervalValue == 1
+        let isToday = !isDone && calendar.isDate(dueAt, inSameDayAs: now)
+        let when = isDone ? ReminderText.next(reminder) : isToday ? nil : Self.time(dueAt)
+        let repeats = reminder.scheduleType == .oneOff || (isDaily && isToday)
+            ? nil : ReminderRepeatOption.displayName(for: reminder)
+        let parts = [when, repeats].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private static func time(_ date: Date) -> String {
@@ -113,7 +115,7 @@ struct TodayItem: Identifiable {
         [
             L10n.dynamic(reminder.title), pet.pet.name,
             isDone ? nil : L10n.string("未完成"),
-            status(now: now), schedule(),
+            status(now: now), schedule(now: now),
             pet.canEdit ? nil : L10n.string("仅查看")
         ]
         .compactMap { $0 }

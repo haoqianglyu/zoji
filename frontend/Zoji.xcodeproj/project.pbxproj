@@ -120,6 +120,7 @@
 		AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD8C78DEE2673C557F41766 /* AppAlerts.swift */; };
 		16615448DE3DF8E3E8BEDADC /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 7432A25B5824640FE36F5A43 /* InfoPlist.xcstrings */; };
 		1BD67143C25D70E660C8608A /* TodayDemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17E09D3A93DC76777ADE6A71 /* TodayDemoData.swift */; };
+		B7A1FBD18BFA53EFC8514267 /* FoldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 486B4520DC519ADA0EE4D445 /* FoldTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -273,6 +274,7 @@
 		DAD8C78DEE2673C557F41766 /* AppAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAlerts.swift; sourceTree = "<group>"; };
 		7432A25B5824640FE36F5A43 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		17E09D3A93DC76777ADE6A71 /* TodayDemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayDemoData.swift; sourceTree = "<group>"; };
+		486B4520DC519ADA0EE4D445 /* FoldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoldTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -486,6 +488,7 @@
 				F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */,
 				9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */,
 				745DCE416BE62C8EB3CFC785 /* TodayWidgetTests.swift */,
+				486B4520DC519ADA0EE4D445 /* FoldTests.swift */,
 			);
 			path = ZojiTests;
 			sourceTree = "<group>";
@@ -915,6 +918,7 @@
 				4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */,
 				7A1E4D9BEDF207E0F17B3D60 /* ReminderActionTests.swift in Sources */,
 				E3AB32FD3BD3263874EE953F /* TodayWidgetTests.swift in Sources */,
+				B7A1FBD18BFA53EFC8514267 /* FoldTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

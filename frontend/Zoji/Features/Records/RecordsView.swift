@@ -170,6 +170,7 @@ struct RecordsView: View {
         }
         .foregroundStyle(theme.secondaryText)
         .padding(.horizontal, 12)
+        .padding(.vertical, 6)
         .frame(minHeight: 40)
         .background(theme.surfaceMuted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))

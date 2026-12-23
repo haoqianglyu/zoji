@@ -85,7 +85,7 @@ struct TodoRow: View {
             .buttonStyle(.plain)
             .allowsHitTesting(onEdit != nil && item.pet.canEdit)
             HStack(spacing: 4) {
-                Text(item.status(now: now))
+                Text(statusLine)
                     .fontWeight(item.isOverdue(now: now) ? .semibold : .regular)
                     .foregroundStyle(item.isOverdue(now: now) ? theme.warning : theme.secondaryText)
                 if canUndo {
@@ -103,10 +103,18 @@ struct TodoRow: View {
                 }
             }
             .font(.footnote)
-            if showsSchedule {
-                Text(item.schedule()).font(.footnote).foregroundStyle(theme.secondaryText)
+            if showsSchedule, item.isDone || item.isOverdue(now: now), let schedule = item.schedule(now: now) {
+                Text(schedule).font(.footnote).foregroundStyle(theme.secondaryText)
             }
         }
+    }
+
+    /// One line, unless the first part stands out or has a button after it.
+    private var statusLine: String {
+        let status = item.status(now: now)
+        guard showsSchedule, !item.isDone, !item.isOverdue(now: now),
+              let schedule = item.schedule(now: now) else { return status }
+        return "\(status) · \(schedule)"
     }
 
     private func toggle() {

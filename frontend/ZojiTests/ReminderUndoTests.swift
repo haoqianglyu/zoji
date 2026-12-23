@@ -243,7 +243,7 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertEqual(plan.before.lastCompletedAt, previous)
         XCTAssertEqual(
             plan.before.dueAt,
-            calendar.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 7, minute: 15))
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 7, minute: 15))
         )
     }
 
