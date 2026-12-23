@@ -184,6 +184,14 @@ final class AppStore {
             .merging(reminderRepository.updateDates(petID: petID)) { $1 }
     }
 
+    /// The device that completed the reminder uploads the record together with
+    /// the reminder. If this one uploaded the record first, version 1.0.3 would
+    /// take the completion for done and leave the reminder uncompleted.
+    private static func isRecentCompletion(_ record: HealthRecord) -> Bool {
+        record.notes == HealthRecord.reminderCompletionNoteMarker
+            && record.occurredAt > Date().addingTimeInterval(-7 * 86_400)
+    }
+
     /// Refreshing needs only the pets. Reading all attachments of every pet
     /// here made each launch slower with every photo.
     func refreshFamily(_ familyStore: FamilySharingStore) async {
@@ -348,7 +356,8 @@ final class AppStore {
         where !unqueuedCompletionIDs.contains(id) {
             // One above the attachment limit cannot be uploaded and stays here only.
             guard let record = try await healthRecordRepository?.record(id: id),
-                  (try? HealthRecordAttachmentPolicy.validate(record.attachments)) != nil else { continue }
+                  (try? HealthRecordAttachmentPolicy.validate(record.attachments)) != nil,
+                  !missing.recordIDs.contains(id) || !Self.isRecentCompletion(record) else { continue }
             var base = record
             if let attachmentIDs = missing.attachmentIDs[id] {
                 base.attachments.removeAll { attachmentIDs.contains($0.id) }
@@ -432,6 +441,7 @@ final class AppStore {
                 guard let missing = try await applyOwnedFamilyPayload(payload, zone: zone) else { continue }
                 // Only now, so that a failure above applies the deletions again.
                 try await FamilySharingLocalStore.shared.saveZoneCheckpoint(of: zone, for: petID)
+                guard zone.isMigrated else { continue }
                 let changes = try await changesUploading(missing, petID: petID, to: zone.location)
                 try await FamilySharingLocalStore.shared.enqueueMissing(changes)
                 if !changes.isEmpty {
@@ -561,7 +571,7 @@ final class AppStore {
         )
 
         try await petRepository?.save(pet)
-        pets[index] = pet
+        replaceListed(pet)
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: id) {
             try? await FamilySharingLocalStore.shared.upsertCachedOwnedPet(pet, location: location)
             await enqueueFamilyChange(.save(pet, replacing: originalPet, at: location))
@@ -577,7 +587,7 @@ final class AppStore {
         pet.profileStatus = status == .active ? nil : status
 
         try await petRepository?.save(pet)
-        pets[index] = pet
+        replaceListed(pet)
 
         if !status.isActive, selectedPetID == id {
             selectedPetID = activePets.first?.id
@@ -602,7 +612,7 @@ final class AppStore {
         entries.append(WeightEntry(measuredAt: measuredAt, kilograms: kilograms))
         pet.weightEntries = entries.sorted { $0.measuredAt < $1.measuredAt }
         pet.weightKilograms = pet.sortedWeightEntries.last?.kilograms
-        try await persistUpdatedPet(pet, replacing: originalPet, at: index)
+        try await persistUpdatedPet(pet, replacing: originalPet)
     }
 
     func updateWeightEntry(
@@ -626,7 +636,7 @@ final class AppStore {
         entries[entryIndex].measuredAt = measuredAt
         pet.weightEntries = entries.sorted { $0.measuredAt < $1.measuredAt }
         pet.weightKilograms = pet.sortedWeightEntries.last?.kilograms
-        try await persistUpdatedPet(pet, replacing: originalPet, at: index)
+        try await persistUpdatedPet(pet, replacing: originalPet)
     }
 
     func deleteWeightEntry(petID: UUID, entryID: UUID) async throws {
@@ -637,7 +647,7 @@ final class AppStore {
         var pet = originalPet
         pet.weightEntries?.removeAll { $0.id == entryID }
         pet.weightKilograms = pet.sortedWeightEntries.last?.kilograms
-        try await persistUpdatedPet(pet, replacing: originalPet, at: index)
+        try await persistUpdatedPet(pet, replacing: originalPet)
     }
 
     func deletePet(id: UUID) async throws {
@@ -929,7 +939,9 @@ final class AppStore {
         )
 
         try await reminderRepository?.save(reminder)
-        reminders[index] = reminder
+        if let index = reminders.firstIndex(where: { $0.id == id }) {
+            reminders[index] = reminder
+        }
         selectedPetID = petID
         await scheduleNotifications(requestingAuthorization: true)
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: petID) {
@@ -1100,9 +1112,16 @@ final class AppStore {
         }
     }
 
-    private func persistUpdatedPet(_ pet: Pet, replacing basePet: Pet, at index: Int) async throws {
+    /// The list may have changed while the pet was saved.
+    private func replaceListed(_ pet: Pet) {
+        if let index = pets.firstIndex(where: { $0.id == pet.id }) {
+            pets[index] = pet
+        }
+    }
+
+    private func persistUpdatedPet(_ pet: Pet, replacing basePet: Pet) async throws {
         try await petRepository?.save(pet)
-        pets[index] = pet
+        replaceListed(pet)
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: pet.id) {
             try? await FamilySharingLocalStore.shared.upsertCachedOwnedPet(pet, location: location)
             await enqueueFamilyChange(.save(pet, replacing: basePet, at: location))
