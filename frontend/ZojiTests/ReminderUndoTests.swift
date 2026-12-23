@@ -833,6 +833,13 @@ final class ReminderUndoTests: XCTestCase {
                 let color = UIColor(ReminderPalette.banner(theme))
                     .resolvedColor(with: UITraitCollection(userInterfaceStyle: style))
                 XCTAssertGreaterThanOrEqual(ReminderPalette.contrastWithWhite(color), 4.5, "\(theme)")
+                // The undo button lies on it with 18% white.
+                var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+                color.getRed(&red, green: &green, blue: &blue, alpha: nil)
+                let button = UIColor(
+                    red: red * 0.82 + 0.18, green: green * 0.82 + 0.18, blue: blue * 0.82 + 0.18, alpha: 1
+                )
+                XCTAssertGreaterThanOrEqual(ReminderPalette.contrastWithWhite(button), 4.5, "\(theme) button")
             }
         }
     }
