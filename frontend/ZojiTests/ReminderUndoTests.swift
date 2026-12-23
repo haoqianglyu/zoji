@@ -603,7 +603,7 @@ final class ReminderUndoTests: XCTestCase {
 
     /// Both phones complete the same cycle at once. The second completion never
     /// lands, so undoing it must leave the first one alone.
-    func testUndoOfALosingSimultaneousCompletionIsRefused() {
+    func testUndoOfACompletionThatDidNotCountIsRefused() {
         let winner = makeFamilyCompletion()
         var loser = winner
         loser.completed.lastCompletedAt = winner.completed.lastCompletedAt! + 2
@@ -612,6 +612,23 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertEqual(server.receive(undo(loser)), .reminderChanged)
         XCTAssertEqual(server.reminder, winner.completed)
         XCTAssertEqual(server.records, [winner.record])
+    }
+
+    /// Both records are in the timeline then. Undoing takes back the completion
+    /// and this phone's record; the other phone's record stays.
+    func testUndoOfASimultaneousCompletionKeepsTheOtherRecord() {
+        let first = makeFamilyCompletion()
+        let otherRecord = completionRecord(at: first.completed.lastCompletedAt!)
+        XCTAssertEqual(
+            FamilySharingService.completionStep(
+                server: first.completed, base: first.before, desired: first.completed, hasRecord: false
+            ),
+            .save(reminder: false, record: true)
+        )
+        var server = FamilyCopy(reminder: first.completed, records: [first.record, otherRecord])
+        XCTAssertNil(server.receive(undo(first)))
+        XCTAssertEqual(server.reminder, first.before)
+        XCTAssertEqual(server.records, [otherRecord])
     }
 
     func testTwoPhonesUndoingAtOnceBothSucceed() {
@@ -632,6 +649,30 @@ final class ReminderUndoTests: XCTestCase {
         let afterRelaunch = try await FamilySharingLocalStore(directory: directory).pendingCount()
         XCTAssertEqual(remaining, 0)
         XCTAssertEqual(afterRelaunch, 0)
+    }
+
+    /// The migration of an old share has read the completion already and uploads
+    /// it, so the undo has to follow instead of cancelling it.
+    func testCompletionIsNotCancelledWhileItsShareIsMigrated() async throws {
+        let family = makeFamilyCompletion()
+        let queue = FamilySharingLocalStore(directory: directory)
+        try await queue.enqueue(completion(family))
+        await queue.beginMigration(petIDs: [UUID()])
+        await queue.beginMigration(petIDs: [petID])
+        let duringMigration = try await queue.cancelUnsentCompletion(reversedBy: undo(family))
+        XCTAssertFalse(duringMigration)
+        try await queue.enqueue(undo(family))
+        let kinds = try await queue.allPendingChanges().map(\.kind)
+        XCTAssertEqual(kinds, [.completeReminder, .undoReminderCompletion])
+
+        let other = FamilySharingLocalStore(
+            directory: directory.appendingPathComponent("other", isDirectory: true)
+        )
+        try await other.enqueue(completion(family))
+        await other.beginMigration(petIDs: [petID])
+        await other.endMigration(petIDs: [petID])
+        let afterMigration = try await other.cancelUnsentCompletion(reversedBy: undo(family))
+        XCTAssertTrue(afterMigration)
     }
 
     func testCompletionThatMayHaveBeenSentIsNotCancelled() async throws {
@@ -945,6 +986,30 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertTrue(newer.reminders.isEmpty)
         XCTAssertTrue(newer.undoneRecordIDs.isEmpty)
         XCTAssertTrue(realign(shared: family.completed, record: family.record, completions: []).reminders.isEmpty)
+    }
+
+    func testInvitingAgainKeepsAFamilyDateWhenTakingBackACompletion() {
+        let family = makeFamilyCompletion()
+        let snapshot = ReminderCompletionSnapshot(
+            before: family.before, completed: family.completed, record: family.record
+        )
+        var edited = family.completed
+        edited.dueAt = days(12)
+        edited.title = "by the family"
+        let result = FamilyShareRealignment(
+            local: makePayload(reminders: [family.before], records: []),
+            localDates: [family.before.id: Date()],
+            shared: makePayload(reminders: [edited], records: [family.record]),
+            sharedDates: [family.before.id: days(-1)],
+            completions: [snapshot],
+            familyEditedIDs: [family.before.id, family.record.id]
+        )
+        var expected = edited
+        expected.lastCompletedAt = family.before.lastCompletedAt
+        expected.isEnabled = family.before.isEnabled
+        XCTAssertEqual(result.reminders, [expected])
+        XCTAssertEqual(result.undecidedCount, 1)
+        XCTAssertTrue(result.undoneRecordIDs.isEmpty)
     }
 
     func testRestoringABackupKeepsTheRecordAQueuedUndoWouldDelete() async throws {
