@@ -17,6 +17,7 @@ struct ReminderEditorView: View {
     @State private var advanceDays: Set<Int>
     @State private var isSaving = false
     @State private var errorMessage: String?
+    @State private var completionFlow = ReminderCompletionFlow()
 
     init(reminder: ReminderItem?, initialPetID: UUID?, sharedPet: FamilySharedPet? = nil) {
         self.reminder = reminder
@@ -24,10 +25,8 @@ struct ReminderEditorView: View {
         _petID = State(initialValue: reminder?.petID ?? initialPetID)
         _title = State(initialValue: reminder?.title ?? RecordKind.vaccine.defaultTitle)
         _kind = State(initialValue: reminder?.kind ?? .vaccine)
-        _dueAt = State(initialValue: max(
-            reminder?.dueAt ?? Calendar.current.date(byAdding: .day, value: 7, to: Date())!,
-            Calendar.current.startOfDay(for: Date())
-        ))
+        _dueAt = State(initialValue: reminder?.dueAt
+            ?? Calendar.current.date(byAdding: .day, value: 7, to: Date())!)
         _repeatOption = State(initialValue: reminder.map(ReminderRepeatOption.init(reminder:)) ?? .none)
         _customIntervalDays = State(initialValue: String(
             reminder?.scheduleType == .intervalDays
@@ -55,6 +54,17 @@ struct ReminderEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let reminder {
+                    ReminderLastCompletionSection(
+                        reminder: reminder,
+                        sharedPet: sharedPet,
+                        flow: completionFlow,
+                        // The fields below still hold the completed state, and
+                        // saving them would bring it back.
+                        onUndone: { dismiss() }
+                    )
+                }
+
                 Section("提醒对象") {
                     if let sharedPet {
                         LabeledContent("宠物") {
@@ -85,7 +95,7 @@ struct ReminderEditorView: View {
                     DatePicker(
                         "日期",
                         selection: $dueAt,
-                        in: Calendar.current.startOfDay(for: Date())...,
+                        in: earliestDueDay...,
                         displayedComponents: .date
                     )
                 }
@@ -135,6 +145,7 @@ struct ReminderEditorView: View {
             }
             .scrollContentBackground(.hidden)
             .background(theme.background)
+            .reminderCompletionFlow(completionFlow, showsBanner: false)
             .navigationTitle(reminder == nil ? "添加提醒" : "编辑提醒")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { updateDefaultKind() }
@@ -172,8 +183,27 @@ struct ReminderEditorView: View {
         }
     }
 
+    /// Today, or the date an overdue reminder already has.
+    private var earliestDueDay: Date {
+        min(reminder?.dueAt ?? .distantFuture, Calendar.current.startOfDay(for: Date()))
+    }
+
+    /// The date to save. If the reminder was completed or undone while this page
+    /// was open and the date was not touched here, the newer one is kept.
+    private var dueAtToSave: Date {
+        guard let reminder, dueAt == reminder.dueAt else { return dueAt }
+        let live = sharedPet.map { shared in
+            familyStore.sharedPets.first { $0.id == shared.id }?.reminders ?? []
+        } ?? store.reminders
+        guard let current = live.first(where: { $0.id == reminder.id }), current.dueAt != reminder.dueAt else {
+            return dueAt
+        }
+        return current.dueAt
+    }
+
     private func save() {
         guard let petID else { return }
+        let dueAt = dueAtToSave
         isSaving = true
         Task {
             do {

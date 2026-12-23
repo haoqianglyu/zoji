@@ -36,9 +36,7 @@ struct CrossPetReminderOverviewView: View {
     @Environment(\.appColorTheme) private var theme
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
-    @State private var completingIDs: Set<UUID> = []
-    @State private var operationMessage: String?
-    @State private var errorMessage: String?
+    @State private var completionFlow = ReminderCompletionFlow()
 
     private var entries: [CrossPetReminderEntry] {
         CrossPetReminderEntry.visibleEntries(from: store.selectablePets(using: familyStore))
@@ -87,17 +85,7 @@ struct CrossPetReminderOverviewView: View {
             await store.reloadPersistedAndFamilyData(using: familyStore)
             await familyStore.synchronizePendingChanges()
         }
-        .overlay(alignment: .top) {
-            TransientSuccessBanner(message: $operationMessage)
-        }
-        .alert("无法完成提醒", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("知道了", role: .cancel) { }
-        } message: {
-            Text(errorMessage ?? "请稍后重试。")
-        }
+        .reminderCompletionFlow(completionFlow)
     }
 
     private func reminderRow(_ entry: CrossPetReminderEntry) -> some View {
@@ -124,18 +112,11 @@ struct CrossPetReminderOverviewView: View {
             Spacer(minLength: 6)
 
             if entry.selection.canEdit {
-                Button {
-                    complete(entry)
-                } label: {
-                    if completingIDs.contains(entry.reminder.id) {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Text("完成")
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(completingIDs.contains(entry.reminder.id))
+                ReminderRowAction(
+                    reminder: entry.reminder,
+                    sharedPet: entry.selection.sharedPet,
+                    flow: completionFlow
+                )
             } else {
                 Image(systemName: "eye")
                     .foregroundStyle(.secondary)
@@ -143,25 +124,5 @@ struct CrossPetReminderOverviewView: View {
             }
         }
         .padding(.vertical, 4)
-    }
-
-    private func complete(_ entry: CrossPetReminderEntry) {
-        completingIDs.insert(entry.reminder.id)
-        Task {
-            defer { completingIDs.remove(entry.reminder.id) }
-            do {
-                let nextDueAt: Date?
-                if let sharedPet = entry.selection.sharedPet {
-                    nextDueAt = try await familyStore.completeReminder(entry.reminder, in: sharedPet)
-                } else {
-                    nextDueAt = try await store.completeReminder(id: entry.reminder.id)
-                }
-                operationMessage = nextDueAt.map {
-                    String(localized: "已完成，下次提醒：\(L10n.date($0, dateStyle: .abbreviated, timeStyle: .shortened))", locale: L10n.locale)
-                } ?? L10n.string("这条一次性提醒已完成，可在健康时间线中查看记录。")
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
     }
 }

@@ -715,14 +715,16 @@ struct ReminderItem: Identifiable, Hashable, Codable, Sendable {
         isEnabled && dueAt < Calendar.current.startOfDay(for: Date())
     }
 
+    /// Done for today: the row shows as completed instead of offering another
+    /// circle, so tapping twice never records it twice. From tomorrow on it may
+    /// be done again, even ahead of its date.
     func isCompletionLocked(
         at date: Date = Date(),
         calendar: Calendar = .current
     ) -> Bool {
         guard isEnabled else { return true }
-        guard let lastCompletedAt else { return false }
-        return dueAt > lastCompletedAt
-            && date < calendar.startOfDay(for: dueAt)
+        guard let lastCompletedAt, calendar.isDate(lastCompletedAt, inSameDayAs: date) else { return false }
+        return calendar.startOfDay(for: dueAt) > calendar.startOfDay(for: date)
     }
 }
 

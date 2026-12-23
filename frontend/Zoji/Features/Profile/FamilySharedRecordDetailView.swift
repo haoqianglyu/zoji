@@ -8,6 +8,9 @@ struct FamilySharedRecordDetailView: View {
     @Environment(\.appColorTheme) private var theme
     @State private var attachmentGallery: HealthRecordAttachmentGalleryPresentation?
     @State private var showsEditor = false
+    @State private var completionFlow = ReminderCompletionFlow()
+    @State private var completedReminder: ReminderItem?
+    @Environment(\.dismiss) private var dismiss
 
     private var currentSharedPet: FamilySharedPet {
         familyStore.sharedPets.first(where: { $0.id == sharedPet.id }) ?? sharedPet
@@ -68,6 +71,13 @@ struct FamilySharedRecordDetailView: View {
                 }
             }
 
+            ReminderCompletionRecordSection(
+                sharedPet: currentSharedPet,
+                flow: completionFlow,
+                onUndone: { dismiss() },
+                reminder: completedReminder
+            )
+
             if !record.attachments.isEmpty {
                 Section(record.kind == .life ? "照片" : "附件") {
                     LazyVGrid(
@@ -84,6 +94,10 @@ struct FamilySharedRecordDetailView: View {
         }
         .scrollContentBackground(.hidden)
         .background(theme.background)
+        .task(id: currentSharedPet.reminders.map(\.lastCompletedAt)) {
+            completedReminder = await familyStore.reminder(completedBy: record, in: currentSharedPet)
+        }
+        .reminderCompletionFlow(completionFlow, showsBanner: false)
         .navigationTitle("共享记录")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

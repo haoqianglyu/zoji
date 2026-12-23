@@ -61,6 +61,10 @@ struct AppRootView: View {
             .receive(on: DispatchQueue.main)) { _ in
             familyStore.startSync()
         }
+        .onReceive(NotificationCenter.default.publisher(for: FamilySharingService.undoWasRefusedNotification)
+            .receive(on: DispatchQueue.main)) { _ in
+            Task { await appStore.reloadPersistedAndFamilyData(using: familyStore) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSPersistentCloudKitContainer.eventChangedNotification)
             .receive(on: DispatchQueue.main)) { notification in
             handleCloudKitEvent(notification)

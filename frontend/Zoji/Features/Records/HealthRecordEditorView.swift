@@ -269,7 +269,7 @@ struct HealthRecordEditorView: View {
                 DatePicker(
                     "提醒日期",
                     selection: $reminderDueAt,
-                    in: Calendar.current.startOfDay(for: Date())...,
+                    in: min(reminderDueAt, Calendar.current.startOfDay(for: Date()))...,
                     displayedComponents: .date
                 )
 
@@ -450,7 +450,7 @@ struct HealthRecordEditorView: View {
         }
         linkedReminderID = reminder.id
         setsReminder = true
-        reminderDueAt = max(reminder.dueAt, Calendar.current.startOfDay(for: Date()))
+        reminderDueAt = reminder.dueAt
         reminderRepeatOption = ReminderRepeatOption(reminder: reminder)
         if reminderRepeatOption == .customDays, let intervalValue = reminder.intervalValue {
             reminderCustomIntervalDays = String(intervalValue)

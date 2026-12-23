@@ -44,6 +44,7 @@ final class AppStore {
     @ObservationIgnored private let healthRecordRepository: (any HealthRecordRepository)?
     @ObservationIgnored private let reminderRepository: (any ReminderRepository)?
     @ObservationIgnored private let notificationScheduler: any ReminderNotificationScheduling
+    @ObservationIgnored private let completionHistory: ReminderCompletionHistory
     @ObservationIgnored private var hasLoadedPersistedPets = false
     @ObservationIgnored private var hasLoadedPersistedRecords = false
     @ObservationIgnored private var hasLoadedPersistedReminders = false
@@ -59,7 +60,8 @@ final class AppStore {
         petRepository: (any PetRepository)? = nil,
         healthRecordRepository: (any HealthRecordRepository)? = nil,
         reminderRepository: (any ReminderRepository)? = nil,
-        notificationScheduler: any ReminderNotificationScheduling = NoOpReminderNotificationScheduler()
+        notificationScheduler: any ReminderNotificationScheduling = NoOpReminderNotificationScheduler(),
+        completionHistory: ReminderCompletionHistory = .shared
     ) {
         self.selectedPetID = selectedPetID
         self.pets = pets
@@ -70,6 +72,7 @@ final class AppStore {
         self.healthRecordRepository = healthRecordRepository
         self.reminderRepository = reminderRepository
         self.notificationScheduler = notificationScheduler
+        self.completionHistory = completionHistory
     }
 
     var selectedPet: Pet? {
@@ -277,6 +280,7 @@ final class AppStore {
         }
         await familyStore.refresh(privatePayloads: payloads)
 
+        guard familyStore.didRefreshOwnedPets else { return }
         for ownedSharedPet in familyStore.ownedSharedPets {
             do {
                 try await applyOwnedFamilyPayload(ownedSharedPet.payload)
@@ -520,6 +524,7 @@ final class AppStore {
             }
             throw error
         }
+        await completionHistory.forget(petID: id)
         pets.removeAll { $0.id == id }
         reminders.removeAll { $0.petID == id }
         records.removeAll { $0.petID == id }
@@ -778,7 +783,8 @@ final class AppStore {
             intervalValue: intervalValue,
             advanceDays: advanceDays,
             isEnabled: true,
-            lastCompletedAt: originalReminder.lastCompletedAt
+            lastCompletedAt: originalReminder.lastCompletedAt,
+            keepingDueAt: originalReminder.dueAt
         )
 
         try await reminderRepository?.save(reminder)
@@ -797,36 +803,12 @@ final class AppStore {
         guard !originalReminder.isCompletionLocked() else {
             throw ReminderCompletionError.currentCycleAlreadyCompleted
         }
-        var reminder = reminders[index]
-        let completedAt = Date()
-        reminder.lastCompletedAt = completedAt
-        let nextDueAt: Date?
-
-        if let calculatedDueAt = ReminderCalculator.nextDueDate(
-            after: completedAt,
-            scheduleType: reminder.scheduleType,
-            intervalValue: reminder.intervalValue,
-            preservingTimeFrom: reminder.dueAt
-        ) {
-            nextDueAt = calculatedDueAt
-            reminder.dueAt = calculatedDueAt
-            reminder.isEnabled = true
-        } else {
-            nextDueAt = nil
-            reminder.isEnabled = false
+        guard pets.contains(where: { $0.id == originalReminder.petID && $0.isActiveProfile }) else {
+            throw HealthRecordValidationError.petNotFound
         }
-
-        let completionRecord = try validatedHealthRecord(
-            id: UUID(),
-            petID: reminder.petID,
-            kind: reminder.kind,
-            title: reminder.title,
-            occurredAt: completedAt,
-            providerName: nil,
-            costCents: nil,
-            notes: HealthRecord.reminderCompletionNoteMarker,
-            attachments: []
-        )
+        let outcome = ReminderCompletionRule.complete(originalReminder)
+        let reminder = outcome.reminder
+        let completionRecord = outcome.record
 
         // Optimistically update the UI so the completion action feels immediate.
         reminders[index] = reminder
@@ -845,6 +827,11 @@ final class AppStore {
             throw error
         }
         records.append(completionRecord)
+        await completionHistory.remember(ReminderCompletionSnapshot(
+            before: originalReminder,
+            completed: reminder,
+            record: completionRecord
+        ))
         if reminder.isEnabled {
             await scheduleNotifications(for: reminder, requestingAuthorization: false)
         } else {
@@ -860,7 +847,130 @@ final class AppStore {
                 at: location
             ))
         }
-        return nextDueAt
+        return outcome.nextDueAt
+    }
+
+    /// Moves the completion described by `plan` to another day. The record is
+    /// kept and only its date changes; the next cycle is counted from that day.
+    @discardableResult
+    func changeReminderCompletion(_ plan: ReminderUndoPlan, to completedAt: Date) async throws -> ReminderItem {
+        guard let index = reminders.firstIndex(where: { $0.id == plan.completed.id }) else {
+            throw ReminderUndoError.noLongerLatest
+        }
+        let original = reminders[index]
+        let move = try plan.moving(original, to: completedAt)
+        let changed = move.reminder
+        reminders[index] = changed
+
+        var movedRecord: HealthRecord?
+        do {
+            try await reminderRepository?.save(changed)
+            if let record = plan.record, var complete = try await healthRecordWithAttachments(id: record.id) {
+                complete.occurredAt = completedAt
+                complete.timeZoneIdentifier = TimeZone.autoupdatingCurrent.identifier
+                try await healthRecordRepository?.save(complete)
+                movedRecord = Self.withoutAttachmentData(complete)
+            }
+        } catch {
+            try? await reminderRepository?.save(original)
+            if let rollbackIndex = reminders.firstIndex(where: { $0.id == original.id }) {
+                reminders[rollbackIndex] = original
+            }
+            throw error
+        }
+        if let movedRecord, let index = records.firstIndex(where: { $0.id == movedRecord.id }) {
+            records[index] = movedRecord
+        }
+        await completionHistory.remember(move.snapshot)
+        if changed.isEnabled {
+            await scheduleNotifications(for: changed, requestingAuthorization: false)
+        }
+        if let location = await FamilySharingService.shared.ownedMutationLocation(for: changed.petID) {
+            let change = FamilyPendingChange.moveCompletion(
+                expecting: original, to: changed, seen: plan.record, moved: movedRecord, at: location
+            )
+            if (try? await FamilySharingLocalStore.shared.moveUnsentCompletion(change)) != true {
+                await enqueueFamilyChange(change)
+            }
+        }
+        return changed
+    }
+
+    func reminderUndoPlan(for reminderID: UUID) async -> ReminderUndoPlan? {
+        let snapshot = await completionHistory.snapshot(reminderID: reminderID)
+        guard let reminder = reminders.first(where: { $0.id == reminderID }) else { return nil }
+        return ReminderUndoPlan(reminder: reminder, records: records, reminders: reminders, snapshot: snapshot)
+    }
+
+    func reminder(completedBy record: HealthRecord) async -> ReminderItem? {
+        let snapshot = await completionHistory.snapshot(recordID: record.id)
+        return ReminderUndo.reminder(completedBy: record, in: reminders, snapshot: snapshot)
+    }
+
+    /// Takes back the completion described by `plan`: the reminder, the record
+    /// and the notifications. The owner may take back anyone's completion; the
+    /// family's copy follows once it has been checked for later changes.
+    @discardableResult
+    func undoReminderCompletion(_ plan: ReminderUndoPlan, deletingRecord: Bool) async throws -> ReminderItem {
+        guard let index = reminders.firstIndex(where: { $0.id == plan.completed.id }),
+              let restored = ReminderUndo.restoring(
+                  reminders[index],
+                  completed: plan.completed,
+                  before: plan.before
+              ) else {
+            throw ReminderUndoError.noLongerLatest
+        }
+        let original = reminders[index]
+        let deletedRecord = deletingRecord && !plan.recordIsReferenced ? plan.record : nil
+
+        // Applied before the first suspension, so a second tap finds nothing
+        // left to undo.
+        reminders[index] = restored
+        var keptRecord: (original: HealthRecord, detached: HealthRecord)?
+        do {
+            try await reminderRepository?.save(restored)
+            if let deletedRecord {
+                try await healthRecordRepository?.delete(recordID: deletedRecord.id)
+            } else if let record = plan.record,
+                      let complete = try await healthRecordWithAttachments(id: record.id),
+                      let detached = complete.detachedFromReminderCompletion() {
+                try await healthRecordRepository?.save(detached)
+                keptRecord = (complete, detached)
+            }
+        } catch {
+            try? await reminderRepository?.save(original)
+            if let rollbackIndex = reminders.firstIndex(where: { $0.id == original.id }) {
+                reminders[rollbackIndex] = original
+            }
+            throw error
+        }
+        if let deletedRecord {
+            records.removeAll { $0.id == deletedRecord.id }
+        } else if let keptRecord, let index = records.firstIndex(where: { $0.id == keptRecord.detached.id }) {
+            records[index] = Self.withoutAttachmentData(keptRecord.detached)
+        }
+        // The snapshot stays: if the family's copy refuses the undo, the
+        // completion comes back and can be undone again. Until then it no
+        // longer matches the reminder and is ignored.
+        if restored.isEnabled {
+            await scheduleNotifications(for: restored, requestingAuthorization: false)
+        } else {
+            await notificationScheduler.removeNotifications(reminderID: restored.id)
+        }
+        if let location = await FamilySharingService.shared.ownedMutationLocation(for: restored.petID) {
+            await enqueueFamilyUndo(.undoCompletion(
+                expecting: original,
+                restoring: restored,
+                deleting: deletedRecord,
+                at: location
+            ))
+            if let keptRecord {
+                await enqueueFamilyChange(
+                    .save(keptRecord.detached, replacing: keptRecord.original, at: location)
+                )
+            }
+        }
+        return restored
     }
 
     func deleteReminder(id: UUID) async throws {
@@ -871,9 +981,20 @@ final class AppStore {
         try await reminderRepository?.delete(reminderID: id)
         await notificationScheduler.removeNotifications(reminderID: id)
         reminders.removeAll { $0.id == id }
+        await completionHistory.forget(reminderID: id)
         if let deletedReminder, let familyLocation {
             await enqueueFamilyChange(.delete(deletedReminder, at: familyLocation))
         }
+    }
+
+    private func enqueueFamilyUndo(_ change: FamilyPendingChange) async {
+        do {
+            // A completion that never left this device needs no undo.
+            if try await FamilySharingLocalStore.shared.cancelUnsentCompletion(reversedBy: change) { return }
+        } catch {
+            // Queued below instead, which has the same result.
+        }
+        await enqueueFamilyChange(change)
     }
 
     private func enqueueFamilyChange(_ change: FamilyPendingChange) async {
@@ -1025,7 +1146,8 @@ final class AppStore {
         intervalValue: Int?,
         advanceDays: [Int],
         isEnabled: Bool,
-        lastCompletedAt: Date?
+        lastCompletedAt: Date?,
+        keepingDueAt originalDueAt: Date? = nil
     ) throws -> ReminderItem {
         guard pets.contains(where: { $0.id == petID && $0.isActiveProfile }) else {
             throw ReminderValidationError.petNotFound
@@ -1034,7 +1156,9 @@ final class AppStore {
         guard !trimmedTitle.isEmpty else {
             throw ReminderValidationError.titleRequired
         }
-        guard dueAt >= Calendar.current.startOfDay(for: Date()) else {
+        // An overdue reminder may be renamed without giving up its date.
+        guard dueAt >= Calendar.current.startOfDay(for: Date())
+            || originalDueAt.map({ Calendar.current.isDate(dueAt, inSameDayAs: $0) }) == true else {
             throw ReminderValidationError.dateInPast
         }
         if scheduleType != .oneOff {
@@ -1054,7 +1178,7 @@ final class AppStore {
             sourceRecordID: sourceRecordID,
             title: trimmedTitle,
             kind: kind,
-            dueAt: dueAt,
+            dueAt: MonthlyAnchor.picked(dueAt, replacing: originalDueAt),
             scheduleType: scheduleType,
             intervalValue: scheduleType == .oneOff ? nil : intervalValue,
             advanceDays: normalizedAdvanceDays,
