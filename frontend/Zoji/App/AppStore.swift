@@ -1151,17 +1151,21 @@ final class AppStore {
             throw error
         }
         if !records.contains(where: { $0.id == completionRecord.id }) { records.append(completionRecord) }
+        // Queued right after it is stored: if the app were stopped in between,
+        // the next refresh would make the reminder due again.
+        func enqueue(at location: FamilyShareLocation) async {
+            await enqueueFamilyChange(.complete(
+                reminder, replacing: originalReminder, record: completionRecord, at: location
+            ))
+        }
+        let known = try? await FamilySharingLocalStore.shared.ownedLocation(for: originalReminder.petID)
+        if let known { await enqueue(at: known) }
         await completionHistory.remember(snapshot)
         await scheduleNotifications(requestingAuthorization: false)
-        if let location = await FamilySharingService.shared.ownedMutationLocation(
-            for: originalReminder.petID
-        ) {
-            await enqueueFamilyChange(.complete(
-                reminder,
-                replacing: originalReminder,
-                record: completionRecord,
-                at: location
-            ))
+        // Looked up online, which must not hold up the notifications.
+        if known == nil,
+           let location = await FamilySharingService.shared.ownedMutationLocation(for: originalReminder.petID) {
+            await enqueue(at: location)
         }
         return outcome.nextDueAt
     }

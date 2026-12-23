@@ -1474,6 +1474,7 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         stored.lastCompletedAt = start.addingTimeInterval(100)
         var others = base
         others.lastCompletedAt = start.addingTimeInterval(50)
+        others.isEnabled = false
         func step(_ server: ReminderItem, _ hasRecord: Bool) -> FamilySharingService.CompletionStep {
             FamilySharingService.completionStep(server: server, base: base, desired: desired, hasRecord: hasRecord)
         }
@@ -1483,6 +1484,40 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         XCTAssertEqual(step(stored, true), .alreadyDone)
         XCTAssertEqual(step(others, false), .completedByOthers)
         XCTAssertEqual(step(others, true), .alreadyDone)
+    }
+
+    func testACompletionIsKeptWhenTheOtherOneWasUndoneOrForAnEarlierDay() {
+        let calendar = Calendar.current
+        let today = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: Date())!
+        func day(_ days: Int) -> Date { calendar.date(byAdding: .day, value: days, to: today)! }
+        func reminder(due: Int, done: Int?, every days: Int = 1) -> ReminderItem {
+            ReminderItem(
+                id: id, petID: id, title: "喂食", kind: .feeding, dueAt: day(due), scheduleType: .intervalDays,
+                intervalValue: days, advanceDays: [0], lastCompletedAt: done.map(day)
+            )
+        }
+        let id = UUID()
+        func step(_ server: ReminderItem, base: ReminderItem) -> FamilySharingService.CompletionStep {
+            FamilySharingService.completionStep(
+                server: server, base: base,
+                desired: ReminderCompletionRule.complete(base, at: today).reminder, hasRecord: false
+            )
+        }
+        // Seen here: done yesterday, due today. Then undone, or moved a day back.
+        let seen = reminder(due: 0, done: -1)
+        XCTAssertEqual(step(reminder(due: -1, done: nil), base: seen), .completeAgain)
+        XCTAssertEqual(step(reminder(due: -1, done: -2), base: seen), .completeAgain)
+        // Never seen here: somebody did yesterday's.
+        XCTAssertEqual(step(reminder(due: 0, done: -1), base: reminder(due: -1, done: nil)), .completeAgain)
+        // Undone before it was due: doing it early still counts.
+        XCTAssertEqual(
+            step(reminder(due: 3, done: -30, every: 30), base: reminder(due: 29, done: -1, every: 30)), .completeAgain
+        )
+        // Both did today's: one of them counts.
+        XCTAssertEqual(step(reminder(due: 1, done: 0), base: seen), .completedByOthers)
+        XCTAssertEqual(
+            step(reminder(due: 29, done: -1, every: 30), base: reminder(due: -1, done: nil, every: 30)), .completedByOthers
+        )
     }
 
     func testOwnersPhotosThatNoLongerFitAreLeftOutOfTheUpload() {

@@ -2767,15 +2767,15 @@ actor FamilySharingService {
                     )
                 }
                 return
-            case .save:
+            case .save, .completeAgain:
                 break
             }
 
-            let mergedReminder = Self.mergingReminderChange(
-                server: serverReminder,
-                desired: desiredReminder,
-                base: baseReminder
-            )
+            let mergedReminder = step == .completeAgain
+                ? ReminderCompletionRule.complete(
+                    serverReminder, at: completionRecord.occurredAt, recordID: completionRecord.id
+                ).reminder
+                : Self.mergingReminderChange(server: serverReminder, desired: desiredReminder, base: baseReminder)
             cloudReminder[RecordSchema.bodyData] = try encoder.encode(mergedReminder) as CKRecordValue
             cloudReminder[RecordSchema.updatedAt] = completedOn as CKRecordValue
 
@@ -2804,9 +2804,12 @@ actor FamilySharingService {
 
             do {
                 var saving: [CKRecord] = []
-                if case .save(let reminder, let record) = step {
+                switch step {
+                case .save(let reminder, let record):
                     if reminder { saving.append(cloudReminder) }
                     if record { saving.append(cloudHealth) }
+                default:
+                    saving = [cloudReminder, cloudHealth]
                 }
                 try await saveRecords(saving, deleting: [], in: database, keepingConflicts: false)
                 return
@@ -3021,6 +3024,9 @@ actor FamilySharingService {
         case alreadyDone
         case completedByOthers
         case save(reminder: Bool, record: Bool)
+        /// Someone else changed when it was last done, but it was due all the
+        /// same. This one counts from the family's version.
+        case completeAgain
     }
 
     /// Another device of the owner may have received the reminder or the record
@@ -3038,7 +3044,20 @@ actor FamilySharingService {
         if isSameStoredDate(server.lastCompletedAt, base.lastCompletedAt) {
             return .save(reminder: true, record: !hasRecord)
         }
-        return hasRecord ? .alreadyDone : .completedByOthers
+        if hasRecord { return .alreadyDone }
+        return isStillDue(server, for: desired, since: base) ? .completeAgain : .completedByOthers
+    }
+
+    /// The other person's completion was undone or moved to another day, or was
+    /// for an earlier time than this one. Dropping this one would lose it.
+    private nonisolated static func isStillDue(
+        _ server: ReminderItem, for desired: ReminderItem, since base: ReminderItem
+    ) -> Bool {
+        guard let completedAt = desired.lastCompletedAt, !server.isCompletionLocked(at: completedAt) else { return false }
+        let calendar = Calendar.current
+        if calendar.startOfDay(for: server.dueAt) <= calendar.startOfDay(for: completedAt) { return true }
+        // Only undoing or moving ever turns this back.
+        return base.lastCompletedAt.map { base in server.lastCompletedAt.map { $0 < base } ?? true } ?? false
     }
 
     /// The shared copy stores dates without fractions of a second.
