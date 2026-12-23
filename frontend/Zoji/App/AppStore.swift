@@ -52,6 +52,7 @@ final class AppStore {
     @ObservationIgnored private var hasPurgedLegacySoftDeletes = false
     @ObservationIgnored private var hasCountedDuplicates = false
     @ObservationIgnored private var familyReloadTask: Task<Void, Never>?
+    @ObservationIgnored private var notificationTask: Task<Void, Error>?
 
     init(
         selectedPetID: UUID?,
@@ -120,11 +121,25 @@ final class AppStore {
     }
 
     func rescheduleNotificationsForCurrentLanguage() async {
-        let activePetIDs = Set(activePets.map(\.id))
-        for reminder in reminders where reminder.isEnabled && activePetIDs.contains(reminder.petID) {
-            let petName = pets.first(where: { $0.id == reminder.petID })?.name ?? L10n.string("宠物")
-            try? await notificationScheduler.replaceNotifications(for: reminder, petName: petName)
+        try? await rescheduleNotifications()
+    }
+
+    /// Plans the notifications of all reminders again. Every change can move the
+    /// limited number of slots to other reminders, so there is no partial update.
+    private func rescheduleNotifications() async throws {
+        // One at a time, each planned from the data at its start, so that the
+        // last change always wins.
+        let previous = notificationTask
+        let task = Task { @MainActor [weak self] in
+            _ = await previous?.result
+            guard let self else { return }
+            let petNames = Dictionary(self.activePets.map { ($0.id, $0.name) }, uniquingKeysWith: { $1 })
+            try await self.notificationScheduler.replaceAllNotifications(
+                with: ReminderNotificationPlanner.plan(for: self.reminders, petNames: petNames)
+            )
         }
+        notificationTask = task
+        try await task.value
     }
 
     func makeBackupArchive() async throws -> ZojiBackupArchive {
@@ -277,15 +292,9 @@ final class AppStore {
 
         for reminderID in deletedReminderIDs {
             try await reminderRepository?.delete(reminderID: reminderID)
-            await notificationScheduler.removeNotifications(reminderID: reminderID)
         }
         for reminder in payload.reminders {
             try await reminderRepository?.save(reminder)
-            if reminder.isEnabled {
-                await scheduleNotifications(for: reminder, requestingAuthorization: false)
-            } else {
-                await notificationScheduler.removeNotifications(reminderID: reminder.id)
-            }
         }
 
         let replacedRecordIDs = deletedRecordIDs.union(sharedRecords.map(\.id))
@@ -294,6 +303,7 @@ final class AppStore {
         let replacedReminderIDs = deletedReminderIDs.union(sharedReminderIDs)
         reminders.removeAll { replacedReminderIDs.contains($0.id) }
         reminders.append(contentsOf: payload.reminders)
+        await scheduleNotifications(requestingAuthorization: false)
         return missing
     }
 
@@ -460,17 +470,7 @@ final class AppStore {
             reminders = persistedReminders
             hasLoadedPersistedReminders = true
 
-            // Clears what an earlier version may have scheduled for these pets,
-            // first, so that it does not take slots from the active ones.
-            let inactivePetIDs = Set(inactivePets.map(\.id))
-            for reminder in reminders where inactivePetIDs.contains(reminder.petID) {
-                await notificationScheduler.removeNotifications(reminderID: reminder.id)
-            }
-            for reminder in reminders where reminder.isEnabled {
-                if let petName = activePets.first(where: { $0.id == reminder.petID })?.name {
-                    try? await notificationScheduler.replaceNotifications(for: reminder, petName: petName)
-                }
-            }
+            try? await rescheduleNotifications()
         } catch {
             reminderPersistenceMessage = L10n.string("读取提醒失败，请稍后重试。")
         }
@@ -561,19 +561,10 @@ final class AppStore {
         try await petRepository?.save(pet)
         pets[index] = pet
 
-        let petReminders = reminders.filter { $0.petID == id }
-        if status.isActive {
-            for reminder in petReminders where reminder.isEnabled {
-                await scheduleNotifications(for: reminder, requestingAuthorization: false)
-            }
-        } else {
-            for reminder in petReminders {
-                await notificationScheduler.removeNotifications(reminderID: reminder.id)
-            }
-            if selectedPetID == id {
-                selectedPetID = activePets.first?.id
-            }
+        if !status.isActive, selectedPetID == id {
+            selectedPetID = activePets.first?.id
         }
+        await scheduleNotifications(requestingAuthorization: false)
 
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: id) {
             try? await FamilySharingLocalStore.shared.upsertCachedOwnedPet(pet, location: location)
@@ -648,9 +639,6 @@ final class AppStore {
             try await FamilySharingLocalStore.shared.enqueue(deletionChange)
         }
         do {
-            for reminder in reminders where reminder.petID == id {
-                await notificationScheduler.removeNotifications(reminderID: reminder.id)
-            }
             try await reminderRepository?.deleteAll(petID: id)
             try await healthRecordRepository?.deleteAll(petID: id)
             try await petRepository?.delete(petID: id)
@@ -666,6 +654,7 @@ final class AppStore {
         if selectedPetID == id {
             selectedPetID = pets.first?.id
         }
+        try? await rescheduleNotifications()
         if deletionChange != nil {
             NotificationCenter.default.post(
                 name: FamilySharingService.pendingChangesDidUpdateNotification,
@@ -750,11 +739,11 @@ final class AppStore {
         } else { nil }
         for reminder in linkedReminders {
             try await reminderRepository?.delete(reminderID: reminder.id)
-            await notificationScheduler.removeNotifications(reminderID: reminder.id)
         }
         try await healthRecordRepository?.delete(recordID: id)
         reminders.removeAll { $0.sourceRecordID == id }
         records.removeAll { $0.id == id }
+        if !linkedReminders.isEmpty { try? await rescheduleNotifications() }
         if let deletedRecord, let familyLocation {
             await enqueueFamilyChange(.delete(deletedRecord, at: familyLocation))
             for reminder in linkedReminders {
@@ -790,7 +779,7 @@ final class AppStore {
         try await reminderRepository?.save(reminder)
         reminders.append(reminder)
         selectedPetID = petID
-        await scheduleNotifications(for: reminder, requestingAuthorization: true)
+        await scheduleNotifications(requestingAuthorization: true)
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: petID) {
             await enqueueFamilyChange(.save(reminder, at: location))
         }
@@ -880,13 +869,10 @@ final class AppStore {
 
         let isAuthorized = await notificationScheduler.requestAuthorization()
         if isAuthorized {
-            for reminder in newReminders {
-                do {
-                    try await notificationScheduler.replaceNotifications(for: reminder, petName: pet.name)
-                } catch {
-                    reminderPersistenceMessage = L10n.string("计划已保存，但部分系统通知安排失败，请稍后再试。")
-                    break
-                }
+            do {
+                try await rescheduleNotifications()
+            } catch {
+                reminderPersistenceMessage = L10n.string("计划已保存，但部分系统通知安排失败，请稍后再试。")
             }
         } else {
             notificationPermissionMessage = L10n.string("计划已保存，但系统通知尚未开启。可稍后到 iPhone 设置中允许 Zoji 通知。")
@@ -924,7 +910,7 @@ final class AppStore {
         try await reminderRepository?.save(reminder)
         reminders[index] = reminder
         selectedPetID = petID
-        await scheduleNotifications(for: reminder, requestingAuthorization: true)
+        await scheduleNotifications(requestingAuthorization: true)
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: petID) {
             await enqueueFamilyChange(.save(reminder, replacing: originalReminder, at: location))
         }
@@ -985,11 +971,7 @@ final class AppStore {
             throw error
         }
         records.append(completionRecord)
-        if reminder.isEnabled {
-            await scheduleNotifications(for: reminder, requestingAuthorization: false)
-        } else {
-            await notificationScheduler.removeNotifications(reminderID: reminder.id)
-        }
+        await scheduleNotifications(requestingAuthorization: false)
         if let location = await FamilySharingService.shared.ownedMutationLocation(
             for: originalReminder.petID
         ) {
@@ -1009,8 +991,8 @@ final class AppStore {
             await FamilySharingService.shared.ownedMutationLocation(for: deletedReminder.petID)
         } else { nil }
         try await reminderRepository?.delete(reminderID: id)
-        await notificationScheduler.removeNotifications(reminderID: id)
         reminders.removeAll { $0.id == id }
+        try? await rescheduleNotifications()
         if let deletedReminder, let familyLocation {
             await enqueueFamilyChange(.delete(deletedReminder, at: familyLocation))
         }
@@ -1203,12 +1185,7 @@ final class AppStore {
         )
     }
 
-    private func scheduleNotifications(for reminder: ReminderItem, requestingAuthorization: Bool) async {
-        guard let pet = pets.first(where: { $0.id == reminder.petID }),
-              pet.isActiveProfile else {
-            await notificationScheduler.removeNotifications(reminderID: reminder.id)
-            return
-        }
+    private func scheduleNotifications(requestingAuthorization: Bool) async {
         if requestingAuthorization {
             let isAuthorized = await notificationScheduler.requestAuthorization()
             if !isAuthorized {
@@ -1217,7 +1194,7 @@ final class AppStore {
             }
         }
         do {
-            try await notificationScheduler.replaceNotifications(for: reminder, petName: pet.name)
+            try await rescheduleNotifications()
         } catch {
             reminderPersistenceMessage = L10n.string("提醒已保存，但系统通知安排失败，请稍后再试。")
         }
