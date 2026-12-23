@@ -326,8 +326,14 @@ final class AppStore {
             reminders = persistedReminders
             hasLoadedPersistedReminders = true
 
+            // Clears what an earlier version may have scheduled for these pets,
+            // first, so that it does not take slots from the active ones.
+            let inactivePetIDs = Set(inactivePets.map(\.id))
+            for reminder in reminders where inactivePetIDs.contains(reminder.petID) {
+                await notificationScheduler.removeNotifications(reminderID: reminder.id)
+            }
             for reminder in reminders where reminder.isEnabled {
-                if let petName = pets.first(where: { $0.id == reminder.petID })?.name {
+                if let petName = activePets.first(where: { $0.id == reminder.petID })?.name {
                     try? await notificationScheduler.replaceNotifications(for: reminder, petName: petName)
                 }
             }

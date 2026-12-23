@@ -199,6 +199,47 @@ final class PersistenceRepositoryTests: XCTestCase {
     }
 
     @MainActor
+    func testReloadSchedulesNotificationsOnlyForActivePets() async throws {
+        let container = try makeContainer()
+        let petRepository = SwiftDataPetRepository(modelContainer: container)
+        let reminderRepository = SwiftDataReminderRepository(modelContainer: container)
+        var reminderIDs: [PetProfileStatus: UUID] = [:]
+        for status in [PetProfileStatus.active, .archived, .memorial] {
+            let pet = Pet(id: UUID(), name: "\(status)", species: .cat, profileStatus: status)
+            let reminder = ReminderItem(
+                id: UUID(),
+                petID: pet.id,
+                title: "疫苗",
+                kind: .vaccine,
+                dueAt: Date().addingTimeInterval(86_400)
+            )
+            try await petRepository.save(pet)
+            try await reminderRepository.save(reminder)
+            reminderIDs[status] = reminder.id
+        }
+        let scheduler = SpyReminderNotificationScheduler()
+        let store = AppStore(
+            selectedPetID: nil,
+            pets: [],
+            reminders: [],
+            records: [],
+            hospitals: [],
+            petRepository: petRepository,
+            reminderRepository: reminderRepository,
+            notificationScheduler: scheduler
+        )
+
+        await store.reloadPersistedData()
+
+        XCTAssertEqual(store.reminders.count, 3)
+        XCTAssertEqual(scheduler.scheduledIDs, [try XCTUnwrap(reminderIDs[.active])])
+        XCTAssertEqual(
+            scheduler.removedIDs,
+            [try XCTUnwrap(reminderIDs[.archived]), try XCTUnwrap(reminderIDs[.memorial])]
+        )
+    }
+
+    @MainActor
     func testCrossPetReminderOverviewIncludesOnlyOverdueAndNextSevenDays() {
         let now = Date()
         let firstPet = Pet(id: UUID(), name: "团子", species: .cat)
@@ -429,6 +470,22 @@ final class PersistenceRepositoryTests: XCTestCase {
             cloudKitDatabase: .none
         )
         return try ModelContainer(for: schema, configurations: [configuration])
+    }
+}
+
+@MainActor
+private final class SpyReminderNotificationScheduler: ReminderNotificationScheduling {
+    private(set) var scheduledIDs: Set<UUID> = []
+    private(set) var removedIDs: Set<UUID> = []
+
+    func requestAuthorization() async -> Bool { true }
+
+    func replaceNotifications(for reminder: ReminderItem, petName: String) async throws {
+        scheduledIDs.insert(reminder.id)
+    }
+
+    func removeNotifications(reminderID: UUID) async {
+        removedIDs.insert(reminderID)
     }
 }
 
