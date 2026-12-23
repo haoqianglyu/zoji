@@ -424,7 +424,7 @@ final class PersistenceRepositoryTests: XCTestCase {
         XCTAssertTrue(try context.fetch(FetchDescriptor<ReminderRuleEntity>()).isEmpty)
     }
 
-    func testHealthRecordRepositoryPurgesLegacySoftDeletesAndOrphanedAttachments() async throws {
+    func testHealthRecordRepositoryPurgesLegacySoftDeletesAndTheirAttachments() async throws {
         let container = try makeContainer()
         let context = ModelContext(container)
         let recordID = UUID()
@@ -436,7 +436,7 @@ final class PersistenceRepositoryTests: XCTestCase {
             occurredAt: Date()
         )
         legacyRecord.deletedAt = Date()
-        let orphanedAttachment = HealthRecordAttachmentEntity(
+        let deletedRecordAttachment = HealthRecordAttachmentEntity(
             id: UUID(),
             recordID: recordID,
             kind: .image,
@@ -444,7 +444,7 @@ final class PersistenceRepositoryTests: XCTestCase {
             originalName: "legacy.jpg"
         )
         context.insert(legacyRecord)
-        context.insert(orphanedAttachment)
+        context.insert(deletedRecordAttachment)
         try context.save()
 
         let repository = SwiftDataHealthRecordRepository(modelContainer: container)
@@ -455,6 +455,58 @@ final class PersistenceRepositoryTests: XCTestCase {
         XCTAssertTrue(
             try verificationContext.fetch(FetchDescriptor<HealthRecordAttachmentEntity>()).isEmpty
         )
+    }
+
+    @MainActor
+    func testAttachmentArrivingBeforeItsRecordSurvivesTheLaunchCleanup() async throws {
+        let container = try makeContainer()
+        let context = ModelContext(container)
+        let pet = Pet(id: UUID(), name: "布布", species: .dog)
+        let recordID = UUID()
+        try await SwiftDataPetRepository(modelContainer: container).save(pet)
+        context.insert(HealthRecordAttachmentEntity(
+            id: UUID(), recordID: recordID, kind: .image, data: Data([1]), originalName: "a.jpg"
+        ))
+        try context.save()
+        await makeStore(container).reloadPersistedData()
+
+        context.insert(HealthRecordEntity(
+            id: recordID, petID: pet.id, kind: .custom, title: "复诊", occurredAt: Date()
+        ))
+        try context.save()
+        let store = makeStore(container)
+        await store.reloadPersistedData()
+
+        XCTAssertEqual(store.records.map(\.id), [recordID])
+        XCTAssertEqual(store.records.first?.attachments.count, 1)
+    }
+
+    @MainActor
+    func testEntriesArrivingBeforeTheirPetSurviveTheLaunchCleanup() async throws {
+        let container = try makeContainer()
+        let pet = Pet(
+            id: UUID(), name: "布布", species: .dog,
+            weightEntries: [WeightEntry(measuredAt: Date(), kilograms: 12)]
+        )
+        let record = HealthRecord(
+            id: UUID(), petID: pet.id, kind: .custom, title: "复诊", occurredAt: Date(),
+            attachments: [HealthRecordAttachment(data: Data([1]))]
+        )
+        let reminder = ReminderItem(
+            id: UUID(), petID: pet.id, sourceRecordID: UUID(), title: "疫苗", kind: .vaccine, dueAt: Date()
+        )
+        try await SwiftDataHealthRecordRepository(modelContainer: container).save(record)
+        try await SwiftDataReminderRepository(modelContainer: container).save(reminder)
+        await makeStore(container).reloadPersistedData()
+
+        try await SwiftDataPetRepository(modelContainer: container).save(pet)
+        let store = makeStore(container)
+        await store.reloadPersistedData()
+
+        XCTAssertEqual(store.records.map(\.id), [record.id])
+        XCTAssertEqual(store.records.first?.attachments.count, 1)
+        XCTAssertEqual(store.reminders.map(\.id), [reminder.id])
+        XCTAssertEqual(store.pets.first?.weightEntries?.count, 1)
     }
 
     func testDuplicateEntriesAreListedOnceWithTheLatestContentAndNothingIsDeleted() async throws {
@@ -566,6 +618,20 @@ final class PersistenceRepositoryTests: XCTestCase {
         try await repository.delete(recordID: recordID)
         let afterDelete = try await repository.listRecords(petID: petID)
         XCTAssertTrue(afterDelete.isEmpty)
+    }
+
+    @MainActor
+    private func makeStore(_ container: ModelContainer) -> AppStore {
+        AppStore(
+            selectedPetID: nil,
+            pets: [],
+            reminders: [],
+            records: [],
+            hospitals: [],
+            petRepository: SwiftDataPetRepository(modelContainer: container),
+            healthRecordRepository: SwiftDataHealthRecordRepository(modelContainer: container),
+            reminderRepository: SwiftDataReminderRepository(modelContainer: container)
+        )
     }
 
     private func makeContainer() throws -> ModelContainer {
