@@ -349,6 +349,17 @@ struct Pet: Identifiable, Hashable, Codable, Sendable {
         (weightEntries ?? []).sorted { $0.measuredAt < $1.measuredAt }
     }
 
+    /// Whether everything but the weights is the same.
+    func hasSameProfile(as other: Pet) -> Bool {
+        var first = self
+        var second = other
+        first.weightEntries = nil
+        first.weightKilograms = nil
+        second.weightEntries = nil
+        second.weightKilograms = nil
+        return first == second
+    }
+
     var localizedBreed: String? {
         breed.map(PetBreedCatalog.localizedName)
     }

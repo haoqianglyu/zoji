@@ -102,6 +102,28 @@ final class RecapTests: XCTestCase {
         XCTAssertEqual(RecapPhotoPlan.grid(from: summary.photos, excluding: nil).count, 2)
     }
 
+    func testDuplicatedWeightsCountOnce() {
+        var pet = makePet(weights: [(day(2026, 3, 1), 4.0), (day(2026, 9, 1), 4.6)])
+        pet.weightEntries = (pet.weightEntries ?? []) + (pet.weightEntries ?? [])
+        XCTAssertEqual(makeSummary(pet).weights.count, 2)
+        pet.weightEntries = pet.weightEntries.map { [$0[0], $0[0]] }
+        XCTAssertNil(makeCard(pet).weight)
+    }
+
+    /// Memorial pets keep their plain card however much was recorded, and are
+    /// offered neither on Home nor in the switcher.
+    @MainActor
+    func testMemorialPetWithDuplicatesStaysPlain() {
+        let life = record(.life, day(2026, 3, 1), images: 1)
+        let pet = makePet(weights: [(day(2026, 3, 1), 4.0)], status: .memorial)
+        let card = makeCard(pet, [life, life])
+        XCTAssertTrue(card.isMemorial)
+        XCTAssertNil(card.line)
+        XCTAssertTrue(card.metrics.isEmpty && card.tiles.isEmpty)
+        let store = AppStore(selectedPetID: petID, pets: [pet], reminders: [], records: [life, life], hospitals: [])
+        XCTAssertTrue(store.selectablePets(using: FamilySharingStore(restoredSharedPets: [])).isEmpty)
+    }
+
     func testPetsBornAfterTheYearAreNotEligible() {
         XCTAssertFalse(makePet(birthday: day(2027, 1, 5)).isEligibleForRecap(calendar: calendar))
         XCTAssertTrue(makePet(birthday: day(2026, 12, 31)).isEligibleForRecap(calendar: calendar))

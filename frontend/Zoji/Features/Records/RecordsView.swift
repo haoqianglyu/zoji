@@ -32,6 +32,7 @@ struct RecordsView: View {
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
     @Environment(\.appColorTheme) private var theme
+    @State private var completionFlow = ReminderCompletionFlow()
     @State private var query = ""
     @State private var editor: HealthRecordEditorPresentation?
     @State private var lifeEditor: HealthRecordEditorPresentation?
@@ -215,6 +216,7 @@ struct RecordsView: View {
                 placement: .navigationBarDrawer(displayMode: .always),
                 prompt: "搜索文字、类型或地点"
             )
+            .reminderCompletionFlow(completionFlow)
             .navigationTitle("记录")
             .navigationDestination(isPresented: $isMarketingHealthRecordPresented) {
                 let recordID = UUID(uuidString: "C0C2F7A3-2E88-4F7C-9404-7C811914E001")!
@@ -682,6 +684,9 @@ struct LifeRecordEditorView: View {
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(theme.background)
+            .onChange(of: errorMessage) { _, message in
+                if message != nil { ReviewPromptCenter.shared.noteError() }
+            }
             .navigationTitle(record == nil ? "记录生活" : "编辑生活记录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -942,6 +947,11 @@ struct LifeRecordEditorView: View {
                     )
                 }
                 if sharedPet == nil { familyStore.selectPrivatePet() }
+                if record == nil {
+                    ReviewPromptCenter.shared.noteSuccess(
+                        with: sharedPet?.pet ?? store.pets.first { $0.id == petID }
+                    )
+                }
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription
@@ -1092,6 +1102,9 @@ struct HealthRecordEditorView: View {
                     focusedField = nil
                 }
             }
+            .onChange(of: errorMessage) { _, message in
+                if message != nil { ReviewPromptCenter.shared.noteError() }
+            }
             .navigationTitle(record == nil ? "添加健康记录" : "编辑健康记录")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1101,7 +1114,11 @@ struct HealthRecordEditorView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") { save() }
                         .fontWeight(.semibold)
-                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                        .disabled(
+                            title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || isSaving
+                                || isLoadingAttachments
+                        )
                 }
             }
             .onChange(of: kind) { oldValue, newValue in
@@ -1152,7 +1169,7 @@ struct HealthRecordEditorView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
-            .interactiveDismissDisabled(isSaving)
+            .interactiveDismissDisabled(isSaving || isLoadingAttachments)
             .alert(errorTitle, isPresented: Binding(
                 get: { errorMessage != nil },
                 set: { if !$0 { errorMessage = nil } }
@@ -1626,6 +1643,11 @@ struct HealthRecordEditorView: View {
                 )
                 if sharedPet == nil {
                     familyStore.selectPrivatePet()
+                }
+                if record == nil {
+                    ReviewPromptCenter.shared.noteSuccess(
+                        with: sharedPet?.pet ?? store.pets.first { $0.id == petID }
+                    )
                 }
                 dismiss()
             } catch {
@@ -2329,9 +2351,18 @@ struct HealthRecordDetailView: View {
     @State private var isConfirmingDeletion = false
     @State private var loadedRecord: HealthRecord?
     @State private var hasLoadedAttachmentData = false
+    @State private var completionFlow = ReminderCompletionFlow()
+    @State private var completedReminder: ReminderItem?
+    /// The entry in the store that `loadedRecord` was read for.
+    @State private var loadedEntry: HealthRecord?
 
     private var record: HealthRecord? {
-        loadedRecord ?? store.records.first { $0.id == recordID }
+        loadedRecord ?? storedEntry
+    }
+
+    /// Without attachment data. It changes with every edit.
+    private var storedEntry: HealthRecord? {
+        store.records.first { $0.id == recordID }
     }
 
     var body: some View {
@@ -2387,6 +2418,13 @@ struct HealthRecordDetailView: View {
                         }
                     }
 
+                    ReminderCompletionRecordSection(
+                        sharedPet: nil,
+                        flow: completionFlow,
+                        onUndone: { dismiss() },
+                        reminder: completedReminder
+                    )
+
                     if hasLoadedAttachmentData, !record.attachments.isEmpty {
                         Section(record.kind == .life ? "照片" : "附件") {
                             LazyVGrid(
@@ -2410,6 +2448,10 @@ struct HealthRecordDetailView: View {
                 }
                 .scrollContentBackground(.hidden)
                 .background(theme.background)
+                .task(id: store.reminders.map(\.lastCompletedAt)) {
+                    completedReminder = await store.reminder(completedBy: record)
+                }
+                .reminderCompletionFlow(completionFlow, showsBanner: false)
                 .navigationTitle(record.kind == .life ? "生活记录" : "记录详情")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -2422,7 +2464,8 @@ struct HealthRecordDetailView: View {
                                 editor = presentation
                             }
                         }
-                        .disabled(!hasLoadedAttachmentData)
+                        // Editing outdated content would save it over the last edit.
+                        .disabled(!hasLoadedAttachmentData || storedEntry == nil || loadedEntry != storedEntry)
                     }
                 }
                 .sheet(item: $editor) { presentation in
@@ -2457,9 +2500,14 @@ struct HealthRecordDetailView: View {
                 ContentUnavailableView("记录不存在", systemImage: "exclamationmark.triangle")
             }
         }
-        .task(id: recordID) {
+        .task(id: storedEntry) {
+            let entry = storedEntry
             do {
-                loadedRecord = try await store.healthRecordWithAttachments(id: recordID)
+                // Keeps showing a record that was just deleted while the page closes.
+                let latest = try await store.healthRecordWithAttachments(id: recordID) ?? loadedRecord
+                guard !Task.isCancelled else { return }
+                loadedRecord = latest
+                loadedEntry = entry
                 hasLoadedAttachmentData = true
             } catch {
                 store.recordPersistenceMessage = String(localized: "读取健康记录附件失败：\(error.localizedDescription)", locale: L10n.locale)

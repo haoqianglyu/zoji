@@ -460,7 +460,7 @@ struct FamilySharingView: View {
                 VStack(alignment: .leading) {
                     Text(L10n.dynamic(title ?? (role == .editor ? "允许一起编辑" : "仅允许查看")))
                     Text(L10n.dynamic(role == .editor
-                         ? "可修改资料、记录、附件和提醒"
+                         ? "可修改资料，并添加、修改和删除记录、附件和提醒"
                          : "不能修改或删除任何内容"))
                 }
             } icon: {
@@ -475,8 +475,13 @@ struct FamilySharingView: View {
         invitationError = nil
         Task {
             do {
+                // Before the content, so that no entry looks newer than it is.
+                let localDates = try await store.localUpdateDates(petID: pet.id)
                 let sharePayload = try await store.familySharePayload(for: pet)
-                let share = try await FamilySharingService.shared.prepareOrUpdateShare(payload: sharePayload)
+                let share = try await FamilySharingService.shared.prepareOrUpdateShare(
+                    payload: sharePayload,
+                    localDates: localDates
+                )
                 preparedInvitation = PreparedFamilyInvitation(
                     pet: pet,
                     payload: sharePayload,
@@ -515,14 +520,7 @@ struct FamilySharingView: View {
             ownedSharedPetIDs = cachedIDs.intersection(store.pets.map(\.id))
             hasCheckedOwnedShares = true
         }
-        let payloads: [FamilyPetSharePayload]
-        do {
-            payloads = try await store.familySharePayloads()
-        } catch {
-            invitationError = String(localized: "读取共享附件失败：\(error.localizedDescription)", locale: L10n.locale)
-            return
-        }
-        await familyStore.refresh(privatePayloads: payloads)
+        await store.refreshFamily(familyStore)
         ownedSharedPetIDs = Set(familyStore.ownedSharedPets.map(\.pet.id))
             .intersection(store.pets.map(\.id))
         hasCheckedOwnedShares = true
@@ -586,7 +584,7 @@ private struct PreparedFamilyInvitationView: View {
                 }
 
                 Text(invitation.role == .editor
-                     ? "对方可以修改宠物资料、生活与健康记录、附件和提醒。"
+                     ? "对方可以修改宠物资料，并添加、修改和删除生活与健康记录、附件和提醒。"
                      : "对方可以查看档案，但不能修改或删除内容。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -1063,10 +1061,8 @@ struct FamilySharedPetDetailView: View {
     @State private var lifeRecordEditor: HealthRecordEditorPresentation?
     @State private var reminderEditor: ReminderEditorPresentation?
     @State private var showsPetEditor = false
-    @State private var completingReminderIDs: Set<UUID> = []
+    @State private var completionFlow = ReminderCompletionFlow()
     @State private var operationMessage: String?
-    @State private var reminderCompletionMessage: String?
-    @State private var reminderCompletionFeedbackTrigger = 0
     @State private var showsLeaveConfirmation = false
     @State private var isLeavingShare = false
     @State private var recordPendingDeletion: HealthRecord?
@@ -1231,28 +1227,22 @@ struct FamilySharedPetDetailView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(L10n.dynamic(reminder.title))
                                     .font(.headline)
-                                Text(L10n.date(reminder.dueAt, dateStyle: .long, timeStyle: .shortened))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                if reminder.lastCompletedAt != nil, reminder.isCompletionLocked() {
+                                    ReminderCompletedStatus(reminder: reminder)
+                                } else {
+                                    Text(L10n.date(reminder.dueAt, dateStyle: .long, timeStyle: .shortened))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                             Spacer()
-                            if sharedPet.canEdit, reminder.isEnabled {
-                                Button {
-                                    complete(reminder, in: sharedPet)
-                                } label: {
-                                    if completingReminderIDs.contains(reminder.id) {
-                                        ProgressView().controlSize(.small)
-                                    } else {
-                                        Text(reminder.isCompletionLocked() ? "本期已完成" : "完成")
-                                    }
-                                }
-                                .disabled(completingReminderIDs.contains(reminder.id) || reminder.isCompletionLocked())
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
+                            if sharedPet.canEdit {
+                                ReminderRowAction(reminder: reminder, sharedPet: sharedPet, flow: completionFlow)
                             } else {
-                                Text(reminder.isEnabled ? "待办" : "已完成")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                Image(systemName: "eye.fill")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(theme.accent)
+                                    .accessibilityLabel("仅查看")
                             }
                         }
                         .contentShape(Rectangle())
@@ -1389,25 +1379,10 @@ struct FamilySharedPetDetailView: View {
         } message: {
             Text(operationMessage ?? "操作已完成。")
         }
-        .overlay(alignment: .top) {
-            TransientSuccessBanner(message: $reminderCompletionMessage)
-        }
-        .sensoryFeedback(.success, trigger: reminderCompletionFeedbackTrigger)
-    }
-
-    private func complete(_ reminder: ReminderItem, in sharedPet: FamilySharedPet) {
-        completingReminderIDs.insert(reminder.id)
-        Task {
-            defer { completingReminderIDs.remove(reminder.id) }
-            do {
-                let nextDueAt = try await familyStore.completeReminder(reminder, in: sharedPet)
-                reminderCompletionMessage = nextDueAt.map {
-                    String(localized: "本次已记录，下次提醒：\(L10n.date($0, dateStyle: .long, timeStyle: .shortened))。", locale: L10n.locale)
-                } ?? L10n.string("这条一次性提醒已完成，可在健康时间线中查看记录。")
-                reminderCompletionFeedbackTrigger += 1
-            } catch {
-                operationMessage = error.localizedDescription
-            }
+        .reminderCompletionFlow(completionFlow)
+        .onAppear {
+            // A page of its own, so the pet selected on Home says nothing here.
+            if !sharedPet.canEdit || !sharedPet.pet.isActiveProfile { ReviewPromptCenter.shared.clear() }
         }
     }
 
@@ -1432,6 +1407,9 @@ struct FamilySharedRecordDetailView: View {
     @Environment(\.appColorTheme) private var theme
     @State private var attachmentGallery: HealthRecordAttachmentGalleryPresentation?
     @State private var showsEditor = false
+    @State private var completionFlow = ReminderCompletionFlow()
+    @State private var completedReminder: ReminderItem?
+    @Environment(\.dismiss) private var dismiss
 
     private var currentSharedPet: FamilySharedPet {
         familyStore.sharedPets.first(where: { $0.id == sharedPet.id }) ?? sharedPet
@@ -1492,6 +1470,13 @@ struct FamilySharedRecordDetailView: View {
                 }
             }
 
+            ReminderCompletionRecordSection(
+                sharedPet: currentSharedPet,
+                flow: completionFlow,
+                onUndone: { dismiss() },
+                reminder: completedReminder
+            )
+
             if !record.attachments.isEmpty {
                 Section(record.kind == .life ? "照片" : "附件") {
                     LazyVGrid(
@@ -1508,6 +1493,10 @@ struct FamilySharedRecordDetailView: View {
         }
         .scrollContentBackground(.hidden)
         .background(theme.background)
+        .task(id: currentSharedPet.reminders.map(\.lastCompletedAt)) {
+            completedReminder = await familyStore.reminder(completedBy: record, in: currentSharedPet)
+        }
+        .reminderCompletionFlow(completionFlow, showsBanner: false)
         .navigationTitle("共享记录")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -1593,6 +1582,7 @@ struct FamilySharedRecordDetailView: View {
 
 struct DataPrivacyView: View {
     @Environment(AppStore.self) private var store
+    @Environment(FamilySharingStore.self) private var familyStore
     @Environment(\.appColorTheme) private var theme
     @State private var backupDocument: ZojiBackupDocument?
     @State private var isExportingBackup = false
@@ -1627,7 +1617,7 @@ struct DataPrivacyView: View {
             Section("设备能力") {
                 privacyRow(
                     title: "通知",
-                    detail: "提醒规则可以同步，但每台设备分别创建和管理本地通知。",
+                    detail: "提醒规则可以同步，但通知只在宠物主人的设备上创建。",
                     symbol: "bell.fill"
                 )
                 privacyRow(
@@ -1789,6 +1779,9 @@ struct DataPrivacyView: View {
                     "已合并恢复 \(archive.pets.count) 只宠物、\(archive.records.count) 条记录和 \(archive.reminders.count) 个提醒。",
                     isError: false
                 )
+                // Sends what was restored to the family, before another device
+                // of the owner sees it as deleted.
+                await store.reloadPersistedAndFamilyData(using: familyStore)
             } catch {
                 showBackupMessage("恢复失败：\(error.localizedDescription)", isError: true)
             }

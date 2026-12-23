@@ -77,7 +77,8 @@ struct RecapSummary: Hashable, Sendable {
         hasDailyRecords = records.contains { rules.dailyKinds.contains($0.kind) }
         recordDayCount = Set(records.map { Self.day(of: $0, calendar: calendar) }).count
 
-        let entries = pet.sortedWeightEntries
+        var seenWeightIDs = Set<UUID>()
+        let entries = pet.sortedWeightEntries.filter { seenWeightIDs.insert($0.id).inserted }
         weights = entries
             .filter { calendar.component(.year, from: $0.measuredAt) == year && $0.kilograms > 0 }
             .map { RecapWeightPoint(date: $0.measuredAt, kilograms: $0.kilograms) }

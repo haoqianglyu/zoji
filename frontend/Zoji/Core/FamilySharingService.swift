@@ -4,6 +4,7 @@ import CryptoKit
 import Foundation
 import Network
 import Observation
+import OSLog
 import UserNotifications
 
 @MainActor
@@ -71,7 +72,7 @@ enum FamilyAccessRole: String, Codable, CaseIterable, Identifiable, Hashable, Se
     var detail: String {
         switch self {
         case .owner: L10n.string("管理宠物资料、记录、提醒和共享成员")
-        case .editor: L10n.string("可以添加和修改资料、记录及提醒")
+        case .editor: L10n.string("可以修改资料，并添加、修改和删除记录及提醒")
         case .viewer: L10n.string("可以查看档案，但不能修改或删除内容")
         }
     }
@@ -213,6 +214,8 @@ struct FamilySharedPet: Codable, Identifiable, Hashable, Sendable {
     var records: [HealthRecord] { payload.records }
     var reminders: [ReminderItem] { payload.reminders }
     var canEdit: Bool { role.canEdit }
+    /// Reminders alert only on the owner's devices.
+    var notifiesHere: Bool { role == .owner }
     var caregivers: [FamilyShareMember] { members ?? [] }
 }
 
@@ -305,6 +308,9 @@ enum FamilyPendingChangeKind: String, Codable, Sendable {
     case saveReminder
     case deleteReminder
     case completeReminder
+    /// Exists only in this device's queue. On the server an undo is an ordinary
+    /// change to the reminder and an ordinary deletion of the record.
+    case undoReminderCompletion
 }
 
 struct FamilyPendingChange: Codable, Identifiable, Sendable {
@@ -383,7 +389,17 @@ struct FamilyPendingChange: Codable, Identifiable, Sendable {
         case .saveHealthRecord, .deleteHealthRecord: return "\(scope)|health|\(entityID)"
         case .saveReminder, .deleteReminder: return "\(scope)|reminder|\(entityID)"
         case .completeReminder: return "\(scope)|completion|\(healthRecord?.id.uuidString ?? id.uuidString)"
+        case .undoReminderCompletion: return "\(scope)|undo-completion|\(id)"
         }
+    }
+
+    /// Whether this one must wait until `earlier` is uploaded.
+    func depends(on earlier: Self) -> Bool {
+        location == earlier.location && !changedEntityIDs.isDisjoint(with: earlier.changedEntityIDs)
+    }
+
+    private var changedEntityIDs: Set<UUID> {
+        Set([entityID, healthRecord?.id].compactMap { $0 })
     }
 
     static func save(_ pet: Pet, at location: FamilyShareLocation) -> Self {
@@ -449,6 +465,19 @@ struct FamilyPendingChange: Codable, Identifiable, Sendable {
              healthRecord: record, baseHealthRecord: nil,
              reminder: reminder, baseReminder: baseReminder)
     }
+
+    /// `baseReminder` is what the server must still have for the undo to apply.
+    static func undoCompletion(
+        expecting current: ReminderItem,
+        restoring restored: ReminderItem,
+        deleting record: HealthRecord?,
+        at location: FamilyShareLocation
+    ) -> Self {
+        Self(id: UUID(), createdAt: Date(), kind: .undoReminderCompletion, location: location,
+             petID: current.petID, entityID: current.id, pet: nil, basePet: nil,
+             healthRecord: record?.withoutAttachmentData(), baseHealthRecord: nil,
+             reminder: restored, baseReminder: current)
+    }
 }
 
 private struct FamilyOwnedLocationRegistration: Codable, Sendable {
@@ -462,6 +491,229 @@ private struct FamilyMemberSnapshot: Codable, Sendable {
     let members: [FamilyShareMember]
 }
 
+/// Where this device last caught up with one of the owner's shared zones.
+struct FamilyZoneCheckpoint: Codable, Equatable, Sendable {
+    var changeToken: Data?
+    /// Weight entries live inside the pet, so CloudKit cannot report their
+    /// deletion. One that was in the shared pet before and is gone was deleted.
+    var weightEntryIDs: Set<UUID> = []
+    /// Completion records that were not uploaded because someone else had
+    /// already completed the reminder.
+    var discardedRecordIDs: Set<UUID> = []
+    /// Entries the owner restored from a backup since. An earlier deletion no
+    /// longer applies to them.
+    var restoredIDs: Set<UUID> = []
+}
+
+/// What a fetch says about an owned zone beyond its contents. The shared copy
+/// may be outdated, so an entry it lacks is not a deleted entry: only
+/// `isDeleted` may remove something from the owner's device.
+struct FamilyOwnedZoneState: Sendable {
+    enum Entry: String, CaseIterable {
+        case record = "health"
+        case attachment
+        case reminder
+        case weight
+
+        func name(_ id: UUID) -> String { "\(rawValue)_\(id.uuidString)" }
+    }
+
+    let location: FamilyShareLocation
+    let previous: FamilyZoneCheckpoint?
+    /// To be stored once the deletions have been applied.
+    let checkpoint: FamilyZoneCheckpoint
+    private let present: Set<String>
+    private let deleted: Set<String>
+
+    /// - Parameters:
+    ///   - presentRecordNames: every record in the zone, including ones that
+    ///     could not be read.
+    ///   - reportedDeletions: what CloudKit says was deleted since `previous`.
+    init(
+        location: FamilyShareLocation,
+        presentRecordNames: [String],
+        reportedDeletions: [String],
+        sharedWeightEntryIDs: Set<UUID>,
+        previous: FamilyZoneCheckpoint?,
+        changeToken: Data?
+    ) {
+        self.location = location
+        self.previous = previous
+        checkpoint = FamilyZoneCheckpoint(changeToken: changeToken, weightEntryIDs: sharedWeightEntryIDs)
+        present = Set(presentRecordNames).union(sharedWeightEntryIDs.map(Entry.weight.name))
+        deleted = Set(reportedDeletions)
+            .union((previous?.weightEntryIDs ?? []).map(Entry.weight.name))
+            .union((previous?.discardedRecordIDs ?? []).map(Entry.record.name))
+            .subtracting(present)
+            .subtracting((previous?.restoredIDs ?? []).flatMap { id in Entry.allCases.map { $0.name(id) } })
+    }
+
+    func isDeleted(_ entry: Entry, _ id: UUID) -> Bool { deleted.contains(entry.name(id)) }
+
+    /// Neither in the zone nor deleted from it, so it was never uploaded.
+    func isMissing(_ entry: Entry, _ id: UUID) -> Bool {
+        !present.contains(entry.name(id)) && !isDeleted(entry, id)
+    }
+}
+
+/// Decides what the owner's device may update in a shared copy that nobody has
+/// joined, so that sharing again does not start from outdated content. Apart from
+/// the record of a completion taken back here, it removes nothing: entries only
+/// the shared copy has are counted.
+struct FamilyShareRealignment: Equatable {
+    var pet: Pet?
+    var records: [HealthRecord] = []
+    var reminders: [ReminderItem] = []
+    /// Different on both sides, without a reliable date to tell which is newer.
+    var undecidedCount = 0
+    var sharedOnlyCount = 0
+    /// Written by completions that the owner took back while nobody shared the
+    /// pet, and unchanged since. The only entries that may be removed.
+    var undoneRecordIDs: Set<UUID> = []
+
+    /// - Parameters:
+    ///   - localDates: when each local entry was last written.
+    ///   - sharedDates: the same for the shared copy.
+    ///   - completions: the latest ones made on this device.
+    init(
+        local: FamilyPetSharePayload,
+        localDates: [UUID: Date],
+        shared: FamilyPetSharePayload,
+        sharedDates: [UUID: Date],
+        completions: [ReminderCompletionSnapshot] = []
+    ) {
+        // Applying the shared copy writes all of its entries in one go, which
+        // dates them without the content being new. No entry is older than that,
+        // so these are the earliest dates, without a pause between them.
+        // A single one was written on its own.
+        let dates = localDates.filter { sharedDates[$0.key] != nil }.values.sorted()
+        var bulkCount = min(1, dates.count)
+        while bulkCount < dates.count, dates[bulkCount].timeIntervalSince(dates[bulkCount - 1]) < 5 {
+            bulkCount += 1
+        }
+        let lastBulkWrite = bulkCount > 1 ? dates[bulkCount - 1] : .distantPast
+        func isNewer(_ id: UUID) -> Bool? {
+            guard let localDate = localDates[id], let sharedDate = sharedDates[id] else { return nil }
+            if localDate <= sharedDate { return false }
+            return localDate > lastBulkWrite ? true : nil
+        }
+        func decide(_ id: UUID, isNewer: Bool?) -> Bool {
+            if isNewer == nil { undecidedCount += 1 }
+            return isNewer == true
+        }
+
+        // All weights of both sides stay. Where they differ, the newer pet wins.
+        let isPetNewer = !local.pet.isStoredEqually(as: shared.pet)
+            && decide(local.pet.id, isNewer: isNewer(local.pet.id))
+        var updatedPet = isPetNewer ? local.pet : shared.pet
+        let knownWeights = Set(updatedPet.sortedWeightEntries.map(\.id))
+        let addedWeights = (isPetNewer ? shared.pet : local.pet).sortedWeightEntries
+            .filter { !knownWeights.contains($0.id) }
+        if !addedWeights.isEmpty {
+            updatedPet.weightEntries = (updatedPet.sortedWeightEntries + addedWeights)
+                .sorted { $0.measuredAt < $1.measuredAt }
+            updatedPet.weightKilograms = updatedPet.sortedWeightEntries.last?.kilograms
+        }
+        if isPetNewer || !addedWeights.isEmpty { pet = updatedPet }
+
+        let localRecords = Dictionary(local.records.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let localReminders = Dictionary(local.reminders.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let sharedReminders = Dictionary(shared.reminders.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let undone = completions.filter { completion in
+            guard let here = localReminders[completion.before.id],
+                  let there = sharedReminders[completion.before.id] else { return false }
+            return Date.isSameMoment(there.lastCompletedAt, completion.completed.lastCompletedAt)
+                && Date.isSameMoment(here.lastCompletedAt, completion.before.lastCompletedAt)
+        }
+        let undoneReminderIDs = Set(undone.map(\.before.id))
+
+        for sharedRecord in shared.records {
+            guard let record = localRecords[sharedRecord.id] else {
+                if undone.contains(where: {
+                    $0.record.id == sharedRecord.id && $0.record.hasSameContent(as: sharedRecord)
+                }) {
+                    undoneRecordIDs.insert(sharedRecord.id)
+                } else {
+                    sharedOnlyCount += 1
+                }
+                continue
+            }
+            var content = record
+            content.attachments = []
+            var sharedContent = sharedRecord
+            sharedContent.attachments = []
+            if !content.isStoredEqually(as: sharedContent), decide(record.id, isNewer: isNewer(record.id)) {
+                records.append(content)
+            }
+        }
+
+        for sharedReminder in shared.reminders {
+            guard let reminder = localReminders[sharedReminder.id] else { sharedOnlyCount += 1; continue }
+            guard !reminder.isStoredEqually(as: sharedReminder) else { continue }
+            // A completion carries its own date, so the later one is taken with
+            // its due date, whichever side the rest comes from. One that was
+            // taken back here counts as the older one.
+            let isSameCompletion = FamilySharingService.isSameStoredDate(
+                reminder.lastCompletedAt, sharedReminder.lastCompletedAt
+            )
+            let isLocalLater = (reminder.lastCompletedAt ?? .distantPast)
+                > (sharedReminder.lastCompletedAt ?? .distantPast)
+            let completed = isLocalLater || undoneReminderIDs.contains(reminder.id) ? reminder : sharedReminder
+            func withLatestCompletion(_ item: ReminderItem) -> ReminderItem {
+                guard !isSameCompletion else { return item }
+                var item = item
+                item.lastCompletedAt = completed.lastCompletedAt
+                item.dueAt = completed.dueAt
+                item.isEnabled = completed.isEnabled
+                return item
+            }
+            let hasOtherChanges = !withLatestCompletion(reminder)
+                .isStoredEqually(as: withLatestCompletion(sharedReminder))
+            let isEditNewer = hasOtherChanges && decide(reminder.id, isNewer: isNewer(reminder.id))
+            let updated = withLatestCompletion(isEditNewer ? reminder : sharedReminder)
+            if !updated.isStoredEqually(as: sharedReminder) { reminders.append(updated) }
+        }
+    }
+}
+
+extension FamilyShareRealignment {
+    /// Leaves out new attachments that would take the shared record over the
+    /// limit together with those only it has. Everyone's refresh would fail then.
+    static func fitting(
+        _ attachments: [HealthRecordAttachment],
+        alongside shared: [UUID: HealthRecordAttachmentKind]
+    ) -> [HealthRecordAttachment] {
+        let localIDs = Set(attachments.map(\.id))
+        let sharedOnly = shared.filter { !localIDs.contains($0.key) }
+        guard !sharedOnly.isEmpty else { return attachments }
+        // Their sizes are unknown here, so the largest allowed ones count.
+        let bytes = attachments.reduce(0) { $0 + $1.data.count }
+            + sharedOnly.values.reduce(0) { $0 + HealthRecordAttachmentPolicy.maximumBytes(for: $1) }
+        let fits = attachments.count + sharedOnly.count <= HealthRecordAttachmentPolicy.maximumCount
+            && bytes <= HealthRecordAttachmentPolicy.maximumTotalBytes
+        return fits ? attachments : attachments.filter { shared[$0.id] != nil }
+    }
+}
+
+private extension Encodable where Self: Decodable & Equatable {
+    /// Compares what the shared copy can hold: it stores no fractions of a second.
+    func isStoredEqually(as other: Self) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = .sortedKeys
+        guard let first = try? encoder.encode(self), let second = try? encoder.encode(other) else { return false }
+        return first == second
+    }
+}
+
+/// Entries on the owner's device that the shared copy lacks.
+struct FamilyMissingEntries: Equatable {
+    var weightIDs: Set<UUID> = []
+    var recordIDs: Set<UUID> = []
+    var attachmentIDs: [UUID: Set<UUID>] = [:]
+    var reminderIDs: Set<UUID> = []
+}
+
 actor FamilySharingLocalStore {
     static let shared = FamilySharingLocalStore()
 
@@ -471,7 +723,11 @@ actor FamilySharingLocalStore {
     private var ownedLocations: [UUID: FamilyShareLocation] = [:]
     private var memberSnapshots: [UUID: FamilyMemberSnapshot] = [:]
     private var activities: [FamilyShareActivity] = []
+    private var zoneCheckpoints: [UUID: FamilyZoneCheckpoint] = [:]
     private var pendingAttachmentDigests: [String: String] = [:]
+    /// Changes the server may have received. Anything loaded from disk counts,
+    /// because a previous launch may have sent it without seeing the reply.
+    private var possiblySentIDs: Set<UUID> = []
     private let directoryOverride: URL?
 
     private enum PendingAttachmentSlot: String {
@@ -523,6 +779,7 @@ actor FamilySharingLocalStore {
     private var cacheURL: URL { directory.appendingPathComponent("shared-pets.plist") }
     private var ownedURL: URL { directory.appendingPathComponent("owned-locations.plist") }
     private var membersURL: URL { directory.appendingPathComponent("member-snapshots.plist") }
+    private var checkpointsURL: URL { directory.appendingPathComponent("owned-zone-checkpoints.plist") }
     private var activitiesURL: URL { directory.appendingPathComponent("family-activities.plist") }
 
     func enqueue(_ change: FamilyPendingChange) throws {
@@ -531,7 +788,8 @@ actor FamilySharingLocalStore {
             pendingChanges.removeAll { $0.petID == change.petID }
             pendingChanges.append(change)
         } else if [.savePet, .saveHealthRecord, .saveReminder].contains(change.kind),
-           let earlier = pendingChanges.first(where: { $0.coalescingKey == change.coalescingKey }) {
+           let earlier = pendingChanges.last(where: { $0.coalescingKey == change.coalescingKey }),
+           !hasCompletionOrUndo(of: change, after: earlier) {
             // Keep the earliest base and the latest desired value. This retains
             // three-way merge semantics without growing one queue item per edit.
             let coalesced = FamilyPendingChange(
@@ -548,13 +806,82 @@ actor FamilySharingLocalStore {
                 reminder: change.reminder,
                 baseReminder: earlier.baseReminder ?? change.baseReminder
             )
-            pendingChanges.removeAll { $0.coalescingKey == change.coalescingKey }
+            pendingChanges.removeAll { $0.id == earlier.id }
             pendingChanges.append(coalesced)
+        } else if change.kind == .saveReminder {
+            // Either the first edit, or one that has to stay behind a completion
+            // or undo instead of being folded into an edit made before it.
+            pendingChanges.append(change)
         } else {
-            pendingChanges.removeAll { $0.coalescingKey == change.coalescingKey }
+            // Edits that a queued completion or undo builds on stay in front of
+            // it, or that undo would find a state it does not expect.
+            // Decided first: the queue must not be read while it is being edited.
+            let supersededIDs = Set(pendingChanges.filter {
+                $0.coalescingKey == change.coalescingKey && !hasCompletionOrUndo(of: change, after: $0)
+            }.map(\.id))
+            pendingChanges.removeAll { supersededIDs.contains($0.id) }
             pendingChanges.append(change)
         }
         try persistPendingChanges()
+    }
+
+    /// Completions and undos check the state they were made against, so edits
+    /// to the same reminder must keep their place around them.
+    private func hasCompletionOrUndo(of change: FamilyPendingChange, after earlier: FamilyPendingChange) -> Bool {
+        guard change.kind == .saveReminder || change.kind == .deleteReminder,
+              let index = pendingChanges.firstIndex(where: { $0.id == earlier.id }) else { return false }
+        return pendingChanges[index...].contains {
+            ($0.kind == .completeReminder || $0.kind == .undoReminderCompletion)
+                && $0.location == change.location && $0.entityID == change.entityID
+        }
+    }
+
+    /// Queues entries the shared copy lacks. One with a queued change is left
+    /// to that change, which is what the owner did last.
+    func enqueueMissing(_ changes: [FamilyPendingChange]) throws {
+        try loadIfNeeded()
+        let queued = Set(pendingChanges.map(\.coalescingKey))
+        // A completion brings its own record, or drops it if it was a duplicate.
+        let completionRecordIDs = Set(pendingChanges.compactMap {
+            $0.kind == .completeReminder ? $0.healthRecord?.id : nil
+        })
+        let added = changes.filter { change in
+            !queued.contains(change.coalescingKey)
+                && !completionRecordIDs.contains(change.entityID)
+                && zoneCheckpoints[change.petID]?.discardedRecordIDs.contains(change.entityID) != true
+        }
+        guard !added.isEmpty else { return }
+        pendingChanges.append(contentsOf: added)
+        try persistPendingChanges()
+    }
+
+    /// Entries the owner is restoring from a backup must not be removed by an
+    /// earlier deletion, queued here or reported by CloudKit.
+    func forgetDeletions(ofRestored entryIDs: [UUID: Set<UUID>]) throws {
+        try loadIfNeeded()
+        let count = pendingChanges.count
+        pendingChanges.removeAll {
+            [.deleteHealthRecord, .deleteReminder].contains($0.kind)
+                && entryIDs[$0.petID]?.contains($0.entityID) == true
+        }
+        // An undo still restores its reminder but leaves a restored record alone.
+        var keepsRestoredRecord = false
+        for (index, change) in pendingChanges.enumerated()
+        where change.kind == .undoReminderCompletion && change.healthRecord.map({
+            entryIDs[change.petID]?.contains($0.id) == true
+        }) == true {
+            pendingChanges[index] = change.replacingQueuedHealthRecords(
+                healthRecord: nil,
+                baseHealthRecord: nil,
+                attachmentStorageVersion: change.attachmentStorageVersion
+            )
+            keepsRestoredRecord = true
+        }
+        if pendingChanges.count != count || keepsRestoredRecord { try persistPendingChanges() }
+        for (petID, ids) in entryIDs {
+            zoneCheckpoints[petID, default: FamilyZoneCheckpoint()].restoredIDs.formUnion(ids)
+        }
+        try persistZoneCheckpoints()
     }
 
     func upsertCachedOwnedPet(_ pet: Pet, location: FamilyShareLocation) throws {
@@ -567,9 +894,78 @@ actor FamilySharingLocalStore {
         try persistCache()
     }
 
-    func nextPendingChange() throws -> FamilyPendingChange? {
+    func nextPendingChange(skipping failed: [FamilyPendingChange] = []) throws -> FamilyPendingChange? {
         try loadIfNeeded()
-        return pendingChanges.first
+        var waiting = failed
+        for change in pendingChanges {
+            guard waiting.contains(where: { $0.id == change.id || change.depends(on: $0) }) else { return change }
+            waiting.append(change)
+        }
+        return nil
+    }
+
+    /// The reminder is gone, but what was done still belongs in the timeline.
+    func replaceCompletionWithItsRecord(_ completion: FamilyPendingChange) throws {
+        try loadIfNeeded()
+        guard let index = pendingChanges.firstIndex(where: { $0.id == completion.id }) else { return }
+        let change = completion.healthRecord.map { FamilyPendingChange.save($0, at: completion.location) }
+        if let change, !pendingChanges.contains(where: { $0.coalescingKey == change.coalescingKey }) {
+            pendingChanges[index] = change
+        } else {
+            // A later edit or deletion of the record is queued and covers it.
+            pendingChanges.remove(at: index)
+        }
+        try persistPendingChanges()
+    }
+
+    /// Takes the next change for uploading. Marking it in the same step leaves
+    /// no moment in which it could still be cancelled.
+    ///
+    /// - Returns: `isFirstAttempt` is `false` if the server may have it already.
+    func beginNextUpload(
+        skipping failed: [FamilyPendingChange] = []
+    ) throws -> (change: FamilyPendingChange, isFirstAttempt: Bool)? {
+        guard let change = try nextPendingChange(skipping: failed) else { return nil }
+        return (change, possiblySentIDs.insert(change.id).inserted)
+    }
+
+    /// Only for a first attempt whose error proves the request never left.
+    func markNotSent(_ id: UUID) {
+        possiblySentIDs.remove(id)
+    }
+
+    /// Drops a completion together with its undo while it is still only on this
+    /// device, so the family never sees either.
+    ///
+    /// - Returns: `false` when the completion may have been sent, or when a
+    ///   later queued edit builds on it. The undo then has to be queued.
+    func cancelUnsentCompletion(reversedBy undo: FamilyPendingChange) throws -> Bool {
+        try loadIfNeeded()
+        guard let completedAt = undo.baseReminder?.lastCompletedAt,
+              let index = pendingChanges.firstIndex(where: {
+                  $0.kind == .completeReminder && $0.location == undo.location && $0.entityID == undo.entityID
+                      && Date.isSameMoment($0.reminder?.lastCompletedAt, completedAt)
+              }) else { return false }
+        let completion = pendingChanges[index]
+        let isBuiltUpon = pendingChanges[(index + 1)...].contains {
+            $0.location == undo.location
+                && ($0.entityID == undo.entityID || $0.entityID == completion.healthRecord?.id)
+        }
+        // Keeping the record means the family still has to receive it.
+        guard !possiblySentIDs.contains(completion.id), !isBuiltUpon, undo.healthRecord != nil else { return false }
+        pendingChanges.remove(at: index)
+        do {
+            try persistPendingChanges()
+        } catch {
+            pendingChanges.insert(completion, at: index)
+            throw error
+        }
+        if undo.location.databaseScope == .ownerPrivate, let recordID = completion.healthRecord?.id {
+            // A refresh that is under way may still write the record back here.
+            // Known as discarded, it is removed again instead of being uploaded.
+            try? noteDiscarded(recordID: recordID, for: completion.petID)
+        }
+        return true
     }
 
     func markCompleted(_ id: UUID) throws {
@@ -595,7 +991,7 @@ actor FamilySharingLocalStore {
 
     func cache(_ pets: [FamilySharedPet]) throws {
         try loadIfNeeded()
-        sharedPetCache = Dictionary(uniqueKeysWithValues: pets.map { ($0.id, $0) })
+        sharedPetCache = Dictionary(pets.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         try persistCache()
     }
 
@@ -624,6 +1020,10 @@ actor FamilySharingLocalStore {
         if removingCachedPet {
             sharedPetCache = sharedPetCache.filter { $0.value.location != location }
             try persistCache()
+            for petID in ownedLocations.filter({ $0.value == location }).keys {
+                zoneCheckpoints.removeValue(forKey: petID)
+            }
+            try persistZoneCheckpoints()
             ownedLocations = ownedLocations.filter { $0.value != location }
             try persistOwnedLocations()
         }
@@ -649,6 +1049,7 @@ actor FamilySharingLocalStore {
         for petID in noLongerShared {
             ownedLocations.removeValue(forKey: petID)
         }
+        try removeZoneCheckpoints(petIDs: noLongerShared)
         for (petID, location) in registrations {
             ownedLocations[petID] = location
         }
@@ -662,6 +1063,45 @@ actor FamilySharingLocalStore {
     func ownedLocation(for petID: UUID) throws -> FamilyShareLocation? {
         try loadIfNeeded()
         return ownedLocations[petID]
+    }
+
+    func zoneCheckpoint(for petID: UUID) throws -> FamilyZoneCheckpoint? {
+        try loadIfNeeded()
+        return zoneCheckpoints[petID]
+    }
+
+    /// Keeps what uploads have noted since `zone` was fetched.
+    func saveZoneCheckpoint(of zone: FamilyOwnedZoneState, for petID: UUID) throws {
+        try loadIfNeeded()
+        var checkpoint = zone.checkpoint
+        if let current = zoneCheckpoints[petID] {
+            checkpoint.weightEntryIDs.formUnion(
+                current.weightEntryIDs.subtracting(zone.previous?.weightEntryIDs ?? [])
+            )
+            checkpoint.discardedRecordIDs = current.discardedRecordIDs
+                .subtracting(zone.previous?.discardedRecordIDs ?? [])
+            checkpoint.restoredIDs = current.restoredIDs.subtracting(zone.previous?.restoredIDs ?? [])
+        }
+        zoneCheckpoints[petID] = checkpoint
+        try persistZoneCheckpoints()
+    }
+
+    func noteUploaded(weightEntryIDs: Set<UUID>, for petID: UUID) throws {
+        try loadIfNeeded()
+        zoneCheckpoints[petID, default: FamilyZoneCheckpoint()].weightEntryIDs.formUnion(weightEntryIDs)
+        try persistZoneCheckpoints()
+    }
+
+    func noteDiscarded(recordID: UUID, for petID: UUID) throws {
+        try loadIfNeeded()
+        zoneCheckpoints[petID, default: FamilyZoneCheckpoint()].discardedRecordIDs.insert(recordID)
+        try persistZoneCheckpoints()
+    }
+
+    private func removeZoneCheckpoints(petIDs: Set<UUID>) throws {
+        guard !petIDs.isDisjoint(with: zoneCheckpoints.keys) else { return }
+        for petID in petIDs { zoneCheckpoints.removeValue(forKey: petID) }
+        try persistZoneCheckpoints()
     }
 
     func ownedPetIDs() throws -> Set<UUID> {
@@ -687,8 +1127,8 @@ actor FamilySharingLocalStore {
         try persistMemberSnapshots()
 
         guard recordChanges, let previous else { return [] }
-        let oldByID = Dictionary(uniqueKeysWithValues: previous.members.map { ($0.id, $0) })
-        let newByID = Dictionary(uniqueKeysWithValues: visibleMembers.map { ($0.id, $0) })
+        let oldByID = Dictionary(previous.members.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let newByID = Dictionary(visibleMembers.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         var events: [FamilyShareActivity] = []
 
         for member in visibleMembers where member.status == .accepted {
@@ -761,18 +1201,22 @@ actor FamilySharingLocalStore {
             let storedChanges = try decoder.decode([FamilyPendingChange].self, from: data)
             needsPendingMigration = storedChanges.contains { $0.attachmentStorageVersion == nil }
             pendingChanges = try storedChanges.map(hydratingPendingAttachments)
+            possiblySentIDs.formUnion(pendingChanges.map(\.id))
         }
         if let data = try? Data(contentsOf: cacheURL),
            let pets = try? decoder.decode([FamilySharedPet].self, from: data) {
-            sharedPetCache = Dictionary(uniqueKeysWithValues: pets.map { ($0.id, $0) })
+            sharedPetCache = Dictionary(pets.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
         if let data = try? Data(contentsOf: ownedURL),
            let values = try? decoder.decode([FamilyOwnedLocationRegistration].self, from: data) {
-            ownedLocations = Dictionary(uniqueKeysWithValues: values.map { ($0.petID, $0.location) })
+            ownedLocations = Dictionary(values.map { ($0.petID, $0.location) }, uniquingKeysWith: { $1 })
         }
         if let data = try? Data(contentsOf: membersURL),
            let values = try? decoder.decode([FamilyMemberSnapshot].self, from: data) {
-            memberSnapshots = Dictionary(uniqueKeysWithValues: values.map { ($0.petID, $0) })
+            memberSnapshots = Dictionary(values.map { ($0.petID, $0) }, uniquingKeysWith: { $1 })
+        }
+        if let data = try? Data(contentsOf: checkpointsURL) {
+            zoneCheckpoints = (try? decoder.decode([UUID: FamilyZoneCheckpoint].self, from: data)) ?? [:]
         }
         if let data = try? Data(contentsOf: activitiesURL) {
             activities = (try? decoder.decode([FamilyShareActivity].self, from: data)) ?? []
@@ -931,15 +1375,25 @@ actor FamilySharingLocalStore {
         try encoder.encode(Array(memberSnapshots.values)).write(to: membersURL, options: .atomic)
     }
 
+    private func persistZoneCheckpoints() throws {
+        try encoder.encode(zoneCheckpoints).write(to: checkpointsURL, options: .atomic)
+    }
+
     private func persistActivities() throws {
         try encoder.encode(activities).write(to: activitiesURL, options: .atomic)
     }
+}
+
+struct ReminderUndoRefusalNotice: Sendable {
+    let changeID: UUID
+    let reason: ReminderUndoRefusal
 }
 
 struct FamilySyncAttempt: Sendable {
     let remainingCount: Int
     let errorDescription: String?
     let recoveries: [FamilySyncRecovery]
+    var undoRefusals: [ReminderUndoRefusalNotice] = []
 }
 
 enum FamilySyncRecovery: Equatable, Sendable {
@@ -961,63 +1415,71 @@ enum FamilySyncRecovery: Equatable, Sendable {
 actor FamilySharingUploadCoordinator {
     static let shared = FamilySharingUploadCoordinator()
 
+    private let store: FamilySharingLocalStore
+    private let upload: @Sendable (FamilyPendingChange) async throws -> ReminderUndoRefusal?
     private var activeTask: Task<FamilySyncAttempt, Never>?
+
+    init(
+        store: FamilySharingLocalStore = .shared,
+        upload: @escaping @Sendable (FamilyPendingChange) async throws -> ReminderUndoRefusal? = {
+            try await FamilySharingService.shared.uploadPendingChange($0)
+        }
+    ) {
+        self.store = store
+        self.upload = upload
+    }
 
     func synchronize() async -> FamilySyncAttempt {
         if let activeTask {
             return await activeTask.value
         }
 
-        let task = Task<FamilySyncAttempt, Never> {
+        let task = Task<FamilySyncAttempt, Never> { [store, upload] in
             var recoveries: [FamilySyncRecovery] = []
-            while !Task.isCancelled {
-                do {
-                    guard let change = try await FamilySharingLocalStore.shared.nextPendingChange() else {
-                        return FamilySyncAttempt(
-                            remainingCount: 0,
-                            errorDescription: nil,
-                            recoveries: recoveries
-                        )
-                    }
-                    try await FamilySharingService.shared.uploadPendingChange(change)
-                    try await FamilySharingLocalStore.shared.markCompleted(change.id)
-                } catch {
-                    if let change = try? await FamilySharingLocalStore.shared.nextPendingChange(),
-                       let recovery = FamilySharingService.syncRecovery(
-                           for: error,
-                           location: change.location
-                       ) {
-                        do {
-                            try await FamilySharingLocalStore.shared.discardPendingChanges(
+            // Tried again at the next synchronization. Until then they only
+            // hold back changes to the same entry.
+            var failedChanges: [FamilyPendingChange] = []
+            var errorDescription: String?
+            var undoRefusals: [ReminderUndoRefusalNotice] = []
+            do {
+                while !Task.isCancelled,
+                      let (change, isFirstAttempt) = try await store.beginNextUpload(skipping: failedChanges) {
+                    do {
+                        if let reason = try await upload(change) {
+                            undoRefusals.append(ReminderUndoRefusalNotice(changeID: change.id, reason: reason))
+                        }
+                        try await store.markCompleted(change.id)
+                    } catch {
+                        if isFirstAttempt, FamilySharingService.provesNothingWasSent(error) {
+                            await store.markNotSent(change.id)
+                        }
+                        if let recovery = FamilySharingService.syncRecovery(for: error, location: change.location) {
+                            try await store.discardPendingChanges(
                                 at: change.location,
                                 removingCachedPet: recovery.isShareUnavailable
                             )
-                        } catch {
-                            let remaining = (try? await FamilySharingLocalStore.shared.pendingCount()) ?? 1
-                            return FamilySyncAttempt(
-                                remainingCount: remaining,
-                                errorDescription: error.localizedDescription,
-                                recoveries: recoveries
-                            )
+                            if !recoveries.contains(recovery) {
+                                recoveries.append(recovery)
+                            }
+                        } else if (error as? FamilySharingError) == .sharedReminderNotFound {
+                            try await store.replaceCompletionWithItsRecord(change)
+                        } else if FamilySharingService.affectsEveryUpload(error) {
+                            throw error
+                        } else {
+                            failedChanges.append(change)
+                            errorDescription = errorDescription ?? error.localizedDescription
                         }
-                        if !recoveries.contains(recovery) {
-                            recoveries.append(recovery)
-                        }
-                        continue
                     }
-                    let remaining = (try? await FamilySharingLocalStore.shared.pendingCount()) ?? 1
-                    return FamilySyncAttempt(
-                        remainingCount: remaining,
-                        errorDescription: error.localizedDescription,
-                        recoveries: recoveries
-                    )
                 }
+            } catch {
+                errorDescription = error.localizedDescription
             }
-            let remaining = (try? await FamilySharingLocalStore.shared.pendingCount()) ?? 0
+            let unknownCount = errorDescription == nil ? 0 : 1
             return FamilySyncAttempt(
-                remainingCount: remaining,
-                errorDescription: nil,
-                recoveries: recoveries
+                remainingCount: (try? await store.pendingCount()) ?? unknownCount,
+                errorDescription: errorDescription,
+                recoveries: recoveries,
+                undoRefusals: undoRefusals
             )
         }
         activeTask = task
@@ -1074,6 +1536,7 @@ actor FamilySharingService {
     static let shared = FamilySharingService()
     static let didAcceptShareNotification = Notification.Name("ZojiFamilySharingDidAcceptShare")
     static let pendingChangesDidUpdateNotification = Notification.Name("ZojiFamilyPendingChangesDidUpdate")
+    static let undoWasRefusedNotification = Notification.Name("ZojiFamilyUndoWasRefused")
 
     private enum RecordSchema {
         static let petSnapshot = "ZojiFamilyPetSnapshot"
@@ -1143,6 +1606,10 @@ actor FamilySharingService {
         for error: Error,
         location: FamilyShareLocation
     ) -> FamilySyncRecovery? {
+        // The pet is not in the zone, so it was never shared or no longer is.
+        if (error as? FamilySharingError) == .sharedPetNotFound {
+            return .shareUnavailable(location)
+        }
         let codes = cloudKitErrorCodes(in: error)
         if codes.contains(where: { $0 == .zoneNotFound || $0 == .unknownItem }) {
             return .shareUnavailable(location)
@@ -1151,6 +1618,17 @@ actor FamilySharingService {
             return .writePermissionRevoked(location)
         }
         return nil
+    }
+
+    /// Whether the next change would fail for the same reason, such as being
+    /// offline, so that trying it is pointless.
+    nonisolated static func affectsEveryUpload(_ error: Error) -> Bool {
+        if error is CancellationError || error is URLError { return true }
+        let codes: Set<CKError.Code> = [
+            .networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited, .zoneBusy,
+            .notAuthenticated, .accountTemporarilyUnavailable, .operationCancelled,
+        ]
+        return cloudKitErrorCodes(in: error).contains(where: codes.contains)
     }
 
     private nonisolated static func cloudKitErrorCodes(in error: Error) -> [CKError.Code] {
@@ -1165,7 +1643,12 @@ actor FamilySharingService {
         return codes
     }
 
-    func prepareOrUpdateShare(payload: FamilyPetSharePayload) async throws -> CKShare {
+    /// - Parameter localDates: when each entry of the payload was last written.
+    ///   Pass `nil` while this device may still lack data from iCloud.
+    func prepareOrUpdateShare(
+        payload: FamilyPetSharePayload,
+        localDates: [UUID: Date]? = nil
+    ) async throws -> CKShare {
         try payload.validate()
         let zoneID = Self.zoneID(for: payload.pet.id)
         try await ensureZone(zoneID)
@@ -1183,8 +1666,24 @@ actor FamilySharingService {
                 existingShare[CKShare.SystemFieldKey.title] = expectedTitle as CKRecordValue
                 needsSaving = true
             }
-            if (existingShare[RecordSchema.contentReady] as? Int64) != 1 {
-                try await seedMissingStructuredRecords(payload: payload, zoneID: zoneID)
+            let isReady = (existingShare[RecordSchema.contentReady] as? Int64) == 1
+            if let localDates, !Self.hasInvitedParticipants(existingShare) {
+                do {
+                    try await realign(with: payload, localDates: localDates, zoneID: zoneID)
+                } catch where Self.cloudKitErrorCodes(in: error).contains(.serverRecordChanged) {
+                    // A queued edit was uploaded in between. Decide again with it.
+                    try await realign(with: payload, localDates: localDates, zoneID: zoneID)
+                }
+            } else if !isReady {
+                // Without dates this device may still be restoring, so its pet
+                // must not replace the shared one.
+                try await seedMissingStructuredRecords(
+                    payload: payload,
+                    zoneID: zoneID,
+                    updatesPet: localDates != nil
+                )
+            }
+            if !isReady {
                 existingShare[RecordSchema.contentReady] = Int64(1) as CKRecordValue
                 needsSaving = true
             }
@@ -1290,8 +1789,16 @@ actor FamilySharingService {
         return sharedPets.sorted { $0.pet.name.localizedStandardCompare($1.pet.name) == .orderedAscending }
     }
 
-    func fetchOwnedSharedPets(petNames: [UUID: String]) async throws -> [FamilySharedPet] {
+    func fetchOwnedSharedPets(
+        petNames: [UUID: String]
+    ) async throws -> (
+        pets: [FamilySharedPet],
+        zoneStates: [UUID: FamilyOwnedZoneState],
+        unmigratedPetIDs: Set<UUID>
+    ) {
         var pets: [FamilySharedPet] = []
+        var unmigratedPetIDs = Set<UUID>()
+        var zoneStates: [UUID: FamilyOwnedZoneState] = [:]
         var registrations: [UUID: FamilyShareLocation] = [:]
         var successfullyCheckedIDs = Set<UUID>()
         for (petID, petName) in petNames {
@@ -1319,15 +1826,39 @@ actor FamilySharingService {
                 databaseScope: .ownerPrivate
             )
             registrations[petID] = location
-            if let pet = try await fetchPet(zoneID: zoneID, databaseScope: .ownerPrivate) {
-                pets.append(pet)
-            }
+            let isMigrated = (share[RecordSchema.contentReady] as? Int64) == 1
+            if !isMigrated { unmigratedPetIDs.insert(petID) }
+            // Read first: a weight uploaded during the fetch may be missing from it.
+            let previous = try? await FamilySharingLocalStore.shared.zoneCheckpoint(for: petID)
+            let zone = try await fetchZone(zoneID: zoneID, in: privateDatabase)
+            guard let pet = try await fetchPet(
+                zoneID: zoneID,
+                databaseScope: .ownerPrivate,
+                records: zone.records,
+                // The snapshot from the day of sharing would bring back entries
+                // deleted since, once the last structured one is gone.
+                usesLegacyEntries: !isMigrated
+            ) else { continue }
+            pets.append(pet)
+
+            zoneStates[petID] = FamilyOwnedZoneState(
+                location: location,
+                presentRecordNames: zone.unreadableIDs.union(zone.records.keys).map(\.recordName),
+                reportedDeletions: try await deletedRecordNames(zoneID: zoneID, since: previous?.changeToken),
+                sharedWeightEntryIDs: Set(pet.pet.sortedWeightEntries.map(\.id)),
+                previous: previous,
+                // The token of the contents above, not of the later deletion
+                // query, so that nothing deleted in between is skipped.
+                changeToken: zone.changeToken.flatMap {
+                    try? NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true)
+                }
+            )
         }
         try? await FamilySharingLocalStore.shared.reconcileOwned(
             registrations,
             checkedPetIDs: successfullyCheckedIDs
         )
-        return pets
+        return (pets, zoneStates, unmigratedPetIDs)
     }
 
     func fetchPet(location: FamilyShareLocation) async throws -> FamilySharedPet? {
@@ -1524,11 +2055,22 @@ actor FamilySharingService {
             try? await FamilySharingLocalStore.shared.registerOwned([petID: candidate])
             return candidate
         } catch {
-            return candidate
+            // Without an account a change could wait forever, with its photos.
+            // Offline it is queued: another device may have shared the pet, and
+            // the upload drops the change if nobody has.
+            return Self.cloudKitErrorCodes(in: error).contains(.notAuthenticated) ? nil : candidate
         }
     }
 
-    func uploadPendingChange(_ change: FamilyPendingChange) async throws {
+    /// Being offline or signed out is known before a request is made. Every
+    /// other failure, such as a timeout, can hide a successful save.
+    nonisolated static func provesNothingWasSent(_ error: Error) -> Bool {
+        guard let error = error as? CKError else { return false }
+        return error.code == .networkUnavailable || error.code == .notAuthenticated
+    }
+
+    /// - Returns: why an undo was refused, or `nil` when the change is done.
+    func uploadPendingChange(_ change: FamilyPendingChange) async throws -> ReminderUndoRefusal? {
         switch change.kind {
         case .savePet:
             guard let pet = change.pet else { throw FamilySharingError.invalidPayload }
@@ -1567,7 +2109,18 @@ actor FamilySharingService {
                 record: record,
                 location: change.location
             )
+        case .undoReminderCompletion:
+            guard let restored = change.reminder, let expected = change.baseReminder else {
+                throw FamilySharingError.invalidPayload
+            }
+            return try await uploadReminderCompletionUndo(
+                expecting: expected,
+                restoring: restored,
+                deleting: change.healthRecord,
+                location: change.location
+            )
         }
+        return nil
     }
 
     func deleteOwnedPet(petID: UUID, location: FamilyShareLocation) async throws {
@@ -1638,6 +2191,12 @@ actor FamilySharingService {
                     atomically: true
                 )
                 try Self.validateSaveResult(result.saveResults, recordID: rootID)
+                if location.databaseScope == .ownerPrivate {
+                    try? await FamilySharingLocalStore.shared.noteUploaded(
+                        weightEntryIDs: Set(mergedPet.sortedWeightEntries.map(\.id)),
+                        for: pet.id
+                    )
+                }
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
                 continue
@@ -1647,10 +2206,12 @@ actor FamilySharingService {
     }
 
     nonisolated static func mergingPetChange(server: Pet, desired: Pet, base: Pet?) -> Pet {
-        var merged = desired
-        var entries = Dictionary(uniqueKeysWithValues: server.sortedWeightEntries.map { ($0.id, $0) })
-        let desiredEntries = Dictionary(uniqueKeysWithValues: desired.sortedWeightEntries.map { ($0.id, $0) })
-        let baseEntries = Dictionary(uniqueKeysWithValues: (base?.sortedWeightEntries ?? []).map { ($0.id, $0) })
+        // A change to the weights alone must not undo what someone else changed
+        // in the rest of the profile.
+        var merged = base.map { $0.hasSameProfile(as: desired) } == true ? server : desired
+        var entries = Dictionary(server.sortedWeightEntries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let desiredEntries = Dictionary(desired.sortedWeightEntries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let baseEntries = Dictionary((base?.sortedWeightEntries ?? []).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
 
         for (id, desiredEntry) in desiredEntries {
             if baseEntries[id] == nil || baseEntries[id] != desiredEntry {
@@ -1676,7 +2237,7 @@ actor FamilySharingService {
     ) -> HealthRecord {
         guard let base else {
             var merged = desired
-            var attachments = Dictionary(uniqueKeysWithValues: server.attachments.map { ($0.id, $0) })
+            var attachments = Dictionary(server.attachments.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
             for attachment in desired.attachments {
                 attachments[attachment.id] = attachment
             }
@@ -1696,9 +2257,9 @@ actor FamilySharingService {
         }
         if desired.notes != base.notes { merged.notes = desired.notes }
 
-        let baseAttachments = Dictionary(uniqueKeysWithValues: base.attachments.map { ($0.id, $0) })
-        let desiredAttachments = Dictionary(uniqueKeysWithValues: desired.attachments.map { ($0.id, $0) })
-        var attachments = Dictionary(uniqueKeysWithValues: server.attachments.map { ($0.id, $0) })
+        let baseAttachments = Dictionary(base.attachments.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        let desiredAttachments = Dictionary(desired.attachments.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        var attachments = Dictionary(server.attachments.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         for id in baseAttachments.keys where desiredAttachments[id] == nil {
             attachments.removeValue(forKey: id)
         }
@@ -1733,7 +2294,7 @@ actor FamilySharingService {
         if desired.intervalValue != base.intervalValue { merged.intervalValue = desired.intervalValue }
         if desired.advanceDays != base.advanceDays { merged.advanceDays = desired.advanceDays }
 
-        let serverCompletedSinceBase = server.lastCompletedAt != base.lastCompletedAt
+        let serverCompletedSinceBase = !isSameStoredDate(server.lastCompletedAt, base.lastCompletedAt)
         let desiredCompletedSinceBase = desired.lastCompletedAt != base.lastCompletedAt
         if serverCompletedSinceBase && !desiredCompletedSinceBase {
             merged.dueAt = server.dueAt
@@ -1838,7 +2399,7 @@ actor FamilySharingService {
             }
 
             do {
-                try await saveRecords(saving, deleting: deleting, in: database, retryingConflicts: false)
+                try await saveRecords(saving, deleting: deleting, in: database, keepingConflicts: false)
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
                 continue
@@ -1863,7 +2424,7 @@ actor FamilySharingService {
             return child.recordID
         })
         guard !deleting.isEmpty else { return }
-        try await saveRecords([], deleting: deleting, in: database, retryingConflicts: false)
+        try await saveRecords([], deleting: deleting, in: database, keepingConflicts: false)
     }
 
     func upsertReminder(
@@ -1889,7 +2450,7 @@ actor FamilySharingService {
             cloudRecord[RecordSchema.bodyData] = try encoder.encode(merged) as CKRecordValue
             cloudRecord[RecordSchema.updatedAt] = Date() as CKRecordValue
             do {
-                try await saveRecords([cloudRecord], deleting: [], in: database, retryingConflicts: false)
+                try await saveRecords([cloudRecord], deleting: [], in: database, keepingConflicts: false)
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
                 continue
@@ -1901,7 +2462,7 @@ actor FamilySharingService {
         let id = Self.reminderID(for: reminder.id, zoneID: location.zoneID)
         let database = database(for: location.databaseScope)
         guard try await existingRecord(id: id, in: database) != nil else { return }
-        try await saveRecords([], deleting: [id], in: database, retryingConflicts: false)
+        try await saveRecords([], deleting: [id], in: database, keepingConflicts: false)
     }
 
     func completeReminder(
@@ -1923,7 +2484,7 @@ actor FamilySharingService {
                 throw ReminderCompletionError.currentCycleAlreadyCompleted
             }
 
-            let completedAt = Date()
+            let completedAt = Date.completionTime()
             reminder.lastCompletedAt = completedAt
             let nextDueAt = ReminderCalculator.nextDueDate(
                 after: completedAt,
@@ -2010,7 +2571,13 @@ actor FamilySharingService {
             // Someone else already completed the cycle while this device was
             // offline. Their single completion wins; the next refresh removes
             // this device's optimistic duplicate record.
-            if serverReminder.lastCompletedAt != baseReminder.lastCompletedAt {
+            if !Self.isSameStoredDate(serverReminder.lastCompletedAt, baseReminder.lastCompletedAt) {
+                if location.databaseScope == .ownerPrivate {
+                    try? await FamilySharingLocalStore.shared.noteDiscarded(
+                        recordID: completionRecord.id,
+                        for: completionRecord.petID
+                    )
+                }
                 return
             }
 
@@ -2062,9 +2629,237 @@ actor FamilySharingService {
         throw FamilySharingError.editConflict
     }
 
+    /// Reverses a completion on the family's copy, unless anyone changed it
+    /// since.
+    private func uploadReminderCompletionUndo(
+        expecting expected: ReminderItem,
+        restoring restored: ReminderItem,
+        deleting seenRecord: HealthRecord?,
+        location: FamilyShareLocation
+    ) async throws -> ReminderUndoRefusal? {
+        let database = database(for: location.databaseScope)
+        let zoneID = location.zoneID
+        let reminderID = Self.reminderID(for: expected.id, zoneID: zoneID)
+        let recordID = seenRecord.map { Self.healthRecordID(for: $0.id, zoneID: zoneID) }
+        var cloudReminder: CKRecord?
+        var zoneRecords: [CKRecord.ID: CKRecord] = [:]
+
+        return try await ReminderUndoUpload(
+            expected: expected,
+            restored: restored,
+            seenRecord: seenRecord,
+            read: {
+                cloudReminder = try await self.existingRecord(id: reminderID, in: database)
+                let reminder = try (cloudReminder?[RecordSchema.bodyData] as? Data).map {
+                    try self.decoder.decode(ReminderItem.self, from: $0)
+                }
+                if reminder == nil {
+                    let rootID = Self.rootRecordID(for: expected.petID, zoneID: zoneID)
+                    guard try await self.existingRecord(id: rootID, in: database) != nil else {
+                        // Never shared, or no longer. Nobody changed anything.
+                        throw FamilySharingError.sharedPetNotFound
+                    }
+                }
+                guard let seenRecord else { return .init(reminder: reminder, record: nil) }
+                zoneRecords = try await self.fetchAllRecords(
+                    zoneID: zoneID,
+                    in: database,
+                    desiredKeys: RecordSchema.metadataKeys
+                )
+                return .init(
+                    reminder: reminder,
+                    record: try self.healthRecordMetadata(id: seenRecord.id, zoneID: zoneID, from: zoneRecords)
+                )
+            },
+            save: { reminder, savesRecord in
+                var saving: [CKRecord] = []
+                if let reminder, let cloudReminder {
+                    cloudReminder[RecordSchema.bodyData] = try self.encoder.encode(reminder) as CKRecordValue
+                    saving.append(cloudReminder)
+                }
+                let cloudRecord = savesRecord ? recordID.flatMap { zoneRecords[$0] } : nil
+                if let cloudRecord { saving.append(cloudRecord) }
+                guard !saving.isEmpty else { return nil }
+                for record in saving { record[RecordSchema.updatedAt] = Date() as CKRecordValue }
+                do {
+                    let result = try await database.modifyRecords(
+                        saving: saving,
+                        deleting: [],
+                        savePolicy: .ifServerRecordUnchanged,
+                        atomically: true
+                    )
+                    // The one that conflicted, rather than those failing with it.
+                    for case .failure(let error) in result.saveResults.values
+                    where Self.isUndoConflict(error) { throw error }
+                    for record in saving {
+                        try Self.validateSaveResult(result.saveResults, recordID: record.recordID)
+                    }
+                    return try cloudRecord.flatMap { try result.saveResults[$0.recordID]?.get().recordChangeTag }
+                } catch where Self.isUndoConflict(error) {
+                    throw ReminderUndoConflict()
+                }
+            },
+            recordVersion: {
+                guard let recordID else { return nil }
+                return try await self.existingRecord(id: recordID, in: database)?.recordChangeTag
+            },
+            deleteRecord: {
+                guard let seenRecord, let recordID else { return }
+                let attachmentIDs = zoneRecords.values.filter {
+                    $0.recordType == RecordSchema.attachment
+                        && ($0[RecordSchema.healthRecordID] as? String) == seenRecord.id.uuidString
+                }.map(\.recordID)
+                do {
+                    try await self.saveRecords(
+                        [], deleting: [recordID] + attachmentIDs, in: database, keepingConflicts: false
+                    )
+                } catch where Self.isUndoConflict(error) {
+                    // Fine if someone else deleted it first.
+                    guard try await self.existingRecord(id: recordID, in: database) == nil else { throw error }
+                }
+            }
+        ).run()
+    }
+
+    /// Saving a record that was changed or deleted since it was read. The
+    /// second must not reach `syncRecovery`, which takes a missing record to
+    /// mean that the whole share is gone and drops everything queued for it.
+    nonisolated static func isUndoConflict(_ error: Error) -> Bool {
+        guard let error = error as? CKError else { return false }
+        if error.code == .serverRecordChanged || error.code == .unknownItem { return true }
+        let partial = error.userInfo[CKPartialErrorsByItemIDKey] as? [AnyHashable: Error] ?? [:]
+        return error.code == .partialFailure && partial.values.contains { isUndoConflict($0) }
+    }
+
+    /// A health record with the identities of its attachments but not their data.
+    private func healthRecordMetadata(
+        id: UUID,
+        zoneID: CKRecordZone.ID,
+        from zoneRecords: [CKRecord.ID: CKRecord]
+    ) throws -> HealthRecord? {
+        let recordID = Self.healthRecordID(for: id, zoneID: zoneID)
+        guard let data = zoneRecords[recordID]?[RecordSchema.bodyData] as? Data else { return nil }
+        var record = try decoder.decode(HealthRecord.self, from: data)
+        record.attachments = zoneRecords.values.compactMap { child in
+            guard child.recordType == RecordSchema.attachment,
+                  (child[RecordSchema.healthRecordID] as? String) == id.uuidString,
+                  let attachmentID = (child[RecordSchema.entityID] as? String).flatMap(UUID.init(uuidString:)) else {
+                return nil
+            }
+            return HealthRecordAttachment(id: attachmentID, data: Data())
+        }
+        return record
+    }
+
+    /// The shared copy stores dates without fractions of a second.
+    nonisolated static func isSameStoredDate(_ first: Date?, _ second: Date?) -> Bool {
+        guard let first, let second else { return first == second }
+        return abs(first.timeIntervalSince(second)) < 1
+    }
+
+    /// Brings a shared copy that nobody has joined up to date with the owner's
+    /// device before it is offered again.
+    private func realign(
+        with payload: FamilyPetSharePayload,
+        localDates: [UUID: Date],
+        zoneID: CKRecordZone.ID
+    ) async throws {
+        // Without the attachment files, which would take long to download.
+        let zone = try await fetchZone(
+            zoneID: zoneID,
+            in: privateDatabase,
+            desiredKeys: RecordSchema.metadataKeys + [RecordSchema.petAsset, RecordSchema.payloadAsset]
+        )
+        guard let shared = try await fetchPet(
+            zoneID: zoneID,
+            databaseScope: .ownerPrivate,
+            records: zone.records,
+            usesLegacyEntries: false
+        ) else {
+            try await seedMissingStructuredRecords(payload: payload, zoneID: zoneID)
+            return
+        }
+        var sharedAttachments: [String: [UUID: HealthRecordAttachmentKind]] = [:]
+        for record in zone.records.values where record.recordType == RecordSchema.attachment {
+            guard let recordID = record[RecordSchema.healthRecordID] as? String,
+                  let id = (record[RecordSchema.entityID] as? String).flatMap(UUID.init(uuidString:)) else { continue }
+            sharedAttachments[recordID, default: [:]][id] = (record[RecordSchema.attachmentKind] as? String)
+                .flatMap(HealthRecordAttachmentKind.init(rawValue:)) ?? .image
+        }
+        var added = payload
+        for index in added.records.indices {
+            let record = added.records[index]
+            added.records[index].attachments = FamilyShareRealignment.fitting(
+                record.attachments,
+                alongside: sharedAttachments[record.id.uuidString] ?? [:]
+            )
+        }
+        let rootID = Self.rootRecordID(for: payload.pet.id, zoneID: zoneID)
+        var sharedDates: [UUID: Date] = [:]
+        sharedDates[payload.pet.id] = zone.records[rootID]?[RecordSchema.updatedAt] as? Date
+        for record in shared.records {
+            let id = Self.healthRecordID(for: record.id, zoneID: zoneID)
+            sharedDates[record.id] = zone.records[id]?[RecordSchema.updatedAt] as? Date
+        }
+        for reminder in shared.reminders {
+            let id = Self.reminderID(for: reminder.id, zoneID: zoneID)
+            sharedDates[reminder.id] = zone.records[id]?[RecordSchema.updatedAt] as? Date
+        }
+        let changes = FamilyShareRealignment(
+            local: payload,
+            localDates: localDates,
+            shared: shared.payload,
+            sharedDates: sharedDates,
+            completions: await ReminderCompletionHistory.shared.snapshots(petID: payload.pet.id)
+        )
+        // The metadata does not show attachments, so look for them separately.
+        let undoneRecordIDs = changes.undoneRecordIDs.filter { id in
+            sharedAttachments[id.uuidString] == nil && !shared.reminders.contains { $0.sourceRecordID == id }
+        }
+        Logger(subsystem: "com.haoqianglyu.zoji", category: "FamilySharing").notice(
+            "Realigned before inviting: \(changes.records.count) records, \(changes.reminders.count) reminders, \(changes.undecidedCount) undecided, \(changes.sharedOnlyCount) only in the shared copy"
+        )
+
+        try await seedMissingStructuredRecords(payload: added, zoneID: zoneID, updatesPet: false)
+        var saving: [CKRecord] = []
+        var temporaryURLs: [URL] = []
+        defer { removeTemporaryFiles(temporaryURLs) }
+        if let pet = changes.pet, let root = zone.records[rootID] {
+            let url = try makeTemporaryFile(data: encoder.encode(pet), extension: "json")
+            temporaryURLs.append(url)
+            root[RecordSchema.petAsset] = CKAsset(fileURL: url)
+            root[RecordSchema.petName] = pet.name as CKRecordValue
+            saving.append(root)
+        }
+        for record in changes.records {
+            guard let cloudRecord = zone.records[Self.healthRecordID(for: record.id, zoneID: zoneID)] else { continue }
+            cloudRecord[RecordSchema.bodyData] = try encoder.encode(record) as CKRecordValue
+            saving.append(cloudRecord)
+        }
+        for reminder in changes.reminders {
+            guard let cloudRecord = zone.records[Self.reminderID(for: reminder.id, zoneID: zoneID)] else { continue }
+            cloudRecord[RecordSchema.bodyData] = try encoder.encode(reminder) as CKRecordValue
+            saving.append(cloudRecord)
+        }
+        // First, because the undo is no longer recognised once its reminder matches.
+        if !undoneRecordIDs.isEmpty {
+            try await saveRecords(
+                [],
+                deleting: undoneRecordIDs.map { Self.healthRecordID(for: $0, zoneID: zoneID) },
+                in: privateDatabase,
+                keepingConflicts: false
+            )
+        }
+        for record in saving { record[RecordSchema.updatedAt] = Date() as CKRecordValue }
+        for chunk in saving.chunked(maxCount: 100) {
+            try await saveRecords(chunk, deleting: [], in: privateDatabase, keepingConflicts: false)
+        }
+    }
+
     private func seedMissingStructuredRecords(
         payload: FamilyPetSharePayload,
-        zoneID: CKRecordZone.ID
+        zoneID: CKRecordZone.ID,
+        updatesPet: Bool = true
     ) async throws {
         let existing = try await fetchAllRecords(
             zoneID: zoneID,
@@ -2076,7 +2871,7 @@ actor FamilySharingService {
         defer { removeTemporaryFiles(temporaryURLs) }
         let rootID = Self.rootRecordID(for: payload.pet.id, zoneID: zoneID)
 
-        if let root = existing[rootID] {
+        if updatesPet, let root = existing[rootID] {
             let url = try makeTemporaryFile(data: encoder.encode(payload.pet), extension: "json")
             temporaryURLs.append(url)
             root[RecordSchema.petAsset] = CKAsset(fileURL: url)
@@ -2143,16 +2938,22 @@ actor FamilySharingService {
         }
 
         for chunk in saving.chunked(maxCount: 100) {
-            try await saveRecords(chunk, deleting: [], in: privateDatabase, retryingConflicts: true)
+            try await saveRecords(chunk, deleting: [], in: privateDatabase, keepingConflicts: true)
         }
     }
 
     private func fetchPet(
         zoneID: CKRecordZone.ID,
-        databaseScope: FamilyShareDatabaseScope
+        databaseScope: FamilyShareDatabaseScope,
+        records fetchedRecords: [CKRecord.ID: CKRecord]? = nil,
+        usesLegacyEntries: Bool = true
     ) async throws -> FamilySharedPet? {
         let database = database(for: databaseScope)
-        let records = try await fetchAllRecords(zoneID: zoneID, in: database)
+        let records = if let fetchedRecords {
+            fetchedRecords
+        } else {
+            try await fetchAllRecords(zoneID: zoneID, in: database)
+        }
         guard let root = records.values.first(where: { $0.recordType == RecordSchema.petSnapshot }) else {
             return nil
         }
@@ -2173,8 +2974,8 @@ actor FamilySharingService {
         let structuredHealth = records.values.filter { $0.recordType == RecordSchema.healthRecord }
         let structuredReminders = records.values.filter { $0.recordType == RecordSchema.reminder }
 
-        if let legacyPayload {
-            healthRecords = Dictionary(uniqueKeysWithValues: legacyPayload.records.map { ($0.id, $0) })
+        if usesLegacyEntries, let legacyPayload {
+            healthRecords = Dictionary(legacyPayload.records.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
         for cloudRecord in structuredHealth {
             guard let data = cloudRecord[RecordSchema.bodyData] as? Data else { continue }
@@ -2217,7 +3018,7 @@ actor FamilySharingService {
                 guard let data = record[RecordSchema.bodyData] as? Data else { return nil }
                 return try decoder.decode(ReminderItem.self, from: data)
             }
-        } else if let legacyPayload {
+        } else if usesLegacyEntries, let legacyPayload {
             reminders = legacyPayload.reminders
         }
 
@@ -2412,7 +3213,20 @@ actor FamilySharingService {
         in database: CKDatabase,
         desiredKeys: [CKRecord.FieldKey]? = nil
     ) async throws -> [CKRecord.ID: CKRecord] {
+        try await fetchZone(zoneID: zoneID, in: database, desiredKeys: desiredKeys).records
+    }
+
+    private func fetchZone(
+        zoneID: CKRecordZone.ID,
+        in database: CKDatabase,
+        desiredKeys: [CKRecord.FieldKey]? = nil
+    ) async throws -> (
+        records: [CKRecord.ID: CKRecord],
+        unreadableIDs: Set<CKRecord.ID>,
+        changeToken: CKServerChangeToken?
+    ) {
         var token: CKServerChangeToken?
+        var unreadableIDs = Set<CKRecord.ID>()
         var records: [CKRecord.ID: CKRecord] = [:]
         var moreComing = true
         while moreComing {
@@ -2424,14 +3238,47 @@ actor FamilySharingService {
             token = changes.changeToken
             moreComing = changes.moreComing
             for (id, result) in changes.modificationResultsByID {
-                guard case .success(let modification) = result else { continue }
+                guard case .success(let modification) = result else {
+                    unreadableIDs.insert(id)
+                    continue
+                }
                 records[id] = modification.record
             }
             for deletion in changes.deletions {
                 records.removeValue(forKey: deletion.recordID)
+                unreadableIDs.remove(deletion.recordID)
             }
         }
-        return records
+        return (records, unreadableIDs, token)
+    }
+
+    /// CloudKit's own list of what was deleted from an owned zone. Empty when
+    /// it cannot tell: without a stored token, or when it no longer accepts the token.
+    private func deletedRecordNames(zoneID: CKRecordZone.ID, since tokenData: Data?) async throws -> [String] {
+        guard let tokenData,
+              var token = try? NSKeyedUnarchiver.unarchivedObject(
+                  ofClass: CKServerChangeToken.self,
+                  from: tokenData
+              ) else { return [] }
+        var names: [String] = []
+        var moreComing = true
+        do {
+            while moreComing {
+                let changes = try await privateDatabase.recordZoneChanges(
+                    inZoneWith: zoneID,
+                    since: token,
+                    desiredKeys: []
+                )
+                token = changes.changeToken
+                moreComing = changes.moreComing
+                names.append(contentsOf: changes.deletions.map(\.recordID.recordName))
+            }
+        } catch where Self.cloudKitErrorCodes(in: error).contains(where: {
+            $0 == .changeTokenExpired || $0 == .invalidArguments
+        }) {
+            return []
+        }
+        return names
     }
 
     private func hydratingAttachmentAssets(
@@ -2496,50 +3343,61 @@ actor FamilySharingService {
         return Array(Set(zoneIDs))
     }
 
+    /// - Parameter keepingConflicts: leaves out what someone else has saved in
+    ///   the meantime and saves the rest. Otherwise a conflict is thrown.
     private func saveRecords(
         _ records: [CKRecord],
         deleting recordIDs: [CKRecord.ID],
         in database: CKDatabase,
-        retryingConflicts: Bool
+        keepingConflicts: Bool
     ) async throws {
         do {
-            let result = try await database.modifyRecords(
-                saving: records,
-                deleting: recordIDs,
-                savePolicy: .ifServerRecordUnchanged,
-                atomically: true
-            )
+            try await saveRecordsOnce(records, deleting: recordIDs, in: database)
+        } catch let error as CKError where error.code == .serverRecordChanged && keepingConflicts {
+            var remaining: [CKRecord] = []
             for record in records {
-                try Self.validateSaveResult(result.saveResults, recordID: record.recordID)
+                let server = try await existingRecord(id: record.recordID, in: database)
+                if server?.recordChangeTag == record.recordChangeTag { remaining.append(record) }
             }
-            for recordID in recordIDs {
-                if case .failure(let error)? = result.deleteResults[recordID] { throw error }
-            }
-        } catch let error as CKError where error.code == .serverRecordChanged && retryingConflicts {
-            // Re-fetch the server versions, reapply only the fields this edit owns,
-            // then save once. This keeps unrelated record edits independent.
-            var merged: [CKRecord] = []
-            for desired in records {
-                guard let server = try await existingRecord(id: desired.recordID, in: database) else {
-                    merged.append(desired)
-                    continue
-                }
-                for key in desired.allKeys() {
-                    server[key] = desired[key]
-                }
-                server.parent = desired.parent
-                merged.append(server)
-            }
-            let retry = try await database.modifyRecords(
-                saving: merged,
-                deleting: recordIDs,
-                savePolicy: .ifServerRecordUnchanged,
-                atomically: true
-            )
-            for record in merged {
-                try Self.validateSaveResult(retry.saveResults, recordID: record.recordID)
-            }
+            guard !remaining.isEmpty || !recordIDs.isEmpty else { return }
+            try await saveRecordsOnce(remaining, deleting: recordIDs, in: database)
         }
+    }
+
+    private func saveRecordsOnce(
+        _ records: [CKRecord],
+        deleting recordIDs: [CKRecord.ID],
+        in database: CKDatabase
+    ) async throws {
+        let result = try await database.modifyRecords(
+            saving: records,
+            deleting: recordIDs,
+            savePolicy: .ifServerRecordUnchanged,
+            atomically: true
+        )
+        let failures = result.saveResults.values.compactMap(Self.failure) +
+            result.deleteResults.values.compactMap(Self.failure)
+        if let failure = Self.decisiveFailure(in: failures) { throw failure }
+        for record in records {
+            try Self.validateSaveResult(result.saveResults, recordID: record.recordID)
+        }
+    }
+
+    private nonisolated static func failure<T>(_ result: Result<T, Error>) -> Error? {
+        if case .failure(let error) = result { error } else { nil }
+    }
+
+    /// In an atomic save the other records fail only because of the one that did.
+    nonisolated static func decisiveFailure(in failures: [Error]) -> Error? {
+        let error = failures.first { ($0 as? CKError)?.code != .batchRequestFailed } ?? failures.first
+        return error.map { saveError(for: $0) }
+    }
+
+    /// A record that was deleted while it was being edited is a conflict like
+    /// any other, so the caller fetches again. `unknownItem` would read as the
+    /// whole share being gone; a missing zone has its own error.
+    nonisolated static func saveError(for error: Error) -> Error {
+        (error as? CKError)?.code == .unknownItem ? CKError(.serverRecordChanged) : error
     }
 
     private func makeTemporaryFile(data: Data, extension fileExtension: String) throws -> URL {
@@ -2612,7 +3470,7 @@ actor FamilySharingService {
         recordID: CKRecord.ID
     ) throws {
         guard let result = results[recordID] else { throw FamilySharingError.shareCreationFailed }
-        if case .failure(let error) = result { throw error }
+        if case .failure(let error) = result { throw saveError(for: error) }
     }
 }
 
@@ -2642,6 +3500,8 @@ final class FamilySharingStore {
 
     var sharedPets: [FamilySharedPet] = []
     var ownedSharedPets: [FamilySharedPet] = []
+    /// One per owned pet that was just fetched and not yet applied locally.
+    @ObservationIgnored private var ownedZoneStates: [UUID: FamilyOwnedZoneState] = [:]
     var selectedSharedPetID: String? {
         didSet {
             if let selectedSharedPetID {
@@ -2662,11 +3522,18 @@ final class FamilySharingStore {
     @ObservationIgnored private var syncTask: Task<Void, Never>?
     @ObservationIgnored private var ownedShareMigrationTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var reportedRefusalIDs: Set<UUID> = []
+    @ObservationIgnored private let completionHistory: ReminderCompletionHistory
+    @ObservationIgnored private let localStore: FamilySharingLocalStore
 
     init(
         restoredSharedPets: [FamilySharedPet]? = nil,
-        selectionDefaults: UserDefaults = .standard
+        selectionDefaults: UserDefaults = .standard,
+        completionHistory: ReminderCompletionHistory = .shared,
+        localStore: FamilySharingLocalStore = .shared
     ) {
+        self.completionHistory = completionHistory
+        self.localStore = localStore
         self.selectionDefaults = selectionDefaults
         networkMonitor = NWPathMonitor()
         networkMonitorQueue = DispatchQueue(label: "com.haoqianglyu.zoji.family-network")
@@ -2722,7 +3589,10 @@ final class FamilySharingStore {
         }
     }
 
-    func refresh(privatePayloads: [FamilyPetSharePayload]) async {
+    func refresh(
+        privatePets: [Pet],
+        loadPayload: @escaping @Sendable (Pet) async throws -> FamilyPetSharePayload
+    ) async {
         // App Store screenshot fixtures are intentionally in-memory and must not
         // be replaced by the developer account's live CloudKit state.
         guard !PersistenceController.isMarketingDemo else { return }
@@ -2732,17 +3602,21 @@ final class FamilySharingStore {
         }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.performRefresh(privatePayloads: privatePayloads)
+            await self.performRefresh(privatePets: privatePets, loadPayload: loadPayload)
         }
         refreshTask = task
         await task.value
         refreshTask = nil
     }
 
-    private func performRefresh(privatePayloads: [FamilyPetSharePayload]) async {
+    private func performRefresh(
+        privatePets: [Pet],
+        loadPayload: @escaping @Sendable (Pet) async throws -> FamilyPetSharePayload
+    ) async {
         guard PersistenceController.isCloudKitConfigured else { return }
         isRefreshing = true
         defer { isRefreshing = false }
+        ownedZoneStates = [:]
         if sharedPets.isEmpty,
            let cached = try? await FamilySharingLocalStore.shared.cachedSharedPets(),
            !cached.isEmpty {
@@ -2753,7 +3627,7 @@ final class FamilySharingStore {
         }
         async let ownedResult = asyncResult {
             try await FamilySharingService.shared.fetchOwnedSharedPets(
-                petNames: Dictionary(uniqueKeysWithValues: privatePayloads.map { ($0.pet.id, $0.pet.name) })
+                petNames: Dictionary(privatePets.map { ($0.id, $0.name) }, uniquingKeysWith: { $1 })
             )
         }
         let (receivedOutcome, ownedOutcome) = await (receivedResult, ownedResult)
@@ -2767,7 +3641,7 @@ final class FamilySharingStore {
                !sharedPets.contains(where: { $0.id == selectedSharedPetID }) {
                 self.selectedSharedPetID = nil
             }
-            if privatePayloads.isEmpty, selectedSharedPetID == nil {
+            if privatePets.isEmpty, selectedSharedPetID == nil {
                 selectedSharedPetID = sharedPets.first?.id
             }
         case .failure(let error):
@@ -2778,13 +3652,24 @@ final class FamilySharingStore {
 
         switch ownedOutcome {
         case .success(let owned):
-            ownedSharedPets = await mergeRemotePetsWithPendingChanges(owned)
+            ownedSharedPets = await mergeRemotePetsWithPendingChanges(owned.pets)
+            ownedZoneStates = owned.zoneStates
             await reloadFamilyActivities(deliveringNotifications: true)
             // Legacy snapshot migration is maintenance work. It must not block
             // the visible sharing-state check with another full CloudKit pass.
             ownedShareMigrationTask?.cancel()
-            ownedShareMigrationTask = Task {
-                await FamilySharingService.shared.refreshOwnedShares(payloads: privatePayloads)
+            // An old snapshot must not replace local edits that the migration is
+            // about to upload, so these pets are applied from the next refresh
+            // on. Only their attachments are read here.
+            for petID in owned.unmigratedPetIDs { ownedZoneStates.removeValue(forKey: petID) }
+            var unmigratedPayloads: [FamilyPetSharePayload] = []
+            for pet in privatePets where owned.unmigratedPetIDs.contains(pet.id) {
+                if let payload = try? await loadPayload(pet) { unmigratedPayloads.append(payload) }
+            }
+            if !unmigratedPayloads.isEmpty {
+                ownedShareMigrationTask = Task { [unmigratedPayloads] in
+                    await FamilySharingService.shared.refreshOwnedShares(payloads: unmigratedPayloads)
+                }
             }
         case .failure(let error):
             refreshErrors.append(L10n.usesEnglish
@@ -2800,6 +3685,15 @@ final class FamilySharingStore {
                     : "已同步 \(sharedPets.count) 份家人共享档案。"))
             : refreshErrors.joined(separator: "；")
         startSync()
+    }
+
+    /// Hands out each fetched copy once, so that a failed refresh cannot apply
+    /// the previous one again over newer local edits.
+    func takeFetchedOwnedPets() -> [(payload: FamilyPetSharePayload, zone: FamilyOwnedZoneState)] {
+        defer { ownedZoneStates = [:] }
+        return ownedSharedPets.compactMap { pet in
+            ownedZoneStates[pet.pet.id].map { (pet.payload, $0) }
+        }
     }
 
     func updatePermission(
@@ -2969,6 +3863,10 @@ final class FamilySharingStore {
     func saveReminder(_ reminder: ReminderItem, in sharedPet: FamilySharedPet) async throws {
         var updated = try liveEditablePet(sharedPet)
         let baseReminder = updated.reminders.first { $0.id == reminder.id }
+        // The editor may have been open while someone completed or undid it.
+        // Saving other fields must not bring that older state back.
+        var reminder = reminder
+        if let baseReminder { reminder.lastCompletedAt = baseReminder.lastCompletedAt }
         updated.payload.reminders.removeAll { $0.id == reminder.id }
         updated.payload.reminders.append(reminder)
         try await applyOptimistic(
@@ -2992,7 +3890,7 @@ final class FamilySharingStore {
             throw ReminderCompletionError.currentCycleAlreadyCompleted
         }
 
-        let completedAt = Date()
+        let completedAt = Date.completionTime()
         var completedReminder = baseReminder
         completedReminder.lastCompletedAt = completedAt
         let nextDueAt = ReminderCalculator.nextDueDate(
@@ -3021,6 +3919,13 @@ final class FamilySharingStore {
         updated.payload.reminders.removeAll { $0.id == completedReminder.id }
         updated.payload.reminders.append(completedReminder)
         updated.payload.records.append(completionRecord)
+        // Remembered before the screens update, so the undo button is right the
+        // first time they draw it. If saving fails it matches nothing.
+        await completionHistory.remember(ReminderCompletionSnapshot(
+            before: baseReminder,
+            completed: completedReminder,
+            record: completionRecord
+        ))
         try await applyOptimistic(
             updated,
             change: .complete(
@@ -3033,6 +3938,78 @@ final class FamilySharingStore {
         return nextDueAt
     }
 
+    func completionsMadeHere() async -> [UUID: Date] {
+        await completionHistory.completionDates()
+    }
+
+    /// - Returns: `nil` unless this device made the completion. Keeping it to
+    ///   the device that was tapped is deliberate: it needs no guess about the
+    ///   date and no lookup of who created the record.
+    func reminderUndoPlan(for reminderID: UUID, in sharedPet: FamilySharedPet) async -> ReminderUndoPlan? {
+        guard let snapshot = await completionHistory.snapshot(reminderID: reminderID),
+              let livePet = try? liveEditablePet(sharedPet),
+              let reminder = livePet.reminders.first(where: { $0.id == reminderID }),
+              Date.isSameMoment(reminder.lastCompletedAt, snapshot.completed.lastCompletedAt) else { return nil }
+        return ReminderUndoPlan(
+            reminder: reminder,
+            records: livePet.records,
+            reminders: livePet.reminders,
+            snapshot: snapshot
+        )
+    }
+
+    func reminder(completedBy record: HealthRecord, in sharedPet: FamilySharedPet) async -> ReminderItem? {
+        guard let snapshot = await completionHistory.snapshot(recordID: record.id),
+              let livePet = try? liveEditablePet(sharedPet) else { return nil }
+        return ReminderUndo.reminder(completedBy: record, in: livePet.reminders, snapshot: snapshot)
+    }
+
+    @discardableResult
+    func undoReminderCompletion(
+        _ plan: ReminderUndoPlan,
+        deletingRecord: Bool,
+        in sharedPet: FamilySharedPet
+    ) async throws -> ReminderItem {
+        guard let snapshot = await completionHistory.snapshot(reminderID: plan.completed.id),
+              Date.isSameMoment(snapshot.completed.lastCompletedAt, plan.completed.lastCompletedAt) else {
+            throw ReminderUndoError.notAllowed
+        }
+        var updated = try liveEditablePet(sharedPet)
+        guard let index = updated.payload.reminders.firstIndex(where: { $0.id == plan.completed.id }),
+              let restored = ReminderUndo.restoring(
+                  updated.payload.reminders[index],
+                  completed: plan.completed,
+                  before: plan.before
+              ) else {
+            throw ReminderUndoError.noLongerLatest
+        }
+        let current = updated.payload.reminders[index]
+        updated.payload.reminders[index] = restored
+        let deletedRecord = deletingRecord
+            ? try plan.recordToDelete(records: updated.records, reminders: updated.reminders) : nil
+        if let deletedRecord {
+            updated.payload.records.removeAll { $0.id == deletedRecord.id }
+        }
+
+        let change = FamilyPendingChange.undoCompletion(
+            expecting: current,
+            restoring: restored,
+            deleting: deletedRecord,
+            at: updated.location
+        )
+        if (try? await localStore.cancelUnsentCompletion(reversedBy: change)) == true {
+            replace(updated)
+            if updated.location.databaseScope == .shared {
+                try? await localStore.upsertCachedPet(updated)
+            }
+            let count = (try? await localStore.pendingCount()) ?? 0
+            syncState = count == 0 ? .idle : .pending(count)
+        } else {
+            try await applyOptimistic(updated, change: change)
+        }
+        return restored
+    }
+
     func leave(_ sharedPet: FamilySharedPet) async throws {
         try await FamilySharingService.shared.leaveShare(
             petID: sharedPet.pet.id,
@@ -3040,6 +4017,7 @@ final class FamilySharingStore {
         )
         sharedPets.removeAll { $0.id == sharedPet.id }
         try? await FamilySharingLocalStore.shared.removeCachedPet(id: sharedPet.id)
+        await completionHistory.forget(petID: sharedPet.pet.id)
         if selectedSharedPetID == sharedPet.id {
             selectedSharedPetID = nil
         }
@@ -3078,12 +4056,12 @@ final class FamilySharingStore {
     private func applyOptimistic(_ pet: FamilySharedPet, change: FamilyPendingChange) async throws {
         // Persist the outbox first. If this fails, leave the visible/cache state
         // untouched so an edit can never appear saved without a retry path.
-        try await FamilySharingLocalStore.shared.enqueue(change)
+        try await localStore.enqueue(change)
         replace(pet)
         if pet.location.databaseScope == .shared {
-            try? await FamilySharingLocalStore.shared.upsertCachedPet(pet)
+            try? await localStore.upsertCachedPet(pet)
         }
-        let count = (try? await FamilySharingLocalStore.shared.pendingCount()) ?? 1
+        let count = (try? await localStore.pendingCount()) ?? 1
         syncState = .pending(count)
         NotificationCenter.default.post(
             name: FamilySharingService.pendingChangesDidUpdateNotification,
@@ -3112,6 +4090,12 @@ final class FamilySharingStore {
         if !result.recoveries.isEmpty {
             await applySyncRecoveries(result.recoveries)
         }
+        // Overlapping syncs share one result; report each refusal once.
+        if let refusal = result.undoRefusals.last, reportedRefusalIDs.insert(refusal.changeID).inserted {
+            ReminderBannerCenter.shared.show(.refused(refusal.reason))
+            // Family members' version stands, so load it.
+            NotificationCenter.default.post(name: FamilySharingService.undoWasRefusedNotification, object: nil)
+        }
         if result.remainingCount == 0 {
             syncState = .idle
         } else if let error = result.errorDescription {
@@ -3132,7 +4116,12 @@ final class FamilySharingStore {
 
             switch recovery {
             case .shareUnavailable:
+                // The owner's pet was not shared after all, so nothing stopped.
+                if location.databaseScope == .ownerPrivate, !ownedSharedPets.contains(where: {
+                    $0.location == location
+                }) { continue }
                 unavailableNames.append(petName)
+                if let existing { await completionHistory.forget(petID: existing.pet.id) }
                 sharedPets.removeAll { $0.location == location }
                 if selectedSharedPetID == existing?.id {
                     selectedSharedPetID = nil
@@ -3168,6 +4157,7 @@ final class FamilySharingStore {
                 ? "“\(names)” is now view-only. Unsynced changes can no longer be submitted."
                 : "“\(names)”已变为仅查看，未上传的修改无法提交")
         }
+        guard !messages.isEmpty else { return }
         statusMessage = messages.joined(separator: L10n.usesEnglish ? "; " : "；")
     }
 
@@ -3255,9 +4245,37 @@ final class FamilySharingStore {
                    !values[index].payload.records.contains(where: { $0.id == record.id }) {
                     values[index].payload.records.append(record)
                 }
+            case .undoReminderCompletion:
+                values[index].payload = Self.applyingUndo(change, to: values[index].payload)
             }
         }
         return sorted(values)
+    }
+
+    /// Shows a queued undo on top of the family's copy, using the same check the
+    /// upload will make.
+    nonisolated static func applyingUndo(
+        _ change: FamilyPendingChange,
+        to payload: FamilyPetSharePayload
+    ) -> FamilyPetSharePayload {
+        guard let restored = change.reminder, let expected = change.baseReminder,
+              let index = payload.reminders.firstIndex(where: { $0.id == expected.id }) else { return payload }
+        let resolution = ReminderUndo.resolve(
+            server: payload.reminders[index],
+            expected: expected,
+            restored: restored,
+            seenRecord: change.healthRecord,
+            serverRecord: payload.records.first { $0.id == change.healthRecord?.id }
+        )
+        var payload = payload
+        switch resolution {
+        case .refused:
+            break
+        case .apply(let deletesRecord), .alreadyDone(let deletesRecord):
+            payload.reminders[index] = restored
+            if deletesRecord { payload.records.removeAll { $0.id == change.healthRecord?.id } }
+        }
+        return payload
     }
 
     private func sorted(_ pets: [FamilySharedPet]) -> [FamilySharedPet] {

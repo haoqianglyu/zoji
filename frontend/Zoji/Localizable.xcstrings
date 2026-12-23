@@ -1915,23 +1915,23 @@
         }
       }
     },
-    "可以添加和修改资料、记录及提醒" : {
+    "可以修改资料，并添加、修改和删除记录及提醒" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can add and edit profiles, records, and reminders"
+            "value" : "Can edit the profile, and add, edit, and delete records and reminders"
           }
         }
       }
     },
-    "可修改资料、记录、附件和提醒" : {
+    "可修改资料，并添加、修改和删除记录、附件和提醒" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can edit profiles, records, attachments, and reminders"
+            "value" : "Can edit the profile, and add, edit, and delete records, attachments, and reminders"
           }
         }
       }
@@ -2691,12 +2691,12 @@
         }
       }
     },
-    "对方可以修改宠物资料、生活与健康记录、附件和提醒。" : {
+    "对方可以修改宠物资料，并添加、修改和删除生活与健康记录、附件和提醒。" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "They can edit this pet’s profile, life and health records, attachments, and reminders."
+            "value" : "They can edit this pet’s profile, and add, edit, and delete life and health records, attachments, and reminders."
           }
         }
       }
@@ -4052,13 +4052,13 @@
         }
       }
     },
-    "提醒规则可以同步，但每台设备分别创建和管理本地通知。" : {
+    "提醒规则可以同步，但通知只在宠物主人的设备上创建。" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reminder rules can sync, but local notifications are created and managed separately on each device."
+            "value" : "Reminder rules can sync, but notifications are created only on the pet owner’s devices."
           }
         }
       }
@@ -5992,6 +5992,16 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
+            "value" : "Add reminders for feeding, fresh water, cage cleaning, or follow-up visits and Zoji will notify you on time."
+          }
+        }
+      }
+    },
+    "添加喂食、换水、笼舍清洁或复诊提醒。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
             "value" : "Add reminders for feeding, fresh water, cage cleaning, or follow-up visits."
           }
         }
@@ -7105,6 +7115,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keep at least one notification time."
+          }
+        }
+      }
+    },
+    "至少选择一个提前日期。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose at least one advance date."
           }
         }
       }
@@ -9007,6 +9027,601 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sage"
+          }
+        }
+      }
+    },
+    "undo.action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤回"
+          }
+        }
+      }
+    },
+    "undo.action.this" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo This Completion"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤回这次完成"
+          }
+        }
+      }
+    },
+    "undo.action.completion" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo Completion"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤回完成"
+          }
+        }
+      }
+    },
+    "undo.banner.completed %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成「%@」"
+          }
+        }
+      }
+    },
+    "undo.banner.completed.next %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done: %1$@ · Next %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成「%1$@」· 下次 %2$@"
+          }
+        }
+      }
+    },
+    "undo.banner.completed.spoken %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completed %@. Undo available."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成%@。可撤回"
+          }
+        }
+      }
+    },
+    "undo.banner.completed.next.spoken %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completed %1$@. Next %2$@. Undo available."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成%1$@，下次 %2$@。可撤回"
+          }
+        }
+      }
+    },
+    "undo.banner.undone %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undone. %1$@ is back to %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已撤回，「%1$@」回到 %2$@"
+          }
+        }
+      }
+    },
+    "undo.banner.undone.oneOff %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undone. %@ is back in your to-dos"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已撤回，「%@」回到待办"
+          }
+        }
+      }
+    },
+    "undo.status.today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done today"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今天已完成"
+          }
+        }
+      }
+    },
+    "undo.status.yesterday" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done yesterday"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "昨天已完成"
+          }
+        }
+      }
+    },
+    "undo.status.day %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@已完成"
+          }
+        }
+      }
+    },
+    "undo.status.next %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下次 %@"
+          }
+        }
+      }
+    },
+    "undo.list.separator" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ", "
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "，"
+          }
+        }
+      }
+    },
+    "undo.section.lastCompleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Completed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次完成"
+          }
+        }
+      }
+    },
+    "undo.record.source %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completed from reminder “%@”"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "由提醒「%@」完成"
+          }
+        }
+      }
+    },
+    "undo.record.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This record was edited"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这条记录后来改过"
+          }
+        }
+      }
+    },
+    "undo.record.message %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The record created when you completed “%@” has been changed since. What should happen to it?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成「%@」时自动生成的记录，后来被修改过（备注、照片或其他内容）。撤回时怎么处理它？"
+          }
+        }
+      }
+    },
+    "undo.record.keep" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep Record, Undo Reminder Only"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保留记录，只撤回提醒"
+          }
+        }
+      }
+    },
+    "undo.record.delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete Record Too"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连记录一起删除"
+          }
+        }
+      }
+    },
+    "undo.shared.notAllowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the device that completed it and the owner can undo this."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只有点完成的那台设备和拥有者可以撤回。"
+          }
+        }
+      }
+    },
+    "undo.banner.reminderChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not undone: a family member just changed this reminder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家人刚改过这条提醒，没有撤回"
+          }
+        }
+      }
+    },
+    "undo.banner.recordChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not undone: a family member just changed the record of this completion"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "家人刚改过完成时的那条记录，没有撤回"
+          }
+        }
+      }
+    },
+    "undo.date.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo This Completion"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撤回这次完成"
+          }
+        }
+      }
+    },
+    "undo.date.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This completion wasn’t made on this device. Please confirm when the reminder should be due."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这次完成不是在这台设备上记下的，请确认撤回后的提醒时间。"
+          }
+        }
+      }
+    },
+    "undo.date.unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original time couldn’t be found, so the completion day is filled in. Change it if needed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没找到原来的时间，先填了完成当天，请改成正确的日期。"
+          }
+        }
+      }
+    },
+    "undo.date.due" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Due"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提醒时间"
+          }
+        }
+      }
+    },
+    "undo.early.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not due yet. Complete now?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没到时间，现在就完成吗？"
+          }
+        }
+      }
+    },
+    "undo.early.confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Complete Now"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在完成"
+          }
+        }
+      }
+    },
+    "undo.early.message.repeating %@ %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” isn’t due until %2$@. Completing now logs a record for today and moves the next reminder to %3$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」%2$@才到期。现在完成会记一条今天的记录，下次提醒改到 %3$@。"
+          }
+        }
+      }
+    },
+    "undo.early.message.oneOff %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” isn’t due until %2$@. Completing now logs a record for today and ends this reminder."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」%2$@才到期。现在完成会记一条今天的记录，这条提醒随之结束。"
+          }
+        }
+      }
+    },
+    "undo.error.recordChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The record of this completion was just changed, so nothing was undone. Please try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成时的那条记录刚刚改过，没有撤回。请再试一次。"
+          }
+        }
+      }
+    },
+    "undo.banner.recordKept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminder undone. A family member just changed the record, so it was kept"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提醒已撤回。家人刚改过那条记录，记录保留了"
+          }
+        }
+      }
+    },
+    "undo.error.ambiguousRecord" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It isn’t clear which record this completion created, so nothing was undone. You can delete the extra record and set the reminder’s date yourself."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分不清哪条记录是这次完成留下的，所以没有撤回。可以在记录里删掉多出的那条，再改回提醒日期。"
+          }
+        }
+      }
+    },
+    "undo.error.noLongerLatest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This completion was already undone, or the reminder has been completed again since."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这次完成已经撤回过，或者之后又完成了一次。"
           }
         }
       }
