@@ -756,6 +756,11 @@ struct FamilyMissingEntries: Equatable {
     var leftSomethingOut = false
 }
 
+struct FamilyReminderCorrection: Sendable {
+    let before: ReminderItem
+    let completed: ReminderItem
+}
+
 actor FamilySharingLocalStore {
     static let shared = FamilySharingLocalStore()
 
@@ -1085,6 +1090,34 @@ actor FamilySharingLocalStore {
             try? noteDiscarded(recordID: recordID, for: completion.petID)
         }
         return true
+    }
+
+    /// A completion was counted from the family's version of the reminder. An
+    /// undo or a change of day already waiting behind it starts from there too.
+    func correctChanges(after completion: FamilyReminderCorrection, at location: FamilyShareLocation) throws {
+        try loadIfNeeded()
+        var isChanged = false
+        for (index, change) in pendingChanges.enumerated()
+        where change.location == location && change.entityID == completion.completed.id
+            && Date.isSameMoment(change.baseReminder?.lastCompletedAt, completion.completed.lastCompletedAt) {
+            switch change.kind {
+            case .undoReminderCompletion:
+                pendingChanges[index] = .undoCompletion(
+                    expecting: completion.completed, restoring: completion.before,
+                    deleting: change.healthRecord, at: location
+                )
+            case .moveReminderCompletion:
+                guard let day = change.reminder?.lastCompletedAt else { continue }
+                pendingChanges[index] = .moveCompletion(
+                    expecting: completion.completed,
+                    to: ReminderCompletionRule.complete(completion.before, at: day).reminder,
+                    seen: change.baseHealthRecord, moved: change.healthRecord, at: location
+                )
+            default: continue
+            }
+            isChanged = true
+        }
+        if isChanged { try persistPendingChanges() }
     }
 
     func beginFetch() {
@@ -2812,6 +2845,14 @@ actor FamilySharingService {
                     saving = [cloudReminder, cloudHealth]
                 }
                 try await saveRecords(saving, deleting: [], in: database, keepingConflicts: false)
+                if step == .completeAgain {
+                    await ReminderCompletionHistory.shared.correct(
+                        recordID: completionRecord.id, before: serverReminder, completed: mergedReminder
+                    )
+                    try? await FamilySharingLocalStore.shared.correctChanges(
+                        after: FamilyReminderCorrection(before: serverReminder, completed: mergedReminder), at: location
+                    )
+                }
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
                 continue

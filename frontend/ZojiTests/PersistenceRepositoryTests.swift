@@ -1514,10 +1514,48 @@ final class FamilyPetSharePayloadTests: XCTestCase {
             step(reminder(due: 3, done: -30, every: 30), base: reminder(due: 29, done: -1, every: 30)), .completeAgain
         )
         // Both did today's: one of them counts.
-        XCTAssertEqual(step(reminder(due: 1, done: 0), base: seen), .completedByOthers)
+        var theirs = reminder(due: 1, done: 0)
+        theirs.lastCompletedAt = today.addingTimeInterval(-3_600)
+        XCTAssertEqual(step(theirs, base: seen), .completedByOthers)
         XCTAssertEqual(
             step(reminder(due: 29, done: -1, every: 30), base: reminder(due: -1, done: nil, every: 30)), .completedByOthers
         )
+    }
+
+    /// Undoing it leads back to what the family had, not to what was seen here.
+    func testUndoAfterCountingFromTheFamilysVersion() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let now = Date.completionTime(), id = UUID()
+        func reminder(due: Double, done: Double?) -> ReminderItem {
+            ReminderItem(
+                id: id, petID: id, title: "洗澡", kind: .bathGrooming, dueAt: now.addingTimeInterval(due * 86_400),
+                scheduleType: .intervalDays, intervalValue: 7, advanceDays: [0],
+                lastCompletedAt: done.map { now.addingTimeInterval($0 * 86_400) }
+            )
+        }
+        let seen = reminder(due: 6, done: -1), server = reminder(due: -1, done: nil)
+        let here = ReminderCompletionRule.complete(seen, at: now)
+        let there = ReminderCompletionRule.complete(server, at: now, recordID: here.record.id).reminder
+        let history = ReminderCompletionHistory(directory: directory)
+        await history.remember(ReminderCompletionSnapshot(before: seen, completed: here.reminder, record: here.record))
+        await history.correct(recordID: here.record.id, before: server, completed: there)
+        let snapshot = await history.snapshot(reminderID: id)
+        let plan = try XCTUnwrap(ReminderUndoPlan(
+            reminder: there, records: [here.record], reminders: [there], snapshot: snapshot
+        ))
+        XCTAssertEqual(ReminderUndo.restoring(there, completed: plan.completed, before: plan.before), server)
+
+        let location = FamilyShareLocation(zoneName: "z", zoneOwnerName: "o", databaseScope: .shared)
+        let queue = FamilySharingLocalStore(directory: directory)
+        try await queue.enqueue(.undoCompletion(
+            expecting: here.reminder, restoring: seen, deleting: here.record, at: location
+        ))
+        try await queue.correctChanges(after: FamilyReminderCorrection(before: server, completed: there), at: location)
+        let changes = try await queue.allPendingChanges()
+        XCTAssertEqual(changes.map(\.reminder), [server])
+        XCTAssertEqual(changes.map(\.baseReminder), [there])
+        XCTAssertEqual(changes[0].healthRecord?.id, here.record.id)
     }
 
     func testOwnersPhotosThatNoLongerFitAreLeftOutOfTheUpload() {

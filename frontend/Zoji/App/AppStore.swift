@@ -1158,9 +1158,10 @@ final class AppStore {
                 reminder, replacing: originalReminder, record: completionRecord, at: location
             ))
         }
+        // First, because an upload may correct what is remembered.
+        await completionHistory.remember(snapshot)
         let known = try? await FamilySharingLocalStore.shared.ownedLocation(for: originalReminder.petID)
         if let known { await enqueue(at: known) }
-        await completionHistory.remember(snapshot)
         await scheduleNotifications(requestingAuthorization: false)
         // Looked up online, which must not hold up the notifications.
         if known == nil,
