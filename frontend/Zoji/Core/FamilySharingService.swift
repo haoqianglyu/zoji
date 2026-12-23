@@ -1497,8 +1497,13 @@ actor FamilySharingService {
 
     func fetchOwnedSharedPets(
         petNames: [UUID: String]
-    ) async throws -> (pets: [FamilySharedPet], zoneStates: [UUID: FamilyOwnedZoneState]) {
+    ) async throws -> (
+        pets: [FamilySharedPet],
+        zoneStates: [UUID: FamilyOwnedZoneState],
+        unmigratedPetIDs: Set<UUID>
+    ) {
         var pets: [FamilySharedPet] = []
+        var unmigratedPetIDs = Set<UUID>()
         var zoneStates: [UUID: FamilyOwnedZoneState] = [:]
         var registrations: [UUID: FamilyShareLocation] = [:]
         var successfullyCheckedIDs = Set<UUID>()
@@ -1527,6 +1532,8 @@ actor FamilySharingService {
                 databaseScope: .ownerPrivate
             )
             registrations[petID] = location
+            let isMigrated = (share[RecordSchema.contentReady] as? Int64) == 1
+            if !isMigrated { unmigratedPetIDs.insert(petID) }
             // Read first: a weight uploaded during the fetch may be missing from it.
             let previous = try? await FamilySharingLocalStore.shared.zoneCheckpoint(for: petID)
             let zone = try await fetchZone(zoneID: zoneID, in: privateDatabase)
@@ -1536,7 +1543,7 @@ actor FamilySharingService {
                 records: zone.records,
                 // The snapshot from the day of sharing would bring back entries
                 // deleted since, once the last structured one is gone.
-                usesLegacyEntries: (share[RecordSchema.contentReady] as? Int64) != 1
+                usesLegacyEntries: !isMigrated
             ) else { continue }
             pets.append(pet)
 
@@ -1557,7 +1564,7 @@ actor FamilySharingService {
             registrations,
             checkedPetIDs: successfullyCheckedIDs
         )
-        return (pets, zoneStates)
+        return (pets, zoneStates, unmigratedPetIDs)
     }
 
     func fetchPet(location: FamilyShareLocation) async throws -> FamilySharedPet? {
@@ -3029,7 +3036,10 @@ final class FamilySharingStore {
         }
     }
 
-    func refresh(privatePayloads: [FamilyPetSharePayload]) async {
+    func refresh(
+        privatePets: [Pet],
+        loadPayload: @escaping @Sendable (Pet) async throws -> FamilyPetSharePayload
+    ) async {
         // App Store screenshot fixtures are intentionally in-memory and must not
         // be replaced by the developer account's live CloudKit state.
         guard !PersistenceController.isMarketingDemo else { return }
@@ -3039,14 +3049,17 @@ final class FamilySharingStore {
         }
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            await self.performRefresh(privatePayloads: privatePayloads)
+            await self.performRefresh(privatePets: privatePets, loadPayload: loadPayload)
         }
         refreshTask = task
         await task.value
         refreshTask = nil
     }
 
-    private func performRefresh(privatePayloads: [FamilyPetSharePayload]) async {
+    private func performRefresh(
+        privatePets: [Pet],
+        loadPayload: @escaping @Sendable (Pet) async throws -> FamilyPetSharePayload
+    ) async {
         guard PersistenceController.isCloudKitConfigured else { return }
         isRefreshing = true
         defer { isRefreshing = false }
@@ -3061,7 +3074,7 @@ final class FamilySharingStore {
         }
         async let ownedResult = asyncResult {
             try await FamilySharingService.shared.fetchOwnedSharedPets(
-                petNames: Dictionary(privatePayloads.map { ($0.pet.id, $0.pet.name) }, uniquingKeysWith: { $1 })
+                petNames: Dictionary(privatePets.map { ($0.id, $0.name) }, uniquingKeysWith: { $1 })
             )
         }
         let (receivedOutcome, ownedOutcome) = await (receivedResult, ownedResult)
@@ -3075,7 +3088,7 @@ final class FamilySharingStore {
                !sharedPets.contains(where: { $0.id == selectedSharedPetID }) {
                 self.selectedSharedPetID = nil
             }
-            if privatePayloads.isEmpty, selectedSharedPetID == nil {
+            if privatePets.isEmpty, selectedSharedPetID == nil {
                 selectedSharedPetID = sharedPets.first?.id
             }
         case .failure(let error):
@@ -3092,8 +3105,18 @@ final class FamilySharingStore {
             // Legacy snapshot migration is maintenance work. It must not block
             // the visible sharing-state check with another full CloudKit pass.
             ownedShareMigrationTask?.cancel()
-            ownedShareMigrationTask = Task {
-                await FamilySharingService.shared.refreshOwnedShares(payloads: privatePayloads)
+            // An old snapshot must not replace local edits that the migration is
+            // about to upload, so these pets are applied from the next refresh
+            // on. Only their attachments are read here.
+            for petID in owned.unmigratedPetIDs { ownedZoneStates.removeValue(forKey: petID) }
+            var unmigratedPayloads: [FamilyPetSharePayload] = []
+            for pet in privatePets where owned.unmigratedPetIDs.contains(pet.id) {
+                if let payload = try? await loadPayload(pet) { unmigratedPayloads.append(payload) }
+            }
+            if !unmigratedPayloads.isEmpty {
+                ownedShareMigrationTask = Task { [unmigratedPayloads] in
+                    await FamilySharingService.shared.refreshOwnedShares(payloads: unmigratedPayloads)
+                }
             }
         case .failure(let error):
             refreshErrors.append(L10n.usesEnglish

@@ -173,12 +173,13 @@ final class AppStore {
         )
     }
 
-    func familySharePayloads() async throws -> [FamilyPetSharePayload] {
-        var payloads: [FamilyPetSharePayload] = []
-        for pet in pets {
-            payloads.append(try await familySharePayload(for: pet))
+    /// Refreshing needs only the pets. Reading all attachments of every pet
+    /// here made each launch slower with every photo.
+    func refreshFamily(_ familyStore: FamilySharingStore) async {
+        await familyStore.refresh(privatePets: pets) { [weak self] pet in
+            guard let self else { throw CancellationError() }
+            return try await self.familySharePayload(for: pet)
         }
-        return payloads
     }
 
     func importBackupArchive(_ archive: ZojiBackupArchive) async throws {
@@ -412,14 +413,7 @@ final class AppStore {
         guard !PersistenceController.isMarketingDemo else { return }
         guard PersistenceController.isCloudKitConfigured else { return }
 
-        let payloads: [FamilyPetSharePayload]
-        do {
-            payloads = try await familySharePayloads()
-        } catch {
-            recordPersistenceMessage = String(localized: "读取共享附件失败：\(error.localizedDescription)", locale: L10n.locale)
-            return
-        }
-        await familyStore.refresh(privatePayloads: payloads)
+        await refreshFamily(familyStore)
 
         for (payload, zone) in familyStore.takeFetchedOwnedPets() {
             do {
