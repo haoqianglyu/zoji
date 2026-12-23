@@ -230,24 +230,7 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertTrue(again.recordWasEdited)
     }
 
-    func testRecordsOfTheSameSecondAreToldApart() throws {
-        let completedAt = days(-1)
-        let reminder = makeReminder(due: days(29), lastCompletedAt: completedAt)
-        var other = completionRecord(at: completedAt)
-        other.title = "体外驱虫"
-        other.kind = .externalDeworming
-        let own = completionRecord(at: completedAt)
-        var otherReminder = makeReminder(due: days(29), lastCompletedAt: completedAt)
-        otherReminder.title = other.title
-        otherReminder.kind = other.kind
-        let plan = try XCTUnwrap(ReminderUndoPlan(
-            reminder: reminder, records: [other, own], reminders: [reminder, otherReminder], snapshot: nil
-        ))
-        XCTAssertEqual(plan.record?.id, own.id)
-        XCTAssertFalse(plan.recordWasEdited)
-    }
-
-    func testUnexplainedRecordsOfTheSameSecondRefuseTheUndo() throws {
+    func testAnythingElseInTheSameSecondRefusesTheUndo() throws {
         let completedAt = days(-1)
         func plan(_ records: [HealthRecord], others: [ReminderItem] = []) throws -> ReminderUndoPlan {
             let reminder = makeReminder(due: days(29), lastCompletedAt: completedAt)
@@ -263,6 +246,11 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertTrue(try plan([renamed]).recordIsAmbiguous)
         let twin = makeReminder(due: days(29), lastCompletedAt: completedAt)
         XCTAssertTrue(try plan([completionRecord(at: completedAt)], others: [twin]).recordIsAmbiguous)
+        // Even with another name: records and reminders can be renamed.
+        var other = twin
+        other.title = "体外驱虫"
+        XCTAssertTrue(try plan([completionRecord(at: completedAt)], others: [other]).recordIsAmbiguous)
+        XCTAssertFalse(try plan([completionRecord(at: completedAt)]).recordIsAmbiguous)
         // The record was deleted before: only the reminder is restored.
         let gone = try plan([])
         XCTAssertNil(gone.record)
@@ -279,6 +267,9 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertNil(ReminderUndo.reminder(completedBy: other, in: [reminder], snapshot: nil))
         let twin = makeReminder(due: days(29), lastCompletedAt: completedAt)
         XCTAssertNil(ReminderUndo.reminder(completedBy: own, in: [reminder, twin], snapshot: nil))
+        var renamedTwin = twin
+        renamedTwin.title = "体外驱虫"
+        XCTAssertNil(ReminderUndo.reminder(completedBy: own, in: [reminder, renamedTwin], snapshot: nil))
     }
 
     func testTwoMatchingRecordsRefuseTheUndo() async throws {

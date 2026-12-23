@@ -149,22 +149,18 @@ struct ReminderUndoPlan: Hashable, Sendable {
             recordIsAmbiguous = false
         } else {
             completed = reminder
-            // Two reminders can be completed in the same second. The record is
-            // only trusted if it matches this one by name and every other record
-            // of that second is accounted for by the reminder it came from.
+            // Names can be edited, so they do not prove which completion wrote a
+            // record. It is only trusted if nothing else happened to this pet in
+            // the same second and it still has the reminder's name.
             let candidates = petRecords.filter { Date.isSameMoment($0.occurredAt, completedAt) }
-            let matches = candidates.filter { $0.matches(reminder) }
-            let others = reminders.filter {
+            let isAlone = !reminders.contains {
                 $0.id != reminder.id && $0.petID == reminder.petID
                     && Date.isSameMoment($0.lastCompletedAt, completedAt)
             }
-            let isEveryOtherExplained = candidates.allSatisfy { record in
-                record.matches(reminder) || others.contains { record.matches($0) }
-            }
-            record = matches.count == 1 ? matches[0] : nil
+            recordIsAmbiguous = !isAlone || candidates.count > 1
+                || candidates.contains { !$0.matches(reminder) }
+            record = recordIsAmbiguous ? nil : candidates.first
             recordWasEdited = record.map { !$0.isUntouchedReminderCompletion } ?? false
-            recordIsAmbiguous = matches.count > 1 || !isEveryOtherExplained
-                || others.contains { $0.kind == reminder.kind && $0.title == reminder.title }
             (before, dateSource) = Self.reconstruct(
                 reminder,
                 completedAt: completedAt,
@@ -316,11 +312,12 @@ enum ReminderUndo {
            let reminder = reminders.first(where: { $0.id == snapshot.before.id }) {
             return Date.isSameMoment(reminder.lastCompletedAt, snapshot.completed.lastCompletedAt) ? reminder : nil
         }
-        let matches = reminders.filter {
-            $0.petID == record.petID && $0.lastCompletedAt != nil && record.matches($0)
+        let completedThen = reminders.filter {
+            $0.petID == record.petID && $0.lastCompletedAt != nil
                 && Date.isSameMoment($0.lastCompletedAt, record.occurredAt)
         }
-        return matches.count == 1 ? matches[0] : nil
+        guard completedThen.count == 1, record.matches(completedThen[0]) else { return nil }
+        return completedThen[0]
     }
 }
 
