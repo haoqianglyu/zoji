@@ -1955,7 +1955,7 @@ struct ReminderEditorView: View {
         guard let current = live.first(where: { $0.id == reminder.id }), current.dueAt != reminder.dueAt else {
             return dueAt
         }
-        return current.dueAt
+        return max(current.dueAt, Calendar.current.startOfDay(for: Date()))
     }
 
     private func save() {

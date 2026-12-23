@@ -576,7 +576,11 @@ actor FamilySharingLocalStore {
             // or undo instead of being folded into an edit made before it.
             pendingChanges.append(change)
         } else {
-            pendingChanges.removeAll { $0.coalescingKey == change.coalescingKey }
+            // Edits that a queued completion or undo builds on stay in front of
+            // it, or that undo would find a state it does not expect.
+            pendingChanges.removeAll {
+                $0.coalescingKey == change.coalescingKey && !hasCompletionOrUndo(of: change, after: $0)
+            }
             pendingChanges.append(change)
         }
         try persistPendingChanges()
@@ -585,7 +589,7 @@ actor FamilySharingLocalStore {
     /// Completions and undos check the state they were made against, so edits
     /// to the same reminder must keep their place around them.
     private func hasCompletionOrUndo(of change: FamilyPendingChange, after earlier: FamilyPendingChange) -> Bool {
-        guard change.kind == .saveReminder,
+        guard change.kind == .saveReminder || change.kind == .deleteReminder,
               let index = pendingChanges.firstIndex(where: { $0.id == earlier.id }) else { return false }
         return pendingChanges[index...].contains {
             ($0.kind == .completeReminder || $0.kind == .undoReminderCompletion)
@@ -2131,7 +2135,7 @@ actor FamilySharingService {
             // Someone else already completed the cycle while this device was
             // offline. Their single completion wins; the next refresh removes
             // this device's optimistic duplicate record.
-            if serverReminder.lastCompletedAt != baseReminder.lastCompletedAt {
+            if !Date.isSameMoment(serverReminder.lastCompletedAt, baseReminder.lastCompletedAt) {
                 return
             }
 
@@ -3285,8 +3289,9 @@ final class FamilySharingStore {
         await completionHistory.completionDates()
     }
 
-    /// - Returns: `nil` unless this device made the completion. A shared record
-    ///   does not say who created it, so the snapshot is the only proof.
+    /// - Returns: `nil` unless this device made the completion. Keeping it to
+    ///   the device that was tapped is deliberate: it needs no guess about the
+    ///   date and no lookup of who created the record.
     func reminderUndoPlan(for reminderID: UUID, in sharedPet: FamilySharedPet) async -> ReminderUndoPlan? {
         guard let snapshot = await completionHistory.snapshot(reminderID: reminderID),
               let livePet = try? liveEditablePet(sharedPet),

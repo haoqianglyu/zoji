@@ -424,6 +424,40 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertTrue(server.records.isEmpty)
     }
 
+    func testDeletingAfterAnUndoKeepsTheEditsItBuildsOn() async throws {
+        let family = makeFamilyCompletion()
+        let queue = FamilySharingLocalStore(directory: directory)
+        var renamed = family.completed
+        renamed.title = "一"
+        var restored = family.before
+        restored.title = "一"
+        try await queue.enqueue(completion(family))
+        try await queue.enqueue(.save(renamed, replacing: family.completed, at: location))
+        try await queue.enqueue(.undoCompletion(
+            expecting: renamed, restoring: restored, deleting: family.record, at: location
+        ))
+        try await queue.enqueue(.delete(restored, at: location))
+        let kinds = try await queue.allPendingChanges().map(\.kind)
+        XCTAssertEqual(kinds, [.completeReminder, .saveReminder, .undoReminderCompletion, .deleteReminder])
+
+        // Without a completion in between, a delete still replaces the edit.
+        let other = makeReminder(due: days(3))
+        try await queue.enqueue(.save(other, at: location))
+        try await queue.enqueue(.delete(other, at: location))
+        let last = try await queue.allPendingChanges().filter { $0.entityID == other.id }.map(\.kind)
+        XCTAssertEqual(last, [.deleteReminder])
+    }
+
+    /// The reminder was restored but deleting the record failed; the retry only
+    /// has the record left to remove.
+    func testRetryAfterRestoringOnlyTheReminderFinishesTheUndo() {
+        let family = makeFamilyCompletion()
+        var server = FamilyCopy(reminder: family.before, records: [family.record])
+        XCTAssertNil(server.receive(undo(family)))
+        XCTAssertEqual(server.reminder, family.before)
+        XCTAssertTrue(server.records.isEmpty)
+    }
+
     /// The family's copy keeps whole seconds only. A completion must still be
     /// recognised after going there and back.
     func testUndoStillMatchesAfterTheSharedFormatDropsFractions() async throws {
