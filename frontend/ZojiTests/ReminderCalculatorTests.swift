@@ -201,6 +201,33 @@ final class ReminderCalculatorTests: XCTestCase {
     }
 }
 
+final class EnglishTextTests: XCTestCase {
+    func testMessagesThatUsedToStayChineseHaveEnglishTexts() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "en", ofType: "lproj"))
+        let english = try XCTUnwrap(Bundle(path: path))
+        for key in [
+            "完整备份已导出。", "导出失败：%@", "无法选择备份：%@", "恢复失败：%@",
+            "已合并恢复 %lld 只宠物、%lld 条记录和 %lld 个提醒。", "计划已创建", "无法创建计划",
+            "收藏常去的医院后，会在这里快速找到。", "移动地图或更换关键词后重新搜索。",
+            "另有 %lld 个文件超出 9 个附件上限。", "%@的宠物档案", "邀请待接受", "已离开的家庭成员",
+            "家庭成员（一位）", "病例图片.jpg", "病例附件.pdf",
+        ] {
+            let text = english.localizedString(forKey: key, value: nil, table: nil)
+            XCTAssertNil(text.range(of: "\\p{Han}", options: .regularExpression), "\(key) → \(text)")
+        }
+    }
+
+    func testOnlyDefaultAttachmentNamesAreTranslated() {
+        XCTAssertEqual(
+            HealthRecordAttachment(data: Data(), originalName: "报告 100%.pdf").displayName,
+            "报告 100%.pdf"
+        )
+        let photo = HealthRecordAttachment(data: Data())
+        XCTAssertEqual(photo.originalName, "病例图片.jpg")
+        XCTAssertEqual(photo.displayName, L10n.dynamic("病例图片.jpg"))
+    }
+}
+
 final class AppAppearanceTests: XCTestCase {
     func testAppearanceMapsToExpectedColorScheme() {
         XCTAssertNil(AppAppearance.system.colorScheme)

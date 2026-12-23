@@ -1486,7 +1486,7 @@ struct HealthRecordEditorView: View {
                                     .resizable()
                                     .scaledToFill()
                             } else {
-                                attachmentFallback(symbol: "doc.richtext", title: attachment.originalName)
+                                attachmentFallback(symbol: "doc.richtext", title: attachment.displayName)
                             }
                         }
                         .buttonStyle(.plain)
@@ -1928,7 +1928,7 @@ struct HealthRecordEditorView: View {
 
                 let omittedCount = max(0, urls.count - selectedURLs.count)
                 if omittedCount > 0 {
-                    failureReasons.append("另有 \(omittedCount) 个文件超出 9 个附件上限。")
+                    failureReasons.append(L10n.string("另有 \(omittedCount) 个文件超出 9 个附件上限。"))
                 }
 
                 attachments.append(contentsOf: accepted)
@@ -2550,8 +2550,8 @@ struct HealthRecordDetailView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(
             attachment.kind == .pdf
-                ? "查看 PDF \(attachment.originalName)"
-                : "放大查看 \(attachment.originalName)"
+                ? "查看 PDF \(attachment.displayName)"
+                : "放大查看 \(attachment.displayName)"
         )
     }
 }
@@ -2728,7 +2728,7 @@ struct HealthRecordAttachmentGallery: View {
             .safeAreaInset(edge: .bottom) {
                 if !attachments.isEmpty {
                     VStack(spacing: 4) {
-                        Text(attachments[selectedIndex].originalName)
+                        Text(attachments[selectedIndex].displayName)
                             .font(.footnote.weight(.semibold))
                             .lineLimit(1)
                         Text(HealthRecordAttachmentPolicy.formattedByteCount(attachments[selectedIndex].data.count))
@@ -2773,7 +2773,7 @@ private struct HealthRecordPDFPreview: View {
         NavigationStack {
             PDFKitDocumentView(data: attachment.data)
                 .background(theme.background)
-                .navigationTitle(attachment.originalName)
+                .navigationTitle(attachment.displayName)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -2798,7 +2798,7 @@ private struct HealthRecordImagePreview: View {
                 }
             }
             .background(Color.black)
-            .navigationTitle(attachment.originalName)
+            .navigationTitle(attachment.displayName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbarBackground(Color.black, for: .navigationBar)
