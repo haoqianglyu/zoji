@@ -8,6 +8,7 @@ final class QuickLogTests: XCTestCase {
     private let calendar = Calendar.current
 
     func testEveryKindTheFullFormOffersCanBeQuickLogged() {
+        for kind in RecordKind.allCases { XCTAssertFalse(kind.suggestedTitle.isEmpty) }
         for species in PetSpecies.allCases {
             let offered = QuickLogKind.all(for: species).compactMap { kind -> RecordKind? in
                 if case .record(let kind) = kind, kind != .life { kind } else { nil }
@@ -80,7 +81,11 @@ final class QuickLogTests: XCTestCase {
         form.select(.record(.cageCleaning))
         XCTAssertTrue(form.details.contains(.cost))
         form.remove(.cost)
-        XCTAssertEqual(form.costAmount, "")
+        XCTAssertEqual(form.draft(for: .cageCleaning).costAmount, "")
+        // Added again, it still has what was typed.
+        form.add(.cost)
+        XCTAssertEqual(form.draft(for: .cageCleaning).costAmount, "85")
+        form.remove(.cost)
         XCTAssertTrue(form.addableDetails.contains(.cost))
 
         let moment = QuickLogForm(pet: local(.cat), kind: .photo)
@@ -103,7 +108,6 @@ final class QuickLogTests: XCTestCase {
         XCTAssertTrue(form.leavesSomethingBehind)
         form.remove(.cost)
         XCTAssertFalse(form.leavesSomethingBehind)
-        XCTAssertFalse(form.hasContent)
         form.providerName = "海边"
         XCTAssertEqual(form.draft(for: .life).providerName, "海边")
     }

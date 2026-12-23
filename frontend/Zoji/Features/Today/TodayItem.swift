@@ -90,19 +90,18 @@ struct TodayItem: Identifiable {
                 ? L10n.string("每天") : L10n.string("今天")
             return "\(day) · \(Self.time(dueAt))"
         case 1:
-            return "\(L10n.string("明天")) · \(ReminderText.day(dueAt, now: now))"
+            return "\(L10n.string("明天"))\u{00A0}· \(ReminderText.dayAndTime(dueAt, now: now))"
         default:
-            return String(localized: "\(days) 天后", locale: L10n.locale) + " · \(ReminderText.day(dueAt, now: now))"
+            return String(localized: "\(days) 天后", locale: L10n.locale) + "\u{00A0}· \(ReminderText.dayAndTime(dueAt, now: now))"
         }
     }
 
-    /// "09:00 · 每 30 天"; for something done, when it is due next.
-    func schedule() -> String {
-        let when = isDone
-            ? ReminderText.next(reminder)
-            : Self.time(dueAt)
-        let repeats = reminder.scheduleType == .oneOff ? nil : ReminderRepeatOption.displayName(for: reminder)
-        return [when, repeats].compactMap { $0 }.joined(separator: " · ")
+    /// "每 30 天"; `nil` when the status already says it, or it does not repeat.
+    func repeats(now: Date = Date(), calendar: Calendar = .current) -> String? {
+        guard reminder.scheduleType != .oneOff else { return nil }
+        let isDailyToday = reminder.scheduleType == .intervalDays && reminder.intervalValue == 1
+            && calendar.isDate(dueAt, inSameDayAs: now)
+        return isDailyToday ? nil : ReminderRepeatOption.displayName(for: reminder)
     }
 
     private static func time(_ date: Date) -> String {
@@ -113,7 +112,7 @@ struct TodayItem: Identifiable {
         [
             L10n.dynamic(reminder.title), pet.pet.name,
             isDone ? nil : L10n.string("未完成"),
-            status(now: now), schedule(),
+            status(now: now), isDone ? ReminderText.next(reminder) : repeats(now: now),
             pet.canEdit ? nil : L10n.string("仅查看")
         ]
         .compactMap { $0 }

@@ -68,7 +68,12 @@ struct DailyCareRow: View {
 
     private var summary: String {
         var names: [String] = []
-        for record in records.reversed() {
+        // Always in the same order, whichever was ticked off first.
+        let order = RecordKind.birdCareCases
+        for record in records.sorted(by: {
+            (order.firstIndex(of: $0.kind) ?? order.count, $0.occurredAt)
+                < (order.firstIndex(of: $1.kind) ?? order.count, $1.occurredAt)
+        }) {
             let name = L10n.dynamic(record.title)
             if !names.contains(name) { names.append(name) }
         }

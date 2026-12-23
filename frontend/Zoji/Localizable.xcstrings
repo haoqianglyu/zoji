@@ -318,36 +318,6 @@
     "0" : {
 
     },
-    "1年" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1Y"
-          }
-        }
-      }
-    },
-    "1月" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1M"
-          }
-        }
-      }
-    },
-    "3月" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "3M"
-          }
-        }
-      }
-    },
     "7 天内 %lld" : {
       "localizations" : {
         "en" : {
@@ -5673,7 +5643,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Every 3 Months"
+            "value" : "Every 3 months"
           }
         }
       }
@@ -5683,7 +5653,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Every 30 Days"
+            "value" : "Every 30 days"
           }
         }
       }
@@ -9994,21 +9964,9 @@
     "%lld 次" : {
       "localizations" : {
         "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld time"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld times"
-                }
-              }
-            }
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld"
           }
         }
       }
@@ -10557,16 +10515,6 @@
         }
       }
     },
-    "看今天要为宠物做的事，点一下勾掉。打开爪记后记入记录，家人才会看到。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "See today’s pet care and check things off. They are saved, and family sees them, once you open Zoji."
-          }
-        }
-      }
-    },
     "勾掉今天要做的事" : {
       "localizations" : {
         "en" : {
@@ -10623,6 +10571,316 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This kind has no place for some of what you filled in. To keep it, choose another kind and save that first."
+          }
+        }
+      }
+    },
+    "vet.vaccines" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaccines"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "疫苗"
+          }
+        }
+      }
+    },
+    "quicklog.photo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "照片"
+          }
+        }
+      }
+    },
+    "tab.hospitals" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vets"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "医院"
+          }
+        }
+      }
+    },
+    "金额" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amount"
+          }
+        }
+      }
+    },
+    "添加照片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Photos"
+          }
+        }
+      }
+    },
+    "选照片" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Photos"
+          }
+        }
+      }
+    },
+    "1 个月" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1M"
+          }
+        }
+      }
+    },
+    "3 个月" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3M"
+          }
+        }
+      }
+    },
+    "1 年" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1Y"
+          }
+        }
+      }
+    },
+    "看今天要为宠物做的事，点一下勾掉。下次打开爪记时才记入记录、同步给家人。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See today’s pet care and check things off. Checks are saved and shared with family the next time you open Zoji."
+          }
+        }
+      }
+    },
+    "在小组件上勾掉的事，打开爪记之前通知可能还会响一次。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Things checked off in the widget may still send one more notification until you open Zoji."
+          }
+        }
+      }
+    },
+    "%@和%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ and %@"
+          }
+        }
+      }
+    },
+    "%lld 只共享宠物" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld shared pet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld shared pets"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@的提醒，你这边也会响了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ll now get %@’s reminders"
+          }
+        }
+      }
+    },
+    "要在%@该照顾时提醒你吗？" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get reminders for %@?"
+          }
+        }
+      }
+    },
+    "%@的提醒现在可以通知你" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@’s reminders can now notify you"
+          }
+        }
+      }
+    },
+    "到点时这台设备会通知你。不想收，可以在共享详情里关掉。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device will notify you when care is due. You can turn this off in sharing details."
+          }
+        }
+      }
+    },
+    "允许通知后，%@的提醒到点时这台设备也会响。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow notifications and this device will alert you when %@’s care is due."
+          }
+        }
+      }
+    },
+    "这台设备关了爪记的通知。想收的话，去系统设置里打开。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications for Zoji are off on this device. Turn them on in Settings to get them."
+          }
+        }
+      }
+    },
+    "去看看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View Settings"
+          }
+        }
+      }
+    },
+    "允许通知" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow Notifications"
+          }
+        }
+      }
+    },
+    "暂不" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        }
+      }
+    },
+    "去设置" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        }
+      }
+    },
+    "不用了" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Thanks"
+          }
+        }
+      }
+    },
+    "提醒也通知我" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notify Me Too"
+          }
+        }
+      }
+    },
+    "这台设备关了爪记的通知" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications for Zoji are off on this device"
+          }
+        }
+      }
+    },
+    "%@的提醒到点时，这台设备会收到通知。只对这台设备生效，不影响其他家人。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device gets a notification when %@’s care is due. Applies to this device only and doesn’t affect other family members."
+          }
+        }
+      }
+    },
+    "%@的提醒到点时，这台设备会收到通知，但不能在通知上打勾。只对这台设备生效。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device gets a notification when %@’s care is due, but you can’t check it off from the notification. Applies to this device only."
           }
         }
       }

@@ -11,19 +11,38 @@ struct TodayWidgetSync {
 
     static let kind = "ZojiTodayWidget"
 
+    private static var lastRun: Task<Set<UUID>, Never>?
+
     /// Records every circle ticked on the widget, dated to when it was tapped.
     /// One that has been taken care of in the meantime is simply dropped.
-    func completePendingChecks() async {
-        guard let files else { return }
-        let completion = RemoteReminderCompletion(store: store, familyStore: familyStore)
-        for check in files.pending() {
-            let tappedAt = Date(timeIntervalSinceReferenceDate: check.tappedAt.timeIntervalSinceReferenceDate.rounded(.down))
-            let outcome = await completion.complete(
-                reminderID: check.reminderID, dueAt: check.dueAt, at: min(tappedAt, .completionTime())
-            )
-            // One that failed to save stays ticked and is tried again next time.
-            if outcome != .failed { files.remove(check) }
+    ///
+    /// One run at a time: a second one could take a completion that is still
+    /// being stored for a finished one and drop its tick.
+    ///
+    /// - Returns: the reminders that were completed.
+    @discardableResult
+    func completePendingChecks() async -> Set<UUID> {
+        guard let files else { return [] }
+        let previous = Self.lastRun
+        let run = Task { @MainActor in
+            _ = await previous?.value
+            let completion = RemoteReminderCompletion(store: store, familyStore: familyStore)
+            var completed: Set<UUID> = []
+            for check in files.pending() {
+                let tappedAt = Date(
+                    timeIntervalSinceReferenceDate: check.tappedAt.timeIntervalSinceReferenceDate.rounded(.down)
+                )
+                let outcome = await completion.complete(
+                    reminderID: check.reminderID, dueAt: check.dueAt, at: min(tappedAt, .completionTime())
+                )
+                if outcome == .completed { completed.insert(check.reminderID) }
+                // One that failed to save stays ticked and is tried again next time.
+                if outcome != .failed { files.remove(check) }
+            }
+            return completed
         }
+        Self.lastRun = run
+        return await run.value
     }
 
     /// Everything at once, for the end of work done off screen.
@@ -34,11 +53,11 @@ struct TodayWidgetSync {
     }
 
     func writeChecklist(now: Date = Date()) async {
-        guard let files, store.hasLoadedEverything || !store.pets.isEmpty else { return }
+        guard let files, store.isLoaded else { return }
         let checklist = Self.checklist(
             for: store.selectablePets(using: familyStore),
             snapshots: await ReminderCompletionHistory.shared.all()
-                .merging(store.recentCompletions) { _, latest in latest },
+                .merging(store.recentCompletions(with: familyStore)) { _, latest in latest },
             theme: UserDefaults.standard.string(forKey: AppColorTheme.storageKey) ?? AppColorTheme.warm.rawValue,
             now: now
         )
@@ -109,7 +128,7 @@ private struct TodayWidgetSyncing: ViewModifier {
                 try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled else { return }
                 let sync = TodayWidgetSync(store: store, familyStore: familyStore)
-                if store.hasLoadedEverything { await sync.completePendingChecks() }
+                await sync.completePendingChecks()
                 await sync.writeChecklist()
             }
             .onChange(of: scenePhase) { _, phase in

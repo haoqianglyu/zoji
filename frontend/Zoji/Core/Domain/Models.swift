@@ -221,6 +221,9 @@ enum RecordKind: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// A name for logging in two taps; every kind has one.
+    var suggestedTitle: String { defaultTitle.isEmpty ? displayName : defaultTitle }
+
     var titlePrompt: String {
         switch self {
         case .life: L10n.string("记录今天的美好瞬间")
@@ -708,6 +711,11 @@ struct ReminderItem: Identifiable, Hashable, Codable, Sendable {
 
     var isCompleted: Bool {
         !isEnabled && lastCompletedAt != nil
+    }
+
+    /// Renaming a finished one-off must not make it due again; a new date does.
+    func staysFinished(as newSchedule: ScheduleType, dueAt newDueAt: Date) -> Bool {
+        isCompleted && scheduleType == .oneOff && newSchedule == .oneOff && newDueAt == dueAt
     }
 
     var isOverdue: Bool {

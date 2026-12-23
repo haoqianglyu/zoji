@@ -52,6 +52,9 @@ final class AppStore {
     @ObservationIgnored private var remindersVersion = 0
     @ObservationIgnored private var recordsVersion = 0
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// Completions, moves and undos show before they are stored. Nothing read
+    /// from the database meanwhile may replace what they changed.
+    @ObservationIgnored private var writesInProgress = 0
     @ObservationIgnored private var hasLoadedPersistedPets = false
     @ObservationIgnored private var hasLoadedPersistedRecords = false
     @ObservationIgnored private var hasLoadedPersistedReminders = false
@@ -119,6 +122,10 @@ final class AppStore {
         case .shared(let sharedPet):
             familyStore.selectedSharedPetID = sharedPet.id
         }
+    }
+
+    func recentCompletions(with familyStore: FamilySharingStore) -> [UUID: ReminderCompletionSnapshot] {
+        familyStore.recentCompletions.merging(recentCompletions) { _, own in own }
     }
 
     private func localSelection(for pet: Pet) -> SelectedPet {
@@ -329,6 +336,11 @@ final class AppStore {
         await load()
     }
 
+    /// Waits until everything shown has been stored or taken back.
+    func finishWrites() async {
+        while writesInProgress > 0 { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
     func loadPersistedPetsIfNeeded() async {
         guard !hasLoadedPersistedPets, let petRepository else { return }
 
@@ -350,12 +362,13 @@ final class AppStore {
             var persistedRecords: [HealthRecord] = []
             var version: Int
             repeat {
+                await finishWrites()
                 version = recordsVersion
                 persistedRecords = []
                 for pet in pets {
                     persistedRecords.append(contentsOf: try await healthRecordRepository.listRecords(petID: pet.id))
                 }
-            } while version != recordsVersion
+            } while version != recordsVersion || writesInProgress > 0
             records = persistedRecords
             hasLoadedPersistedRecords = true
         } catch {
@@ -372,12 +385,13 @@ final class AppStore {
             repeat {
                 // A completion saved while this was reading must not be undone
                 // by the older list.
+                await finishWrites()
                 version = remindersVersion
                 persistedReminders = []
                 for pet in pets {
                     persistedReminders.append(contentsOf: try await reminderRepository.listReminders(petID: pet.id))
                 }
-            } while version != remindersVersion
+            } while version != remindersVersion || writesInProgress > 0
             reminders = persistedReminders
             hasLoadedPersistedReminders = true
 
@@ -833,7 +847,7 @@ final class AppStore {
             scheduleType: scheduleType,
             intervalValue: intervalValue,
             advanceDays: advanceDays,
-            isEnabled: true,
+            isEnabled: originalReminder.staysFinished(as: scheduleType, dueAt: dueAt) ? false : true,
             lastCompletedAt: originalReminder.lastCompletedAt,
             keepingDueAt: originalReminder.dueAt
         )
@@ -865,6 +879,7 @@ final class AppStore {
         let snapshot = ReminderCompletionSnapshot(
             before: originalReminder, completed: reminder, record: completionRecord
         )
+        writesInProgress += 1
         recentCompletions[id] = snapshot
         reminders[index] = reminder
         var didPersistCompletionRecord = false
@@ -872,6 +887,7 @@ final class AppStore {
             try await healthRecordRepository?.save(completionRecord)
             didPersistCompletionRecord = healthRecordRepository != nil
             try await reminderRepository?.save(reminder)
+            writesInProgress -= 1
         } catch {
             if didPersistCompletionRecord {
                 try? await healthRecordRepository?.delete(recordID: completionRecord.id)
@@ -879,9 +895,11 @@ final class AppStore {
             if let rollbackIndex = reminders.firstIndex(where: { $0.id == id }) {
                 reminders[rollbackIndex] = originalReminder
             }
+            // Only now is what others may read true again.
+            writesInProgress -= 1
             throw error
         }
-        records.append(completionRecord)
+        if !records.contains(where: { $0.id == completionRecord.id }) { records.append(completionRecord) }
         await completionHistory.remember(snapshot)
         if reminder.isEnabled {
             await scheduleNotifications(for: reminder, requestingAuthorization: false)
@@ -911,6 +929,7 @@ final class AppStore {
         let original = reminders[index]
         let move = try plan.moving(original, to: completedAt)
         let changed = move.reminder
+        writesInProgress += 1
         recentCompletions[changed.id] = move.snapshot
         reminders[index] = changed
 
@@ -923,11 +942,14 @@ final class AppStore {
                 try await healthRecordRepository?.save(complete)
                 movedRecord = Self.withoutAttachmentData(complete)
             }
+            writesInProgress -= 1
         } catch {
             try? await reminderRepository?.save(original)
             if let rollbackIndex = reminders.firstIndex(where: { $0.id == original.id }) {
                 reminders[rollbackIndex] = original
             }
+            // Only now is what others may read true again.
+            writesInProgress -= 1
             throw error
         }
         if let movedRecord, let index = records.firstIndex(where: { $0.id == movedRecord.id }) {
@@ -975,6 +997,7 @@ final class AppStore {
         let original = reminders[index]
         let deletedRecord = deletingRecord && !plan.recordIsReferenced ? plan.record : nil
 
+        writesInProgress += 1
         // Applied before the first suspension, so a second tap finds nothing
         // left to undo.
         reminders[index] = restored
@@ -989,11 +1012,14 @@ final class AppStore {
                 try await healthRecordRepository?.save(detached)
                 keptRecord = (complete, detached)
             }
+            writesInProgress -= 1
         } catch {
             try? await reminderRepository?.save(original)
             if let rollbackIndex = reminders.firstIndex(where: { $0.id == original.id }) {
                 reminders[rollbackIndex] = original
             }
+            // Only now is what others may read true again.
+            writesInProgress -= 1
             throw error
         }
         if let deletedRecord {

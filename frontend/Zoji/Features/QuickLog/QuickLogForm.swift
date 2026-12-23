@@ -27,6 +27,9 @@ final class QuickLogForm: Identifiable {
     private(set) var pet: SelectedPet
     private(set) var kind: QuickLogKind?
     private(set) var details: [Detail] = []
+    /// Taken away by the user. What was typed stays until the sheet closes, so
+    /// adding the field again brings it back, but it is not saved.
+    private var removedDetails: Set<Detail> = []
     var title = ""
     var notes = ""
     var costAmount = ""
@@ -77,53 +80,58 @@ final class QuickLogForm: Identifiable {
         guard newKind != kind, !isSaving else { return }
         if case .record(let newRecordKind) = newKind {
             // A name the user typed survives switching between kinds.
-            if title.isEmpty || title == suggestedTitle { title = newRecordKind.defaultTitle }
-            suggestedTitle = newRecordKind.defaultTitle
+            if title.isEmpty || title == suggestedTitle { title = newRecordKind.suggestedTitle }
+            suggestedTitle = newRecordKind.suggestedTitle
         }
         kind = newKind
+        // A moment always shows its words and photos, so they count again.
+        if newKind == .photo { removedDetails.subtract([.notes, .attachments]) }
         revealFilledDetails()
     }
 
     /// Nothing is ever saved without being visible.
     private func revealFilledDetails() {
-        if !notes.trimmed.isEmpty { add(.notes) }
-        if !costAmount.trimmed.isEmpty { add(.cost) }
-        if !providerName.trimmed.isEmpty { add(.provider) }
-        if !attachments.attachments.isEmpty { add(.attachments) }
+        for detail in Detail.allCases where isFilled(detail) && !removedDetails.contains(detail) { add(detail) }
+    }
+
+    private func isFilled(_ detail: Detail) -> Bool {
+        switch detail {
+        case .notes: !notes.trimmed.isEmpty
+        case .cost: !costAmount.trimmed.isEmpty
+        case .provider: !providerName.trimmed.isEmpty
+        case .attachments: !attachments.attachments.isEmpty
+        case .reminder: false
+        }
+    }
+
+    /// Filled in and not taken away again.
+    private func isKept(_ detail: Detail) -> Bool {
+        detail == .reminder ? details.contains(.reminder) : isFilled(detail) && !removedDetails.contains(detail)
     }
 
     func add(_ detail: Detail) {
+        removedDetails.remove(detail)
         guard !details.contains(detail) else { return }
         details.append(detail)
     }
 
     func remove(_ detail: Detail) {
         details.removeAll { $0 == detail }
-        switch detail {
-        case .notes: notes = ""
-        case .cost: costAmount = ""
-        case .provider: providerName = ""
-        case .attachments: attachments.attachments = []
-        case .reminder: reminder = LinkedReminderDraft()
-        }
+        removedDetails.insert(detail)
     }
 
     /// Something filled in earlier has no place in the chosen kind.
     var leavesSomethingBehind: Bool {
-        let hasCareDetails = !costAmount.trimmed.isEmpty || details.contains(.reminder)
-        return switch kind {
-        case .weight:
-            hasCareDetails || !notes.trimmed.isEmpty || !providerName.trimmed.isEmpty
-                || !attachments.attachments.isEmpty
-        case .photo: hasCareDetails
+        switch kind {
+        case .weight: Detail.allCases.contains(where: isKept)
+        case .photo: isKept(.cost) || isKept(.reminder)
         case nil, .record: false
         }
     }
 
     /// Closing the sheet would lose something the user typed or added.
     var hasContent: Bool {
-        !notes.trimmed.isEmpty || !costAmount.trimmed.isEmpty || !providerName.trimmed.isEmpty
-            || !attachments.attachments.isEmpty || details.contains(.reminder)
+        Detail.allCases.contains(where: isFilled) || details.contains(.reminder)
             || (!title.trimmed.isEmpty && title != suggestedTitle) || weight != lastWeightText
     }
 
@@ -228,7 +236,7 @@ final class QuickLogForm: Identifiable {
         let recordID = try await writer.save(
             draft,
             replacing: savedRecord,
-            attachments: attachments.attachments,
+            attachments: kind == .life || isKept(.attachments) ? attachments.attachments : [],
             sharedPet: pet.sharedPet
         )
         savedRecord = HealthRecord(
@@ -243,10 +251,12 @@ final class QuickLogForm: Identifiable {
     }
 
     func draft(for kind: RecordKind) -> HealthRecordDraft {
-        var draft = HealthRecordDraft(petID: pet.pet.id, kind: kind, title: title, occurredAt: occurredAt(), notes: notes)
-        draft.providerName = providerName
+        var draft = HealthRecordDraft(petID: pet.pet.id, kind: kind, title: title, occurredAt: occurredAt())
+        // A moment always shows its words, whatever was done to the field before.
+        draft.notes = kind == .life || isKept(.notes) ? notes : ""
+        draft.providerName = isKept(.provider) ? providerName : ""
         guard kind != .life else { return draft }
-        draft.costAmount = costAmount
+        draft.costAmount = isKept(.cost) ? costAmount : ""
         draft.currencyCode = currencyCode
         return draft
     }
@@ -255,11 +265,12 @@ final class QuickLogForm: Identifiable {
     func apply(_ result: MedicalRecordRecognitionResult) -> String {
         guard case .record(let kind) = kind else { return "" }
         var draft = draft(for: kind)
+        let before = draft
         let message = draft.apply(result)
         title = draft.title
-        notes = draft.notes
-        providerName = draft.providerName
-        costAmount = draft.costAmount
+        if draft.notes != before.notes { notes = draft.notes; removedDetails.remove(.notes) }
+        if draft.providerName != before.providerName { providerName = draft.providerName; removedDetails.remove(.provider) }
+        if draft.costAmount != before.costAmount { costAmount = draft.costAmount; removedDetails.remove(.cost) }
         revealFilledDetails()
         return message
     }

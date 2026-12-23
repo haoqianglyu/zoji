@@ -140,7 +140,7 @@ struct ReminderBannerView: View {
             if let banner = center.banner {
                 content(banner)
                     .id(banner.id)
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
     }
@@ -174,7 +174,7 @@ struct ReminderBannerView: View {
         .environment(\.colorScheme, colorScheme == .dark ? .light : .dark)
         .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
         .padding(.horizontal, 16)
-        .padding(.top, 6)
+        .padding(.bottom, 12)
         .simultaneousGesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in center.hold() }

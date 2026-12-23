@@ -10,9 +10,9 @@ enum WeightChartRange: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .oneMonth: L10n.string("1月")
-        case .threeMonths: L10n.string("3月")
-        case .oneYear: L10n.string("1年")
+        case .oneMonth: L10n.string("1 个月")
+        case .threeMonths: L10n.string("3 个月")
+        case .oneYear: L10n.string("1 年")
         case .all: L10n.string("全部")
         }
     }

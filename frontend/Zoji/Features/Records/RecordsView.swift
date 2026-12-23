@@ -40,17 +40,17 @@ struct RecordsView: View {
     @State private var recordPendingDeletion: HealthRecord?
     @State private var weightEditor: WeightEntryEditorPresentation?
     @State private var weightPendingDeletion: WeightEntry?
-    @State private var showsVetSummary = false
     @State private var isMarketingHealthRecordPresented =
         PersistenceController.isMarketingHealthRecordScreenshot
 
     private var pet: SelectedPet? { store.selectedPet(using: familyStore) }
 
     var body: some View {
+        @Bindable var navigation = navigation
         NavigationStack {
             Group {
                 if let pet {
-                    TwoColumnLayout { isTwoColumn in
+                    TwoColumnLayout(gutter: 2) { isTwoColumn in
                         leadingColumn(pet, isTwoColumn: isTwoColumn)
                     } trailing: {
                         List {
@@ -85,7 +85,7 @@ struct RecordsView: View {
             }
             .background(theme.background)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showsVetSummary) {
+            .navigationDestination(isPresented: $navigation.showsVetSummary) {
                 if let pet { VetSummaryView(pet: pet) }
             }
             .navigationDestination(isPresented: $isMarketingHealthRecordPresented) {
@@ -129,7 +129,7 @@ struct RecordsView: View {
         @Bindable var navigation = navigation
         return List {
             Section {
-                PetIdentityHeader(pet: pet) { showsVetSummary = true }
+                PetIdentityHeader(pet: pet) { navigation.showsVetSummary = true }
                     .listRowInsets(EdgeInsets(top: 8, leading: 2, bottom: 6, trailing: 0))
                 if !isTwoColumn {
                     Picker("记录分类", selection: $navigation.recordsSection) {
@@ -170,6 +170,7 @@ struct RecordsView: View {
         }
         .foregroundStyle(theme.secondaryText)
         .padding(.horizontal, 12)
+        .padding(.vertical, 6)
         .frame(minHeight: 40)
         .background(theme.surfaceMuted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -255,6 +256,7 @@ struct RecordsView: View {
         } label: {
             HealthRecordTimelineRow(record: record)
         }
+        .navigationLinkIndicatorVisibility(.hidden)
         .timelineRowInsets()
         .swipeActions(edge: .trailing) {
             if pet.canEdit {
@@ -465,14 +467,6 @@ private struct RecordsAlerts: ViewModifier {
             ) {
                 Button("取消", role: .cancel) { weight = nil }
                 Button("删除记录", role: .destructive) { if let weight { onDeleteWeight(weight) } }
-            }
-            .alert("记录操作失败", isPresented: Binding(
-                get: { store.recordPersistenceMessage != nil },
-                set: { if !$0 { store.recordPersistenceMessage = nil } }
-            )) {
-                Button("知道了", role: .cancel) { }
-            } message: {
-                Text(store.recordPersistenceMessage ?? "请稍后再试。")
             }
     }
 }

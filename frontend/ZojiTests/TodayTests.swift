@@ -92,7 +92,11 @@ final class TodayTests: XCTestCase {
         let morning = reminder(bird, due: at(0, hour: 8), every: 1), evening = reminder(bird, due: at(0, hour: 18), every: 1)
         let items = TodayItem.all(for: [pet(bird, [morning, evening])], now: now)
         XCTAssertNotEqual(items[0].status(now: now), items[1].status(now: now))
-        XCTAssertTrue(items[0].spokenLabel(now: now).contains(ReminderRepeatOption.displayName(for: morning)))
+        XCTAssertTrue(items[0].spokenLabel(now: now).contains(L10n.string("每天")))
+        // The time is said once.
+        XCTAssertNil(TodayItem.all(for: [pet(bird, [reminder(bird, due: at(0), every: 1)])], now: now)[0].repeats(now: now))
+        let weekly = TodayItem.all(for: [pet(cat, [reminder(cat, due: at(3), every: 7)])], now: now)[0]
+        XCTAssertEqual(weekly.repeats(now: now), ReminderRepeatOption.weekly.displayName)
     }
 
     /// The page must be right at once, before anything is written to disk.
@@ -271,7 +275,7 @@ final class TodayTests: XCTestCase {
         for size in [CGSize(width: 1206, height: 2622), CGSize(width: 1320, height: 2868), CGSize(width: 750, height: 1334)] {
             XCTAssertEqual(SupportedOrientations.mask(forDisplay: size), .portrait)
         }
-        for size in [CGSize(width: 1878, height: 2670), CGSize(width: 2670, height: 1878), CGSize(width: 1398, height: 2034)] {
+        for size in [CGSize(width: 2007, height: 2853), CGSize(width: 2853, height: 2007), CGSize(width: 1398, height: 2034)] {
             XCTAssertEqual(SupportedOrientations.mask(forDisplay: size), .allButUpsideDown)
         }
     }

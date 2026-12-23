@@ -12,15 +12,18 @@ struct RootTabView: View {
         @Bindable var navigation = navigation
         TabView(selection: $navigation.tab) {
             TodayView()
+                .overlay(alignment: .bottom) { banner }
                 .tabItem { Label("今天", systemImage: "calendar.badge.checkmark") }
                 .tag(AppNavigation.Tab.today)
 
             RecordsView()
+                .overlay(alignment: .bottom) { banner }
                 .tabItem { Label("记录", systemImage: "list.bullet.rectangle.portrait.fill") }
                 .tag(AppNavigation.Tab.records)
 
             HospitalsView()
-                .tabItem { Label("医院", systemImage: "cross.fill") }
+                .overlay(alignment: .bottom) { banner }
+                .tabItem { Label("tab.hospitals", systemImage: "cross.fill") }
                 .tag(AppNavigation.Tab.hospitals)
         }
         .toolbarBackground(theme.surface, for: .tabBar)
@@ -39,6 +42,9 @@ struct RootTabView: View {
         .sheet(isPresented: $navigation.showsSettings) {
             ProfileView().appAlerts(isActive: true)
         }
+        #if DEBUG
+        .task { await MarketingDemoData.openScene(navigation: navigation, store: store, familyStore: familyStore) }
+        #endif
         .task {
             if let route = ReminderNotificationRouter.pendingRoute { open(route) }
         }
@@ -48,18 +54,20 @@ struct RootTabView: View {
             guard let route = notification.object as? ReminderNotificationRoute else { return }
             open(route)
         }
-        .overlay(alignment: .top) {
-            ReminderBannerView(
-                onChangeDate: { flow.requestDateChange($0, store: store, familyStore: familyStore) },
-                onUndo: { flow.requestUndo($0, store: store, familyStore: familyStore) }
-            )
-        }
         .reminderCompletionFlow(flow, showsBanner: false)
         .appAlerts(isActive: !navigation.showsSettings)
         .onChange(of: FamilyShareAcceptanceState.shared.isLoading) { _, isLoading in
             // Its progress and result are shown on the page below.
             if isLoading { navigation.showsSettings = false }
         }
+    }
+
+    /// Above the tab bar, where it hides neither the pets nor the list.
+    private var banner: some View {
+        ReminderBannerView(
+            onChangeDate: { flow.requestDateChange($0, store: store, familyStore: familyStore) },
+            onUndo: { flow.requestUndo($0, store: store, familyStore: familyStore) }
+        )
     }
 
     private func open(_ route: ReminderNotificationRoute) {

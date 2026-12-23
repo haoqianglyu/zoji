@@ -142,14 +142,6 @@ struct HealthRecordDetailView: View {
                 } message: {
                     Text("此操作会将记录从时间线中移除；如果它关联了提醒，提醒也会一并删除。")
                 }
-                .alert("记录操作失败", isPresented: Binding(
-                    get: { store.recordPersistenceMessage != nil },
-                    set: { if !$0 { store.recordPersistenceMessage = nil } }
-                )) {
-                    Button("知道了", role: .cancel) { }
-                } message: {
-                    Text(store.recordPersistenceMessage ?? "请稍后再试。")
-                }
             } else {
                 ContentUnavailableView("记录不存在", systemImage: "exclamationmark.triangle")
             }

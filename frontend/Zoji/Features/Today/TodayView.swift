@@ -3,12 +3,17 @@ import SwiftUI
 struct TodayView: View {
     @Environment(\.appColorTheme) private var theme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
     @Environment(AppNavigation.self) private var navigation
     @State private var today = TodayModel()
     @State private var flow = ReminderCompletionFlow()
     @State private var petEditor: PetEditorPresentation?
+    @State private var sharedPetPage: FamilySharedPet?
+    @State private var showedFamilyNotice = false
+    @State private var hasReadPermission = false
+    private let familyNotices = FamilyNotices.shared
     @State private var reminderEditor: ReminderEditorPresentation?
 
     private var pet: SelectedPet? { store.selectedPet(using: familyStore) }
@@ -50,6 +55,26 @@ struct TodayView: View {
             .reminderCompletionFlow(flow, showsBanner: false)
         }
         .tracksToday(today)
+        .task(id: scenePhase) {
+            await familyNotices.refreshPermission()
+            hasReadPermission = true
+        }
+        #if DEBUG
+        .task {
+            guard MarketingDemoData.isTodayScene, MarketingDemoData.scene == "when" else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let done = store.reminders.first(where: { $0.lastCompletedAt != nil }) else { return }
+            flow.requestDateChange(done, sharedPet: nil, store: store, familyStore: familyStore)
+        }
+        #endif
+        .sheet(item: $sharedPetPage) { pet in
+            NavigationStack {
+                FamilySharedPetDetailView(sharedPet: pet)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("关闭") { sharedPetPage = nil } }
+                    }
+            }
+        }
         .sheet(item: $petEditor) { PetEditorView(pet: $0.pet) }
         .sheet(item: $reminderEditor) {
             ReminderEditorView(reminder: $0.reminder, initialPetID: $0.petID, sharedPet: $0.sharedPet)
@@ -92,11 +117,11 @@ struct TodayView: View {
     @ViewBuilder
     private func care(for pet: SelectedPet) -> some View {
         let all = today.items(
-            for: store.selectablePets(using: familyStore), recent: store.recentCompletions
+            for: store.selectablePets(using: familyStore), recent: store.recentCompletions(with: familyStore)
         )
         let items = TodayItem.today(all, now: today.now)
         VStack(alignment: .leading, spacing: 14) {
-            MovedNoticeCard().padding(.top, 8)
+            notice.padding(.top, 8)
             if store.initialCloudRestorePhase.isVisible {
                 InitialCloudRestoreBanner().transition(.opacity)
             }
@@ -113,6 +138,18 @@ struct TodayView: View {
         }
         if pet.canEdit {
             QuickLogRow(pet: pet) { navigation.quickLog = QuickLogForm(pet: pet, kind: $0) }
+        }
+    }
+
+    /// One note at a time. The other one waits for the next time the app opens.
+    @ViewBuilder
+    private var notice: some View {
+        let pets = familyNotices.unannounced(among: familyStore.sharedPets)
+        if !pets.isEmpty, familyNotices.permission != .undecided || hasReadPermission {
+            FamilyNoticeCard(pets: pets) { sharedPetPage = $0 }
+                .onAppear { showedFamilyNotice = true }
+        } else if !showedFamilyNotice {
+            MovedNoticeCard()
         }
     }
 

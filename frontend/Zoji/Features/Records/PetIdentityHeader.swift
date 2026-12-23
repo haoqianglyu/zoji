@@ -21,7 +21,7 @@ struct PetIdentityHeader: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(pet.pet.name)
-                    .font(.system(.title, design: .rounded, weight: .heavy))
+                    .font(.name(pet.pet.name))
                     .accessibilityAddTraits(.isHeader)
                 Text(Self.summary(of: pet.pet)).id(unitSystem)
                     .font(.subheadline)
@@ -51,7 +51,8 @@ struct PetIdentityHeader: View {
             pet.weightKilograms.map { RegionalFormat.massString(fromKilograms: $0, species: pet.species) }
         ]
         .compactMap { $0 }
-        .joined(separator: " · ")
+        .map(\.unbroken)
+        .joined(separator: "\u{00A0}· ")
     }
 
     static func age(from birthday: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
@@ -60,4 +61,9 @@ struct PetIdentityHeader: View {
         if let months = age.month, months > 0 { return String(localized: "\(months) 个月", locale: L10n.locale) }
         return L10n.string("未满月")
     }
+}
+
+extension String {
+    /// Keeps a number and its unit on one line.
+    var unbroken: String { replacingOccurrences(of: " ", with: "\u{00A0}") }
 }

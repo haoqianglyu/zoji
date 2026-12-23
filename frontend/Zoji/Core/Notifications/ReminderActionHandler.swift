@@ -21,11 +21,15 @@ struct RemoteReminderCompletion {
     /// - Parameter dueAt: the date the notification or the list was about.
     func complete(reminderID: UUID, dueAt: Date?, at completedAt: Date = .completionTime()) async -> Outcome {
         await store.loadForBackgroundWork()
+        // Something shown as done may still fail to be stored.
+        await store.finishWrites()
         if let reminder = store.reminders.first(where: { $0.id == reminderID }) {
             guard isOpen(reminder, dueAt: dueAt, at: completedAt) else { return .alreadyHandled }
             do {
                 try await store.completeReminder(id: reminderID, at: completedAt)
                 return .completed
+            } catch HealthRecordValidationError.petNotFound {
+                return .notAllowed
             } catch {
                 return .failed
             }
@@ -48,6 +52,13 @@ struct RemoteReminderCompletion {
         return store.hasLoadedEverything ? .alreadyHandled : .failed
     }
 
+    /// Due today or overdue, as far as this device knows.
+    func isDue(_ reminderID: UUID, by now: Date, calendar: Calendar = .current) -> Bool {
+        let reminders = store.reminders + familyStore.sharedPets.flatMap(\.reminders)
+        guard let reminder = reminders.first(where: { $0.id == reminderID }), reminder.isEnabled else { return false }
+        return calendar.startOfDay(for: reminder.dueAt) <= calendar.startOfDay(for: now)
+    }
+
     private func isOpen(_ reminder: ReminderItem, dueAt: Date?, at completedAt: Date) -> Bool {
         reminder.isEnabled && !reminder.isCompletionLocked(at: completedAt)
             && (dueAt.map { Date.isSameMoment($0, reminder.dueAt) } ?? true)
@@ -68,6 +79,10 @@ struct ReminderActionHandler {
 
     let completion: RemoteReminderCompletion
     var snoozes = ReminderSnoozeStore()
+    /// Ticks made earlier on the widget come first, in the order they were made.
+    var completeEarlierTicks: @MainActor () async -> Set<UUID> = { [] }
+    /// Called once the completion itself is settled, before the tidying up.
+    var onSettled: @MainActor () -> Void = { }
     var notifyFailure: @MainActor ([AnyHashable: Any]) async -> Void = Self.postFailure
 
     func handle(
@@ -82,7 +97,14 @@ struct ReminderActionHandler {
             .map(Date.init(timeIntervalSinceReferenceDate:))
         switch action {
         case ReminderNotificationContent.Action.done:
-            let outcome = await completion.complete(reminderID: reminderID, dueAt: dueAt)
+            // Yesterday's tick moves the reminder on to today, which is the day
+            // this button is about.
+            let ticked = await completeEarlierTicks()
+            let isDueAgain = ticked.contains(reminderID) && completion.isDue(reminderID, by: now, calendar: calendar)
+            let outcome = await completion.complete(
+                reminderID: reminderID, dueAt: isDueAgain ? nil : dueAt
+            )
+            onSettled()
             if outcome == .failed || outcome == .notAllowed {
                 await notifyFailure(userInfo)
             } else {

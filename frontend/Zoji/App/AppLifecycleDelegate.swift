@@ -92,14 +92,18 @@ final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UN
             ReminderNotificationRouter.publish(userInfo: userInfo)
             return
         }
+        let widget = TodayWidgetSync(store: store, familyStore: familyStore)
+        var isSettled = false
         let handler = ReminderActionHandler(
-            completion: RemoteReminderCompletion(store: store, familyStore: familyStore)
+            completion: RemoteReminderCompletion(store: store, familyStore: familyStore),
+            completeEarlierTicks: { await widget.completePendingChecks() },
+            onSettled: { isSettled = true }
         )
         // Asks for the time to finish writing when the app is not on screen.
         let isCompletion = response.actionIdentifier == ReminderNotificationContent.Action.done
         let time = BackgroundTime {
             // Stopped before it was done: say so rather than let it look done.
-            if isCompletion { await ReminderActionHandler.postFailure(userInfo: userInfo) }
+            if isCompletion, !isSettled { await ReminderActionHandler.postFailure(userInfo: userInfo) }
         }
         let result = await handler.handle(
             action: response.actionIdentifier, userInfo: userInfo,
@@ -108,7 +112,7 @@ final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UN
         if result == .openApp {
             ReminderNotificationRouter.publish(userInfo: userInfo)
         } else {
-            await TodayWidgetSync(store: store, familyStore: familyStore).run()
+            await widget.run()
         }
         time.end()
     }

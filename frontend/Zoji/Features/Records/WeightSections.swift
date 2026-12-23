@@ -124,6 +124,7 @@ struct WeightChange {
 
 struct WeightChart: View {
     @Environment(\.appColorTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let entries: [WeightEntry]
     let species: PetSpecies
 
@@ -158,10 +159,28 @@ struct WeightChart: View {
         .chartYScale(domain: domain)
         .chartYAxis(.hidden)
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: .dateTime.month(.abbreviated).day().locale(L10n.locale))
+            if dynamicTypeSize.isAccessibilitySize {
+                // Only as many as fit beside each other; the list has every date.
+                AxisMarks(values: ends) { value in
+                    AxisValueLabel(
+                        format: .dateTime.month(.abbreviated).locale(L10n.locale),
+                        anchor: value.index == 0 ? .topLeading : value.index == value.count - 1 ? .topTrailing : .top
+                    )
+                }
+            } else {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).day().locale(L10n.locale))
+                }
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    private var ends: [Date] {
+        guard let first = entries.first?.measuredAt, let last = entries.last?.measuredAt, last > first else {
+            return entries.prefix(1).map(\.measuredAt)
+        }
+        return [first, first.addingTimeInterval(last.timeIntervalSince(first) / 2), last]
     }
 
     private func mass(_ entry: WeightEntry) -> Double {
