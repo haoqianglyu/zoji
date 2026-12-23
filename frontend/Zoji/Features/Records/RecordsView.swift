@@ -412,10 +412,10 @@ private extension View {
             .scrollContentBackground(.hidden)
             .contentMargins(.top, 0, for: .scrollContent)
             .scrollDismissesKeyboard(.interactively)
-            // Around the list instead of inside it: beside the foldable's status
-            // column its own margins differ from side to side.
-            .contentMargins(.horizontal, 0, for: .scrollContent)
-            .padding(.horizontal, 16)
+            // The same on both sides. Kept a point off the edges, so the list does
+            // not reach below the foldable's status column and lose its corners.
+            .contentMargins(.horizontal, 15, for: .scrollContent)
+            .padding(.horizontal, 1)
     }
 
     func timelineRowInsets() -> some View {
