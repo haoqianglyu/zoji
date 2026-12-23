@@ -9,6 +9,8 @@ struct TodoRow: View {
     let item: TodayItem
     let now: Date
     let flow: ReminderCompletionFlow
+    /// The time of day and how it repeats, for the list of all reminders.
+    var showsSchedule = false
     var onEdit: (() -> Void)?
 
     private var reminder: ReminderItem { item.reminder }
@@ -101,6 +103,9 @@ struct TodoRow: View {
                 }
             }
             .font(.footnote)
+            if showsSchedule {
+                Text(item.schedule()).font(.footnote).foregroundStyle(theme.secondaryText)
+            }
         }
     }
 

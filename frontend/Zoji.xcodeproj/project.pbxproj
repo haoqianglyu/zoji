@@ -96,6 +96,7 @@
 		14386E67AE3F8E2E4BFFEAA7 /* UpgradeFrom103Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */; };
 		8E1F7C8497AAC31001F41CE9 /* store-1.0.3 in Resources */ = {isa = PBXBuildFile; fileRef = 849DE276BB6E5111FE6CED94 /* store-1.0.3 */; };
 		4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */; };
+		AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD8C78DEE2673C557F41766 /* AppAlerts.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -208,6 +209,7 @@
 		96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpgradeFrom103Tests.swift; sourceTree = "<group>"; };
 		849DE276BB6E5111FE6CED94 /* store-1.0.3 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "store-1.0.3"; path = "Fixtures/store-1.0.3"; sourceTree = "<group>"; };
 		F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderMoveTests.swift; sourceTree = "<group>"; };
+		DAD8C78DEE2673C557F41766 /* AppAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAlerts.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -289,6 +291,7 @@
 				F10000000000000000000002 /* RootTabView.swift */,
 				F10000000000000000000003 /* AppStore.swift */,
 				D41C62264EF032C4FC68E935 /* AppNavigation.swift */,
+				DAD8C78DEE2673C557F41766 /* AppAlerts.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -729,6 +732,7 @@
 				B2052F0ED04571DEB5441191 /* TodayView.swift in Sources */,
 				0B2462A7C0C8CAAE78D402D9 /* TodoRow.swift in Sources */,
 				B67DA62756AD0F33A19988A1 /* MovedNotice.swift in Sources */,
+				AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

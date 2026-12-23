@@ -55,8 +55,14 @@ final class QuickLogForm: Identifiable {
     var kinds: [QuickLogKind] { QuickLogKind.all(for: pet.pet.species) }
 
     var addableDetails: [Detail] {
-        guard case .record(let kind) = kind, kind != .life else { return [] }
-        return Detail.allCases.filter { !details.contains($0) }
+        guard case .record(let kind) = kind else { return [] }
+        // Words and photos of a moment are always shown; a place can be added.
+        let available: [Detail] = kind == .life ? [.provider] : Detail.allCases
+        return available.filter { !details.contains($0) }
+    }
+
+    func title(of detail: Detail) -> String {
+        detail == .provider && kind == .photo ? L10n.string("地点") : detail.title
     }
 
     func select(_ newPet: SelectedPet) {
@@ -102,9 +108,23 @@ final class QuickLogForm: Identifiable {
         }
     }
 
-    /// Photos and words that logging a weight would leave behind.
-    var hasUnsavedMoment: Bool {
-        kind == .weight && (!notes.trimmed.isEmpty || !attachments.attachments.isEmpty)
+    /// Something filled in earlier has no place in the chosen kind.
+    var leavesSomethingBehind: Bool {
+        let hasCareDetails = !costAmount.trimmed.isEmpty || details.contains(.reminder)
+        return switch kind {
+        case .weight:
+            hasCareDetails || !notes.trimmed.isEmpty || !providerName.trimmed.isEmpty
+                || !attachments.attachments.isEmpty
+        case .photo: hasCareDetails
+        case nil, .record: false
+        }
+    }
+
+    /// Closing the sheet would lose something the user typed or added.
+    var hasContent: Bool {
+        !notes.trimmed.isEmpty || !costAmount.trimmed.isEmpty || !providerName.trimmed.isEmpty
+            || !attachments.attachments.isEmpty || details.contains(.reminder)
+            || (!title.trimmed.isEmpty && title != suggestedTitle) || weight != lastWeightText
     }
 
     // MARK: Weight
@@ -121,11 +141,13 @@ final class QuickLogForm: Identifiable {
         )
     }
 
-    private func fillLastWeight() {
-        weight = (lastWeight?.kilograms ?? pet.pet.weightKilograms).map {
+    private var lastWeightText: String {
+        (lastWeight?.kilograms ?? pet.pet.weightKilograms).map {
             RegionalFormat.massInputString(fromKilograms: $0, species: pet.pet.species)
         } ?? ""
     }
+
+    private func fillLastWeight() { weight = lastWeightText }
 
     private func enteredKilograms() throws -> Double {
         let species = pet.pet.species
@@ -222,8 +244,8 @@ final class QuickLogForm: Identifiable {
 
     func draft(for kind: RecordKind) -> HealthRecordDraft {
         var draft = HealthRecordDraft(petID: pet.pet.id, kind: kind, title: title, occurredAt: occurredAt(), notes: notes)
-        guard kind != .life else { return draft }
         draft.providerName = providerName
+        guard kind != .life else { return draft }
         draft.costAmount = costAmount
         draft.currencyCode = currencyCode
         return draft

@@ -341,6 +341,7 @@ enum ReminderRepeatOption: String, CaseIterable, Identifiable {
     static func displayName(for reminder: ReminderItem) -> String {
         let option = ReminderRepeatOption(reminder: reminder)
         if option == .customDays, let intervalValue = reminder.intervalValue {
+            if intervalValue == 1 { return L10n.string("每天") }
             return String(localized: "每 \(intervalValue) 天", locale: L10n.locale)
         }
         return option.displayName

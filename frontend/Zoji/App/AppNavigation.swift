@@ -50,7 +50,8 @@ final class AppNavigation {
     }
 
     func open(_ route: ReminderNotificationRoute) {
-        quickLog = nil
+        // A half-written log stays open; the reminder is pointed out afterwards.
+        if quickLog?.hasContent != true { quickLog = nil }
         showsSettings = false
         tab = .today
         showsAllReminders = true

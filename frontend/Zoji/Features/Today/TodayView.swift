@@ -47,7 +47,7 @@ struct TodayView: View {
                 AllRemindersView(today: today)
             }
             .animation(.easeInOut(duration: 0.25), value: store.initialCloudRestorePhase)
-            .reminderCompletionFlow(flow, showsBanner: !navigation.showsAllReminders)
+            .reminderCompletionFlow(flow, showsBanner: false)
         }
         .tracksToday(today)
         .sheet(item: $petEditor) { PetEditorView(pet: $0.pet) }
@@ -91,7 +91,9 @@ struct TodayView: View {
 
     @ViewBuilder
     private func care(for pet: SelectedPet) -> some View {
-        let all = today.items(for: store.selectablePets(using: familyStore))
+        let all = today.items(
+            for: store.selectablePets(using: familyStore), recent: store.recentCompletions
+        )
         let items = TodayItem.today(all, now: today.now)
         VStack(alignment: .leading, spacing: 14) {
             MovedNoticeCard().padding(.top, 8)
@@ -141,7 +143,7 @@ struct TodayView: View {
                 } else if overdue == 0 {
                     Text("今天 \(open.count) 件事")
                 } else {
-                    Text("今天 \(open.count) 件事") + Text("，")
+                    Text("今天 \(open.count) 件事") + Text(L10n.string("undo.list.separator"))
                         + Text("\(overdue) 件已逾期").fontWeight(.semibold).foregroundStyle(theme.warning)
                 }
             }

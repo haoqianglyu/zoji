@@ -68,9 +68,15 @@ struct RecordsView: View {
                     ScrollView {
                         VStack(spacing: 24) {
                             PetBar()
-                            EmptyPetState { petEditor = PetEditorPresentation(pet: nil) }
-                                .frame(maxWidth: 480)
-                                .padding(.horizontal, 20)
+                            Group {
+                                if store.initialCloudRestorePhase.isVisible {
+                                    InitialCloudRestoreBanner()
+                                } else {
+                                    EmptyPetState { petEditor = PetEditorPresentation(pet: nil) }
+                                }
+                            }
+                            .frame(maxWidth: 480)
+                            .padding(.horizontal, 20)
                         }
                     }
                     .refreshable { await refresh() }

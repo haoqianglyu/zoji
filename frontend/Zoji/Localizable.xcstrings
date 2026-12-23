@@ -10265,36 +10265,6 @@
         }
       }
     },
-    "照片和文字还没有保存" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Photos and text aren’t saved yet"
-          }
-        }
-      }
-    },
-    "只保存体重" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save Weight Only"
-          }
-        }
-      }
-    },
-    "体重记录里放不下它们。要留下的话，请先选别的类型保存。" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A weight can’t hold them. To keep them, choose another kind and save that first."
-          }
-        }
-      }
-    },
     "移除%@" : {
       "localizations" : {
         "en" : {
@@ -10311,6 +10281,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Date not changed: a family member just changed this completion"
+          }
+        }
+      }
+    },
+    "有些内容还没有保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some of this isn’t saved yet"
+          }
+        }
+      }
+    },
+    "不要它们，继续保存" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Without It"
+          }
+        }
+      }
+    },
+    "这个类型里放不下前面填好的一些内容。要留下的话，请先选别的类型保存。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This kind has no place for some of what you filled in. To keep it, choose another kind and save that first."
           }
         }
       }

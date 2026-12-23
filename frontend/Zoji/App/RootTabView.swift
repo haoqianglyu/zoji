@@ -1,14 +1,12 @@
 import Combine
 import SwiftUI
-import UIKit
 
 struct RootTabView: View {
     @Environment(\.appColorTheme) private var theme
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
-    @Environment(\.openURL) private var openURL
-    @AppStorage("zoji.notification-permission-prompt-suppressed") private var suppressesNotificationPrompt = false
-    @State private var navigation = AppNavigation()
+    @Environment(AppNavigation.self) private var navigation
+    @State private var flow = ReminderCompletionFlow()
 
     var body: some View {
         @Bindable var navigation = navigation
@@ -27,14 +25,13 @@ struct RootTabView: View {
         }
         .toolbarBackground(theme.surface, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .environment(navigation)
         .sheet(item: $navigation.quickLog) { form in
             QuickLogSheet(form: form) { pet in
                 ReminderBannerCenter.shared.show(.saved(pet.pet))
             }
         }
         .sheet(isPresented: $navigation.showsSettings) {
-            ProfileView().environment(navigation)
+            ProfileView().appAlerts(isActive: true)
         }
         .task {
             if let route = ReminderNotificationRouter.pendingRoute { open(route) }
@@ -45,41 +42,17 @@ struct RootTabView: View {
             guard let route = notification.object as? ReminderNotificationRoute else { return }
             open(route)
         }
-        .alert("宠物资料操作失败", isPresented: Binding(
-            get: { store.petPersistenceMessage != nil },
-            set: { if !$0 { store.petPersistenceMessage = nil } }
-        )) {
-            Button("知道了", role: .cancel) { }
-        } message: {
-            Text(store.petPersistenceMessage ?? "请稍后再试。")
+        .overlay(alignment: .top) {
+            ReminderBannerView(
+                onChangeDate: { flow.requestDateChange($0, store: store, familyStore: familyStore) },
+                onUndo: { flow.requestUndo($0, store: store, familyStore: familyStore) }
+            )
         }
-        .alert("提醒操作失败", isPresented: Binding(
-            get: { store.reminderPersistenceMessage != nil },
-            set: { if !$0 { store.reminderPersistenceMessage = nil } }
-        )) {
-            Button("知道了", role: .cancel) { }
-        } message: {
-            Text(store.reminderPersistenceMessage ?? "请稍后再试。")
-        }
-        .alert("系统通知未开启", isPresented: Binding(
-            get: { store.notificationPermissionMessage != nil && !suppressesNotificationPrompt },
-            set: { if !$0 { store.notificationPermissionMessage = nil } }
-        )) {
-            Button("前往设置") {
-                store.notificationPermissionMessage = nil
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    openURL(url)
-                }
-            }
-            Button("不再提示") {
-                suppressesNotificationPrompt = true
-                store.notificationPermissionMessage = nil
-            }
-            Button("稍后", role: .cancel) {
-                store.notificationPermissionMessage = nil
-            }
-        } message: {
-            Text(store.notificationPermissionMessage ?? "提醒仍会保存在 App 中。")
+        .reminderCompletionFlow(flow, showsBanner: false)
+        .appAlerts(isActive: !navigation.showsSettings)
+        .onChange(of: FamilyShareAcceptanceState.shared.isLoading) { _, isLoading in
+            // Its progress and result are shown on the page below.
+            if isLoading { navigation.showsSettings = false }
         }
     }
 
@@ -93,4 +66,5 @@ struct RootTabView: View {
     RootTabView()
         .environment(AppStore.preview)
         .environment(FamilySharingStore(restoredSharedPets: []))
+        .environment(AppNavigation())
 }
