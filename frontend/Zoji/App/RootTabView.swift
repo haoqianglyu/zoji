@@ -63,6 +63,7 @@ struct RootTabView: View {
         }
         .toolbarBackground(theme.surface, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
+        .requestsReviewWhenAppropriate()
         .task {
             if let route = ReminderNotificationRouter.pendingRoute {
                 open(route)

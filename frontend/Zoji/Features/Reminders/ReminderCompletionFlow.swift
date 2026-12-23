@@ -96,10 +96,12 @@ final class ReminderCompletionFlow {
                     try await store.completeReminder(id: reminder.id)
                 }
                 completionCount += 1
+                ReviewPromptCenter.shared.noteSuccess()
                 ReminderBannerCenter.shared.show(
                     .completed(reminder, nextDueAt: nextDueAt, sharedPetID: sharedPet?.id)
                 )
             } catch {
+                ReviewPromptCenter.shared.noteError()
                 errorMessage = error.localizedDescription
             }
         }
@@ -169,9 +171,11 @@ final class ReminderCompletionFlow {
                     try await store.undoReminderCompletion(request.plan, deletingRecord: request.deletesRecord)
                 }
                 undoCount += 1
+                ReviewPromptCenter.shared.clear()
                 request.onFinished?()
                 ReminderBannerCenter.shared.show(.undone(restored))
             } catch {
+                ReviewPromptCenter.shared.noteError()
                 errorMessage = error.localizedDescription
             }
         }

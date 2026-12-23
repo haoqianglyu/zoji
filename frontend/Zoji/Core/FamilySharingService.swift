@@ -3189,6 +3189,7 @@ final class FamilySharingStore {
             updated,
             change: .save(record, replacing: baseRecord, at: updated.location)
         )
+        if baseRecord == nil { ReviewPromptCenter.shared.noteSuccess() }
     }
 
     func deleteHealthRecord(_ record: HealthRecord, in sharedPet: FamilySharedPet) async throws {

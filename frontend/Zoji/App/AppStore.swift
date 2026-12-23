@@ -570,6 +570,7 @@ final class AppStore {
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: petID) {
             await enqueueFamilyChange(.save(record, at: location))
         }
+        ReviewPromptCenter.shared.noteSuccess()
         return record
     }
 
