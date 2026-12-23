@@ -9578,13 +9578,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Two completion records have the same name and time, so it isn’t clear which one to undo and nothing was changed. You can delete the extra record and set the reminder’s date yourself."
+            "value" : "It isn’t clear which record this completion created, so nothing was undone. You can delete the extra record and set the reminder’s date yourself."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同一时间有两条同名的完成记录，分不清是哪一条，所以没有撤回。可以在记录里删掉多出的那条，再改回提醒日期。"
+            "value" : "分不清哪条记录是这次完成留下的，所以没有撤回。可以在记录里删掉多出的那条，再改回提醒日期。"
           }
         }
       }

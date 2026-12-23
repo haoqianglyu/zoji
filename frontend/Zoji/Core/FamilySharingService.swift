@@ -2190,8 +2190,7 @@ actor FamilySharingService {
     }
 
     /// Reverses a completion on the family's copy, unless anyone changed it
-    /// since. If a step after the save fails, the change stays queued and the
-    /// next attempt finishes it.
+    /// since.
     private func uploadReminderCompletionUndo(
         expecting expected: ReminderItem,
         restoring restored: ReminderItem,
@@ -2199,92 +2198,88 @@ actor FamilySharingService {
         location: FamilyShareLocation
     ) async throws -> ReminderUndoRefusal? {
         let database = database(for: location.databaseScope)
-        let reminderID = Self.reminderID(for: expected.id, zoneID: location.zoneID)
+        let zoneID = location.zoneID
+        let reminderID = Self.reminderID(for: expected.id, zoneID: zoneID)
+        let recordID = seenRecord.map { Self.healthRecordID(for: $0.id, zoneID: zoneID) }
+        var cloudReminder: CKRecord?
+        var zoneRecords: [CKRecord.ID: CKRecord] = [:]
 
-        for attempt in 0 ..< 2 {
-            guard let cloudReminder = try await existingRecord(id: reminderID, in: database),
-                  let data = cloudReminder[RecordSchema.bodyData] as? Data else {
-                return .reminderChanged
-            }
-            let server = try decoder.decode(ReminderItem.self, from: data)
-
-            var zoneRecords: [CKRecord.ID: CKRecord] = [:]
-            var serverRecord: HealthRecord?
-            if let seenRecord {
-                zoneRecords = try await fetchAllRecords(
-                    zoneID: location.zoneID,
+        return try await ReminderUndoUpload(
+            expected: expected,
+            restored: restored,
+            seenRecord: seenRecord,
+            read: {
+                cloudReminder = try await self.existingRecord(id: reminderID, in: database)
+                guard let data = cloudReminder?[RecordSchema.bodyData] as? Data else { return nil }
+                let reminder = try self.decoder.decode(ReminderItem.self, from: data)
+                guard let seenRecord else { return .init(reminder: reminder, record: nil) }
+                zoneRecords = try await self.fetchAllRecords(
+                    zoneID: zoneID,
                     in: database,
                     desiredKeys: RecordSchema.metadataKeys
                 )
-                serverRecord = try healthRecordMetadata(
-                    id: seenRecord.id,
-                    zoneID: location.zoneID,
-                    from: zoneRecords
+                return .init(
+                    reminder: reminder,
+                    record: try self.healthRecordMetadata(id: seenRecord.id, zoneID: zoneID, from: zoneRecords)
                 )
-            }
-
-            var saving: [CKRecord] = []
-            let deletesRecord: Bool
-            switch ReminderUndo.resolve(
-                server: server,
-                expected: expected,
-                restored: restored,
-                seenRecord: seenRecord,
-                serverRecord: serverRecord
-            ) {
-            case .refused(let refusal):
-                return refusal
-            case .alreadyDone(let deletes):
-                deletesRecord = deletes
-            case .apply(let deletes):
-                deletesRecord = deletes
-                cloudReminder[RecordSchema.bodyData] = try encoder.encode(restored) as CKRecordValue
-                cloudReminder[RecordSchema.updatedAt] = Date() as CKRecordValue
-                saving = [cloudReminder]
-            }
-
-            var deleting: [CKRecord.ID] = []
-            if deletesRecord, let seenRecord {
-                deleting = [Self.healthRecordID(for: seenRecord.id, zoneID: location.zoneID)]
-                    + zoneRecords.values.filter {
-                        $0.recordType == RecordSchema.attachment
-                            && ($0[RecordSchema.healthRecordID] as? String) == seenRecord.id.uuidString
-                    }.map(\.recordID)
-            }
-            let cloudRecord = deleting.first.flatMap { zoneRecords[$0] }
-            if let cloudRecord {
-                // Saved so that an edit made since it was read is noticed.
-                cloudRecord[RecordSchema.updatedAt] = Date() as CKRecordValue
-                saving.append(cloudRecord)
-            }
-            guard !saving.isEmpty else { return nil }
-            do {
-                let result = try await database.modifyRecords(
-                    saving: saving,
-                    deleting: [],
-                    savePolicy: .ifServerRecordUnchanged,
-                    atomically: true
-                )
-                // The one that conflicted, rather than those that failed with it.
-                for case .failure(let error as CKError) in result.saveResults.values
-                where error.code == .serverRecordChanged { throw error }
-                for record in saving {
-                    try Self.validateSaveResult(result.saveResults, recordID: record.recordID)
+            },
+            save: { reminder, savesRecord in
+                var saving: [CKRecord] = []
+                if let reminder, let cloudReminder {
+                    cloudReminder[RecordSchema.bodyData] = try self.encoder.encode(reminder) as CKRecordValue
+                    saving.append(cloudReminder)
                 }
-                guard let cloudRecord else { return nil }
-                let savedVersion = try result.saveResults[cloudRecord.recordID]?.get().recordChangeTag
-                guard let current = try await existingRecord(id: cloudRecord.recordID, in: database) else { return nil }
-                guard ReminderUndo.mayDeleteRecord(
-                    savedVersion: savedVersion,
-                    currentVersion: current.recordChangeTag
-                ) else { return .recordKept }
-                try await saveRecords([], deleting: deleting, in: database, retryingConflicts: false)
-                return nil
-            } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
-                continue
+                let cloudRecord = savesRecord ? recordID.flatMap { zoneRecords[$0] } : nil
+                if let cloudRecord { saving.append(cloudRecord) }
+                guard !saving.isEmpty else { return nil }
+                for record in saving { record[RecordSchema.updatedAt] = Date() as CKRecordValue }
+                do {
+                    let result = try await database.modifyRecords(
+                        saving: saving,
+                        deleting: [],
+                        savePolicy: .ifServerRecordUnchanged,
+                        atomically: true
+                    )
+                    // The one that conflicted, rather than those failing with it.
+                    for case .failure(let error) in result.saveResults.values
+                    where Self.isUndoConflict(error) { throw error }
+                    for record in saving {
+                        try Self.validateSaveResult(result.saveResults, recordID: record.recordID)
+                    }
+                    return try cloudRecord.flatMap { try result.saveResults[$0.recordID]?.get().recordChangeTag }
+                } catch where Self.isUndoConflict(error) {
+                    throw ReminderUndoConflict()
+                }
+            },
+            recordVersion: {
+                guard let recordID else { return nil }
+                return try await self.existingRecord(id: recordID, in: database)?.recordChangeTag
+            },
+            deleteRecord: {
+                guard let seenRecord, let recordID else { return }
+                let attachmentIDs = zoneRecords.values.filter {
+                    $0.recordType == RecordSchema.attachment
+                        && ($0[RecordSchema.healthRecordID] as? String) == seenRecord.id.uuidString
+                }.map(\.recordID)
+                do {
+                    try await self.saveRecords(
+                        [], deleting: [recordID] + attachmentIDs, in: database, retryingConflicts: false
+                    )
+                } catch let error as CKError where error.code == .unknownItem {
+                    // Someone else deleted it first.
+                }
             }
-        }
-        return .reminderChanged
+        ).run()
+    }
+
+    /// Saving a record that was changed or deleted since it was read. The
+    /// second must not reach `syncRecovery`, which takes a missing record to
+    /// mean that the whole share is gone and drops everything queued for it.
+    nonisolated static func isUndoConflict(_ error: Error) -> Bool {
+        guard let error = error as? CKError else { return false }
+        if error.code == .serverRecordChanged || error.code == .unknownItem { return true }
+        let partial = error.userInfo[CKPartialErrorsByItemIDKey] as? [AnyHashable: Error] ?? [:]
+        return error.code == .partialFailure && partial.values.contains { isUndoConflict($0) }
     }
 
     /// A health record with the identities of its attachments but not their data.
