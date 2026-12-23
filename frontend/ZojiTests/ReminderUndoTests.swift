@@ -668,11 +668,21 @@ final class ReminderUndoTests: XCTestCase {
         let other = FamilySharingLocalStore(
             directory: directory.appendingPathComponent("other", isDirectory: true)
         )
-        try await other.enqueue(completion(family))
+        let uploadedByMigration = completion(family)
+        try await other.enqueue(uploadedByMigration)
+        _ = try await other.beginNextUpload()
         await other.beginMigration(petIDs: [petID])
         await other.endMigration(petIDs: [petID])
+        // Its own attempt failed offline, but the migration may have sent it.
+        await other.markNotSent(uploadedByMigration.id)
         let afterMigration = try await other.cancelUnsentCompletion(reversedBy: undo(family))
-        XCTAssertTrue(afterMigration)
+        XCTAssertFalse(afterMigration)
+
+        // One made after the migration is still only on this device.
+        try await other.markCompleted(uploadedByMigration.id)
+        try await other.enqueue(completion(family))
+        let madeLater = try await other.cancelUnsentCompletion(reversedBy: undo(family))
+        XCTAssertTrue(madeLater)
     }
 
     func testCompletionThatMayHaveBeenSentIsNotCancelled() async throws {
