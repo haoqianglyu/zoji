@@ -1593,6 +1593,7 @@ struct FamilySharedRecordDetailView: View {
 
 struct DataPrivacyView: View {
     @Environment(AppStore.self) private var store
+    @Environment(FamilySharingStore.self) private var familyStore
     @Environment(\.appColorTheme) private var theme
     @State private var backupDocument: ZojiBackupDocument?
     @State private var isExportingBackup = false
@@ -1789,6 +1790,9 @@ struct DataPrivacyView: View {
                     "已合并恢复 \(archive.pets.count) 只宠物、\(archive.records.count) 条记录和 \(archive.reminders.count) 个提醒。",
                     isError: false
                 )
+                // Sends what was restored to the family, before another device
+                // of the owner sees it as deleted.
+                await store.reloadPersistedAndFamilyData(using: familyStore)
             } catch {
                 showBackupMessage("恢复失败：\(error.localizedDescription)", isError: true)
             }
