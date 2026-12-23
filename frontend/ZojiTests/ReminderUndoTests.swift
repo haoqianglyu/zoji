@@ -206,6 +206,61 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertTrue(plan.recordIsReferenced)
     }
 
+    func testRecordEditedWhileDecidingIsNotDeleted() async throws {
+        let reminder = makeReminder(due: hours(-1))
+        let env = makeEnvironment([reminder])
+        _ = try await env.store.completeReminder(id: reminder.id)
+        let completed = env.store.reminders
+        let plan = try await undoPlan(env.store, reminder.id)
+        let record = env.store.records[0]
+        try await env.store.updateHealthRecord(
+            id: record.id, kind: record.kind, title: record.title, occurredAt: record.occurredAt,
+            providerName: nil, costCents: nil, notes: "后来写的备注"
+        )
+        do {
+            try await env.store.undoReminderCompletion(plan, deletingRecord: true)
+            XCTFail("An edited record was deleted without asking")
+        } catch {
+            XCTAssertEqual(error as? ReminderUndoError, .recordChanged)
+        }
+        XCTAssertEqual(env.store.reminders, completed)
+        XCTAssertEqual(env.store.records.first?.notes, "后来写的备注")
+        // Asking again now reports the edit.
+        let again = try await undoPlan(env.store, reminder.id)
+        XCTAssertTrue(again.recordWasEdited)
+    }
+
+    func testRecordsOfTheSameSecondAreToldApart() throws {
+        let completedAt = days(-1)
+        let reminder = makeReminder(due: days(29), lastCompletedAt: completedAt)
+        var other = completionRecord(at: completedAt)
+        other.title = "体外驱虫"
+        other.kind = .externalDeworming
+        let own = completionRecord(at: completedAt)
+        let plan = try XCTUnwrap(ReminderUndoPlan(
+            reminder: reminder, records: [other, own], reminders: [reminder], snapshot: nil
+        ))
+        XCTAssertEqual(plan.record?.id, own.id)
+        XCTAssertFalse(plan.recordWasEdited)
+        // Only the other one is left: never deleted without asking.
+        let unsure = try XCTUnwrap(ReminderUndoPlan(
+            reminder: reminder, records: [other], reminders: [reminder], snapshot: nil
+        ))
+        XCTAssertTrue(unsure.recordWasEdited)
+    }
+
+    func testDisablingAfterCompletingSurvives() throws {
+        let before = makeReminder(due: days(-1))
+        var completed = before
+        completed.lastCompletedAt = hours(-1)
+        completed.dueAt = days(30)
+        var disabled = completed
+        disabled.isEnabled = false
+        let restored = try XCTUnwrap(ReminderUndo.restoring(disabled, completed: completed, before: before))
+        XCTAssertFalse(restored.isEnabled)
+        XCTAssertEqual(restored.dueAt, before.dueAt)
+    }
+
     func testFailedSaveChangesNothing() async throws {
         let reminder = makeReminder(due: hours(-1))
         let env = makeEnvironment([reminder])

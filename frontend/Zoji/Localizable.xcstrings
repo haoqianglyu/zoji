@@ -9538,6 +9538,23 @@
         }
       }
     },
+    "undo.error.recordChanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The record of this completion was just changed, so nothing was undone. Please try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完成时的那条记录刚刚改过，没有撤回。请再试一次。"
+          }
+        }
+      }
+    },
     "undo.error.noLongerLatest" : {
       "extractionState" : "manual",
       "localizations" : {

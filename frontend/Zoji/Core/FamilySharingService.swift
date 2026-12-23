@@ -3331,7 +3331,8 @@ final class FamilySharingStore {
         }
         let current = updated.payload.reminders[index]
         updated.payload.reminders[index] = restored
-        let deletedRecord = deletingRecord && !plan.recordIsReferenced ? plan.record : nil
+        let deletedRecord = deletingRecord
+            ? try plan.recordToDelete(records: updated.records, reminders: updated.reminders) : nil
         if let deletedRecord {
             updated.payload.records.removeAll { $0.id == deletedRecord.id }
         }
