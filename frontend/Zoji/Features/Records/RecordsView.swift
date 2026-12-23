@@ -2434,7 +2434,7 @@ struct HealthRecordDetailView: View {
                             }
                         }
                         // Editing outdated content would save it over the last edit.
-                        .disabled(!hasLoadedAttachmentData || loadedEntry != storedEntry)
+                        .disabled(!hasLoadedAttachmentData || storedEntry == nil || loadedEntry != storedEntry)
                     }
                 }
                 .sheet(item: $editor) { presentation in
