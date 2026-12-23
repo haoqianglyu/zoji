@@ -165,12 +165,23 @@ final class AppStore {
         return records.first { $0.id == id }
     }
 
+    /// Read from the store, which iCloud may have updated since the last reload.
     func familySharePayload(for pet: Pet) async throws -> FamilyPetSharePayload {
         FamilyPetSharePayload(
-            pet: pet,
+            pet: try await petRepository?.listPets().first { $0.id == pet.id } ?? pet,
             records: try await recordsWithAttachmentData(petID: pet.id),
-            reminders: reminders
+            reminders: try await reminderRepository?.listReminders(petID: pet.id) ?? reminders
         )
+    }
+
+    /// `nil` until the first iCloud restore is complete, because this device may
+    /// not have the latest content yet.
+    func localUpdateDates(petID: UUID) async throws -> [UUID: Date]? {
+        guard InitialCloudRestore.isComplete, let petRepository, let healthRecordRepository, let reminderRepository
+        else { return nil }
+        return try await petRepository.updateDates(petID: petID)
+            .merging(healthRecordRepository.updateDates(petID: petID)) { $1 }
+            .merging(reminderRepository.updateDates(petID: petID)) { $1 }
     }
 
     /// Refreshing needs only the pets. Reading all attachments of every pet

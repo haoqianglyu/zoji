@@ -475,8 +475,13 @@ struct FamilySharingView: View {
         invitationError = nil
         Task {
             do {
+                // Before the content, so that no entry looks newer than it is.
+                let localDates = try await store.localUpdateDates(petID: pet.id)
                 let sharePayload = try await store.familySharePayload(for: pet)
-                let share = try await FamilySharingService.shared.prepareOrUpdateShare(payload: sharePayload)
+                let share = try await FamilySharingService.shared.prepareOrUpdateShare(
+                    payload: sharePayload,
+                    localDates: localDates
+                )
                 preparedInvitation = PreparedFamilyInvitation(
                     pet: pet,
                     payload: sharePayload,
