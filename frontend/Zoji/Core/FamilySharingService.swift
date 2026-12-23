@@ -666,7 +666,14 @@ struct FamilyShareRealignment: Equatable {
             )
             let isLocalLater = (reminder.lastCompletedAt ?? .distantPast)
                 > (sharedReminder.lastCompletedAt ?? .distantPast)
-            let completed = isLocalLater || undoneReminderIDs.contains(reminder.id) ? reminder : sharedReminder
+            // If the family has changed the reminder since, only the completion
+            // is taken back and a date they set stays.
+            let undoneInFamilyVersion = familyEditedIDs.contains(reminder.id)
+                ? undone.first { $0.before.id == reminder.id }.flatMap {
+                    ReminderUndo.restoring(sharedReminder, completed: $0.completed, before: $0.before)
+                } : nil
+            let completed = undoneInFamilyVersion
+                ?? (isLocalLater || undoneReminderIDs.contains(reminder.id) ? reminder : sharedReminder)
             func withLatestCompletion(_ item: ReminderItem) -> ReminderItem {
                 guard !isSameCompletion else { return item }
                 var item = item
@@ -675,7 +682,7 @@ struct FamilyShareRealignment: Equatable {
                 item.isEnabled = completed.isEnabled
                 return item
             }
-            let hasOtherChanges = !withLatestCompletion(reminder)
+            let hasOtherChanges = !(undoneInFamilyVersion == nil ? withLatestCompletion(reminder) : reminder)
                 .isStoredEqually(as: withLatestCompletion(sharedReminder))
             let isEditNewer = hasOtherChanges && decide(reminder.id, isNewer: isNewer(reminder.id))
             let updated = withLatestCompletion(isEditNewer ? reminder : sharedReminder)
@@ -736,6 +743,9 @@ actor FamilySharingLocalStore {
     /// Changes the server may have received. Anything loaded from disk counts,
     /// because a previous launch may have sent it without seeing the reply.
     private var possiblySentIDs: Set<UUID> = []
+    /// Their content was read for the migration of an old share and may be
+    /// uploaded from that copy, including completions that are still queued.
+    private var migratingPetIDs: Set<UUID> = []
     private let directoryOverride: URL?
 
     private enum PendingAttachmentSlot: String {
@@ -958,14 +968,24 @@ actor FamilySharingLocalStore {
         possiblySentIDs.remove(id)
     }
 
+    func beginMigration(petIDs: Set<UUID>) {
+        migratingPetIDs.formUnion(petIDs)
+    }
+
+    func endMigration(petIDs: Set<UUID>) {
+        migratingPetIDs.subtract(petIDs)
+    }
+
     /// Drops a completion together with its undo while it is still only on this
     /// device, so the family never sees either.
     ///
-    /// - Returns: `false` when the completion may have been sent, or when a
-    ///   later queued edit builds on it. The undo then has to be queued.
+    /// - Returns: `false` when the completion may have been sent, when the
+    ///   migration of the share may still send it, or when a later queued edit
+    ///   builds on it. The undo then has to be queued.
     func cancelUnsentCompletion(reversedBy undo: FamilyPendingChange) throws -> Bool {
         try loadIfNeeded()
-        guard let completedAt = undo.baseReminder?.lastCompletedAt,
+        guard !migratingPetIDs.contains(undo.petID),
+              let completedAt = undo.baseReminder?.lastCompletedAt,
               let index = pendingChanges.firstIndex(where: {
                   $0.kind == .completeReminder && $0.location == undo.location && $0.entityID == undo.entityID
                       && Date.isSameMoment($0.reminder?.lastCompletedAt, completedAt)
@@ -3810,6 +3830,10 @@ final class FamilySharingStore {
             if ownedShareMigrationTask != nil {
                 for petID in owned.unmigratedPetIDs { ownedZoneStates.removeValue(forKey: petID) }
             } else {
+                // Before reading, so that no completion in that content can be
+                // cancelled in the queue and then arrive with the migration.
+                let migratingPetIDs = owned.unmigratedPetIDs
+                await localStore.beginMigration(petIDs: migratingPetIDs)
                 var unmigratedPayloads: [FamilyPetSharePayload] = []
                 for pet in privatePets where owned.unmigratedPetIDs.contains(pet.id) {
                     if let payload = try? await loadPayload(pet) {
@@ -3818,9 +3842,12 @@ final class FamilySharingStore {
                         ownedZoneStates.removeValue(forKey: pet.id)
                     }
                 }
-                if !unmigratedPayloads.isEmpty {
-                    ownedShareMigrationTask = Task { [weak self, unmigratedPayloads] in
+                if unmigratedPayloads.isEmpty {
+                    await localStore.endMigration(petIDs: migratingPetIDs)
+                } else {
+                    ownedShareMigrationTask = Task { [weak self, localStore, unmigratedPayloads] in
                         await FamilySharingService.shared.refreshOwnedShares(payloads: unmigratedPayloads)
+                        await localStore.endMigration(petIDs: migratingPetIDs)
                         self?.ownedShareMigrationTask = nil
                     }
                 }
