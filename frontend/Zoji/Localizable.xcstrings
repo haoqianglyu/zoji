@@ -4130,6 +4130,16 @@
         }
       }
     },
+    "提醒较多，较远的会在临近时再安排通知。记得偶尔打开爪记。" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have many reminders. Later ones get their notification closer to the date, so open Zoji now and then."
+          }
+        }
+      }
+    },
     "提醒设置" : {
       "localizations" : {
         "en" : {

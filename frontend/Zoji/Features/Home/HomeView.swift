@@ -1265,6 +1265,14 @@ struct ReminderListView: View {
                 }
             }
 
+            if store.hasUnscheduledAlerts, selectedPet?.isShared == false {
+                Section {
+                    Label("提醒较多，较远的会在临近时再安排通知。记得偶尔打开爪记。", systemImage: "bell.badge")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             if selectedPet?.isShared == false {
                 Section("快捷计划") {
                 Button {

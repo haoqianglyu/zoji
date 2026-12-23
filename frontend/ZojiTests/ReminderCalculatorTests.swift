@@ -109,14 +109,14 @@ final class ReminderCalculatorTests: XCTestCase {
         let plan = ReminderNotificationPlanner.plan(
             for: [reminder], petNames: [pet: "布布"], now: now, calendar: utc
         )
-        for notification in plan {
+        for notification in plan.notifications {
             XCTAssertGreaterThan(notification.alertAt, now)
             XCTAssertEqual(
                 notification.alertAt,
                 utc.date(byAdding: .day, value: -notification.advanceDay, to: dueAt)
             )
         }
-        return plan.map(\.advanceDay)
+        return plan.notifications.map(\.advanceDay)
     }
 
     private func weekly(from day: Int, count: Int) -> [Int] {
@@ -156,7 +156,7 @@ final class ReminderCalculatorTests: XCTestCase {
         )
         let plan = ReminderNotificationPlanner.plan(
             for: plans + [dueTomorrow], petNames: [cat: "猫", dog: "狗"], now: now, calendar: utc
-        )
+        ).notifications
         XCTAssertTrue(plan.contains { $0.reminderID == dueTomorrow.id && $0.advanceDay == 0 })
         XCTAssertLessThanOrEqual(plan.count, 60)
     }
@@ -173,7 +173,13 @@ final class ReminderCalculatorTests: XCTestCase {
             }
         }
         let names = Dictionary(uniqueKeysWithValues: pets.map { ($0, "a") })
-        let plan = ReminderNotificationPlanner.plan(for: reminders, petNames: names, now: now, calendar: utc)
+        let result = ReminderNotificationPlanner.plan(for: reminders, petNames: names, now: now, calendar: utc)
+        XCTAssertTrue(result.leavesOutAlerts)
+        // Only repeats for overdue reminders are left out here.
+        XCTAssertFalse(ReminderNotificationPlanner.plan(
+            for: Array(reminders.suffix(20)), petNames: names, now: now, calendar: utc
+        ).leavesOutAlerts)
+        let plan = result.notifications
 
         XCTAssertEqual(plan.count, 60)
         XCTAssertEqual(plan.map(\.alertAt), plan.map(\.alertAt).sorted())
@@ -197,7 +203,7 @@ final class ReminderCalculatorTests: XCTestCase {
         let plan = ReminderNotificationPlanner.plan(
             for: [disabled, inactive], petNames: [pet: "a"], now: now, calendar: utc
         )
-        XCTAssertTrue(plan.isEmpty)
+        XCTAssertTrue(plan.notifications.isEmpty)
     }
 }
 
