@@ -557,6 +557,23 @@ final class PersistenceRepositoryTests: XCTestCase {
 
         XCTAssertEqual(Set(changes.map(\.entityID)), [edited.id, local.reminders[1].id])
         XCTAssertEqual(changes.compactMap(\.healthRecord?.title), ["edited"])
+
+        // The device that completed a reminder uploads the record itself.
+        func completion(daysAgo: Double) -> HealthRecord {
+            HealthRecord(
+                id: UUID(), petID: local.pet.id, kind: .vaccine, title: "done",
+                occurredAt: Date().addingTimeInterval(-daysAgo * 86_400),
+                notes: HealthRecord.reminderCompletionNoteMarker
+            )
+        }
+        let recent = completion(daysAgo: 1)
+        let old = completion(daysAgo: 30)
+        try await recordRepository.save(recent)
+        try await recordRepository.save(old)
+        let completions = try await local.store.changesUploading(
+            FamilyMissingEntries(recordIDs: [recent.id, old.id]), petID: local.pet.id, to: familyLocation
+        )
+        XCTAssertEqual(completions.map(\.entityID), [old.id])
     }
 
     @MainActor
@@ -1429,6 +1446,96 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         )
     }
 
+    func testSharingAgainKeepsWhatAFamilyMemberChangedLast() {
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let weight = WeightEntry(measuredAt: start, kilograms: 4)
+        let shared = Pet(id: UUID(), name: "a", species: .cat, breed: "by the family")
+        var local = Pet(id: shared.id, name: "a", species: .cat, breed: "old")
+        local.weightEntries = [weight]
+        let result = FamilyShareRealignment(
+            local: FamilyPetSharePayload(pet: local, records: [], reminders: []),
+            localDates: [local.id: start.addingTimeInterval(100)],
+            shared: FamilyPetSharePayload(pet: shared, records: [], reminders: []),
+            sharedDates: [shared.id: start],
+            familyEditedIDs: [shared.id]
+        )
+        XCTAssertEqual(result.pet?.breed, "by the family")
+        XCTAssertEqual(result.pet?.weightEntries, [weight])
+        XCTAssertEqual(result.undecidedCount, 1)
+    }
+
+    /// An earlier upload may have reached the server although it is still queued.
+    func testChangingAProfileBackSurvivesTheQueue() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ZojiFamilyUndoTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FamilySharingLocalStore(directory: directory)
+        let location = FamilyShareLocation(zoneName: "z", zoneOwnerName: "o", databaseScope: .ownerPrivate)
+        let first = WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_780_000_000), kilograms: 4)
+        let second = WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_780_100_000), kilograms: 5)
+        let original = Pet(id: UUID(), name: "a", species: .cat, weightEntries: [first])
+        var renamed = original
+        renamed.name = "b"
+        renamed.weightEntries = [first, second]
+        var back = renamed
+        back.name = "a"
+        try await store.enqueue(.save(renamed, replacing: original, at: location))
+        try await store.enqueue(.save(back, replacing: renamed, at: location))
+
+        let queue = try await store.allPendingChanges()
+        let change = try XCTUnwrap(queue.first)
+        XCTAssertEqual(queue.count, 1)
+        for server in [original, renamed] {
+            let merged = FamilySharingService.mergingPetChange(
+                server: server, desired: try XCTUnwrap(change.pet), base: change.basePet
+            )
+            XCTAssertEqual(merged.name, "a")
+            XCTAssertEqual(merged.weightEntries, [first, second])
+        }
+    }
+
+    func testCompletionIsFinishedWhateverAnotherDeviceUploadedFirst() {
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let base = ReminderItem(id: UUID(), petID: UUID(), title: "a", kind: .vaccine, dueAt: start)
+        var desired = base
+        desired.lastCompletedAt = start.addingTimeInterval(100.6)
+        var stored = desired
+        stored.lastCompletedAt = start.addingTimeInterval(100)
+        var others = base
+        others.lastCompletedAt = start.addingTimeInterval(50)
+        func step(_ server: ReminderItem, _ hasRecord: Bool) -> FamilySharingService.CompletionStep {
+            FamilySharingService.completionStep(server: server, base: base, desired: desired, hasRecord: hasRecord)
+        }
+        XCTAssertEqual(step(base, false), .save(reminder: true, record: true))
+        XCTAssertEqual(step(base, true), .save(reminder: true, record: false))
+        XCTAssertEqual(step(stored, false), .save(reminder: false, record: true))
+        XCTAssertEqual(step(stored, true), .alreadyDone)
+        XCTAssertEqual(step(others, false), .completedByOthers)
+        XCTAssertEqual(step(others, true), .alreadyDone)
+    }
+
+    func testOwnersPhotosThatNoLongerFitAreLeftOutOfTheUpload() {
+        let photos = (0 ..< 11).map {
+            HealthRecordAttachment(data: Data([1]), createdAt: Date(timeIntervalSince1970: Double($0)))
+        }
+        let shared = Array(photos.suffix(8))
+        XCTAssertEqual(FamilySharingService.fitting(Array(photos.suffix(9)), afterShared: shared), Array(photos.suffix(9)))
+        let fitted = FamilySharingService.fitting(photos, afterShared: shared)
+        XCTAssertEqual(fitted.count, 9)
+        XCTAssertTrue(shared.allSatisfy(fitted.contains))
+    }
+
+    func testMembersEditStaysQueuedWhenTheSharedPetIsGone() {
+        func recovery(_ scope: FamilyShareDatabaseScope) -> FamilySyncRecovery? {
+            FamilySharingService.syncRecovery(
+                for: FamilySharingError.sharedPetNotFound,
+                location: FamilyShareLocation(zoneName: "z", zoneOwnerName: "o", databaseScope: scope)
+            )
+        }
+        XCTAssertNotNil(recovery(.ownerPrivate))
+        XCTAssertNil(recovery(.shared))
+    }
+
     func testSharingAgainAddsWeightsEvenWhenThePetIsUndecided() {
         let first = WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_780_000_000), kilograms: 4)
         let second = WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_780_100_000), kilograms: 5)
@@ -1444,6 +1551,30 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         XCTAssertEqual(result.pet?.weightEntries, [first, second])
         XCTAssertEqual(result.pet?.weightKilograms, 5)
         XCTAssertEqual(result.undecidedCount, 1)
+    }
+
+    /// Discarding the share would drop every queued change of the pet.
+    func testPhotoDeletedDuringAnUploadDoesNotEndTheShare() {
+        let location = FamilyShareLocation(zoneName: "z", zoneOwnerName: "o", databaseScope: .shared)
+        let deleted = FamilySharingService.saveError(for: CKError(.unknownItem))
+        XCTAssertEqual((deleted as? CKError)?.code, .serverRecordChanged)
+        XCTAssertNil(FamilySharingService.syncRecovery(for: deleted, location: location))
+        XCTAssertFalse(FamilySharingService.affectsEveryUpload(deleted))
+        let gone = FamilySharingService.saveError(for: CKError(.zoneNotFound))
+        XCTAssertEqual(
+            FamilySharingService.syncRecovery(for: gone, location: location), .shareUnavailable(location)
+        )
+    }
+
+    func testFailedBatchReportsTheRecordThatFailed() {
+        let batch = CKError(.batchRequestFailed)
+        func code(_ failures: [Error]) -> CKError.Code? {
+            (FamilySharingService.decisiveFailure(in: failures) as? CKError)?.code
+        }
+        XCTAssertNil(code([]))
+        XCTAssertEqual(code([batch, CKError(.serverRecordChanged), batch]), .serverRecordChanged)
+        XCTAssertEqual(code([batch, CKError(.quotaExceeded)]), .quotaExceeded)
+        XCTAssertEqual(code([batch]), .batchRequestFailed)
     }
 
     func testStoredDatesIgnoreFractionsOfASecond() {
