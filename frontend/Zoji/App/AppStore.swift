@@ -890,7 +890,7 @@ final class AppStore {
             providerName: providerName,
             costCents: costCents,
             currencyCode: currencyCode,
-            timeZoneIdentifier: originalRecord.timeZoneIdentifier,
+            timeZoneIdentifier: originalRecord.timeZone(afterMovingTo: occurredAt),
             notes: notes,
             attachments: attachments
         )

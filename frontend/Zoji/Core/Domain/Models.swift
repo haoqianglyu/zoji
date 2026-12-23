@@ -497,6 +497,12 @@ struct HealthRecord: Identifiable, Hashable, Codable, Sendable {
         return RegionalFormat.validatedCurrencyCode(currencyCode) ?? "XXX"
     }
 
+    /// A new date is picked in the zone the user is in now; an untouched one
+    /// keeps the zone it was written in.
+    func timeZone(afterMovingTo date: Date) -> String? {
+        date == occurredAt ? timeZoneIdentifier : TimeZone.autoupdatingCurrent.identifier
+    }
+
     /// Written by completing a reminder, in this version's words or an older one's.
     var hasGeneratedNotes: Bool {
         [Self.reminderCompletionNoteMarker, "由健康提醒完成后自动生成。", "由家庭共享提醒完成后自动生成。"]

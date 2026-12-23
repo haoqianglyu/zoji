@@ -69,6 +69,13 @@ struct ReminderBanner: Identifiable {
         .plain(String(localized: "已记下 · \(pet.name)", locale: L10n.locale))
     }
 
+    /// A circle ticked on the widget that could not be recorded.
+    static func widgetTickDropped(isViewer: Bool) -> Self {
+        plain(isViewer
+              ? L10n.string("桌面上勾的一件没记上：你现在只能查看这只宠物")
+              : L10n.string("桌面上勾的一件没记上：它的时间改过了，请再看一眼"), isSuccess: false)
+    }
+
     private static func plain(_ message: String, isSuccess: Bool = true) -> Self {
         Self(message: message, announcement: message, undoTarget: nil, isSuccess: isSuccess)
     }

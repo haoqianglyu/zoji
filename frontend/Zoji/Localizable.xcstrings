@@ -11286,6 +11286,26 @@
           }
         }
       }
+    },
+    "桌面上勾的一件没记上：你现在只能查看这只宠物" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tick on the Home Screen wasn’t saved: you can only view this pet now"
+          }
+        }
+      }
+    },
+    "桌面上勾的一件没记上：它的时间改过了，请再看一眼" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tick on the Home Screen wasn’t saved: its time was changed. Please check it again"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -97,6 +97,7 @@ struct RecordsView: View {
                 }
             }
         }
+        .id(navigation.recordsVisit)
         .modifier(sheets)
         .modifier(alerts)
         .onChange(of: pet?.id) { _, _ in

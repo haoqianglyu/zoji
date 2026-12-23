@@ -23,9 +23,15 @@ struct VetSummaryPDF: Transferable {
     }
 
     func write() async throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vet-summary", isDirectory: true)
-        // Only the latest copy is kept around.
-        try? FileManager.default.removeItem(at: folder)
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent("vet-summary", isDirectory: true)
+        let folder = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        // Copies nobody is still handing over are not kept around.
+        for old in (try? FileManager.default.contentsOfDirectory(
+            at: parent, includingPropertiesForKeys: [.creationDateKey]
+        )) ?? [] {
+            let created = (try? old.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
+            if created < Date().addingTimeInterval(-600) { try? FileManager.default.removeItem(at: old) }
+        }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appendingPathComponent(fileName)
         try data().write(to: url, options: [.atomic, .completeFileProtection])
@@ -132,7 +138,7 @@ struct VetSummaryPDF: Transferable {
         }
 
         mutating func drawLine(_ line: VetSummary.Line) {
-            let title = line.detail.map { "\(line.title)（\($0)）" } ?? line.title
+            let title = line.detail.map { L10n.usesEnglish ? "\(line.title) (\($0))" : "\(line.title)（\($0)）" } ?? line.title
             let dateWidth: CGFloat = 120
             // Longer than any real title: set it like a note, so nothing is cut off.
             if title.count > 200 {

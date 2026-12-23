@@ -83,15 +83,17 @@ struct VetSummary {
         // Listed only when there is something: a vet must know of it either way.
         let other = Section(kind: .other, lines: lines([.custom], since: start))
         let others = other.lines.isEmpty ? [] : [other]
+        let observations = Section(kind: .observations, lines: lines(
+            [.molting, .wellnessObservation, .droppingsObservation, .birdBath],
+            since: range == .all ? .distantPast : monthAgo
+        ))
         if pet.species == .bird {
-            let observations = Section(kind: .observations, lines: lines(
-                [.molting, .wellnessObservation, .droppingsObservation, .birdBath],
-                since: range == .all ? .distantPast : monthAgo
-            ))
             // Birds have neither by default, but what was recorded is not hidden.
             sections = [vaccines, deworming].filter { !$0.lines.isEmpty } + [weight, observations, visits] + others
         } else {
-            sections = [vaccines, deworming, weight, visits] + others
+            // Noted while the pet was still filed as a bird.
+            sections = [vaccines, deworming, weight]
+                + (observations.lines.isEmpty ? [] : [observations]) + [visits] + others
         }
     }
 

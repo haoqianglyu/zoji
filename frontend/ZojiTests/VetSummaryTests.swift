@@ -65,6 +65,14 @@ final class VetSummaryTests: XCTestCase {
         XCTAssertEqual(VetSummary(pet: cat, records: [], range: .all, now: now).weights.count, 20)
     }
 
+    func testAChangedDateIsReadInTheZoneItWasPickedIn() {
+        let old = HealthRecord(
+            id: UUID(), petID: UUID(), kind: .vaccine, title: "疫苗", occurredAt: now, timeZoneIdentifier: "Pacific/Kiritimati"
+        )
+        XCTAssertEqual(old.timeZone(afterMovingTo: now), "Pacific/Kiritimati")
+        XCTAssertEqual(old.timeZone(afterMovingTo: now.addingTimeInterval(-86_400)), TimeZone.autoupdatingCurrent.identifier)
+    }
+
     func testDaysKeepTheTimeZoneTheyWereWrittenIn() {
         let cat = makePet(.cat)
         var record = record(cat, .vaccine)

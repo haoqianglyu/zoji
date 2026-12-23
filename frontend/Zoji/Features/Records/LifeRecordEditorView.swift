@@ -315,7 +315,8 @@ struct LifeRecordEditorView: View {
                         providerName: trimmedLocation.isEmpty ? nil : trimmedLocation,
                         costCents: nil,
                         currencyCode: nil,
-                        timeZoneIdentifier: record?.timeZoneIdentifier ?? TimeZone.autoupdatingCurrent.identifier,
+                        timeZoneIdentifier: record.map { $0.timeZone(afterMovingTo: occurredAt) }
+                            ?? TimeZone.autoupdatingCurrent.identifier,
                         notes: trimmedNotes.isEmpty ? nil : trimmedNotes,
                         attachments: attachments
                     )

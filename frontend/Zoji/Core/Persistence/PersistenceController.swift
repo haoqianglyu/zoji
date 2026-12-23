@@ -51,11 +51,14 @@ final class PersistenceController {
         #else
         let cloudKitDatabase: ModelConfiguration.CloudKitDatabase = .none
         #endif
+        // The App Group is for the widget's short list only. Left to its default,
+        // SwiftData would move the whole database there.
         let configuration = ModelConfiguration(
             schema: schema,
             // Store App Store screenshot fixtures only in memory so they can
             // never enter a developer's real CloudKit container.
             isStoredInMemoryOnly: inMemory || Self.isMarketingDemo,
+            groupContainer: .none,
             cloudKitDatabase: cloudKitDatabase
         )
 
@@ -67,6 +70,7 @@ final class PersistenceController {
             let localConfiguration = ModelConfiguration(
                 schema: schema,
                 isStoredInMemoryOnly: inMemory || Self.isMarketingDemo,
+                groupContainer: .none,
                 cloudKitDatabase: .none
             )
             do {

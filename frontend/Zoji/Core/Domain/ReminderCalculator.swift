@@ -116,11 +116,12 @@ enum ReminderNotificationPlanner {
                 < ($1.alertAt, -$1.advanceDay, $1.reminderID.uuidString)
         }
         // Whoever asked to be reminded later is, whatever else is due before.
+        let later = sorted.filter(\.isSnooze).prefix(maximumCount)
         let others = sorted.filter { !$0.isSnooze }
-        let slots = maximumCount - min(maximumCount, sorted.count - others.count)
-        let planned = Set(others.prefix(slots).map(\.key))
+        let slots = maximumCount - later.count
+        let planned = Set((later + others.prefix(slots)).map(\.key))
         return Plan(
-            notifications: sorted.filter { $0.isSnooze || planned.contains($0.key) },
+            notifications: sorted.filter { planned.contains($0.key) },
             leavesOutAlerts: others.dropFirst(slots).contains { $0.advanceDay >= 0 }
         )
     }

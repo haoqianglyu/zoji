@@ -28,7 +28,7 @@ struct TodayWidgetSync {
             _ = await previous?.value
             let completion = RemoteReminderCompletion(store: store, familyStore: familyStore)
             var completed: Set<UUID> = []
-            for check in files.pending() where files.claim(check) {
+            for check in files.pending().lazy.compactMap(files.claim) {
                 let tappedAt = Date(
                     timeIntervalSinceReferenceDate: check.tappedAt.timeIntervalSinceReferenceDate.rounded(.down)
                 )
@@ -37,6 +37,12 @@ struct TodayWidgetSync {
                     recordID: check.id
                 )
                 if outcome == .completed { completed.insert(check.reminderID) }
+                if outcome == .notAllowed {
+                    ReminderBannerCenter.shared.show(.widgetTickDropped(isViewer: true))
+                } else if outcome == .alreadyHandled, completion.isDue(check.reminderID, by: Date()),
+                          !completion.wasCompleted(check.reminderID, since: check.dueAt) {
+                    ReminderBannerCenter.shared.show(.widgetTickDropped(isViewer: false))
+                }
                 // One that failed to save stays ticked and is tried again next time.
                 if outcome != .failed { files.remove(check) }
             }

@@ -24,7 +24,7 @@ struct FamilyNoticeCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
         .background(theme.accentSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .task { notices.markShown(pets) }
+        .task(id: pets.map(\.id)) { notices.markShown(pets) }
         .transition(.opacity)
     }
 

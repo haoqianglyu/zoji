@@ -153,11 +153,14 @@ struct TodayChecklistStore: Sendable {
     /// Moved aside in one step before the app records it: from then on the
     /// widget can no longer take the tick back.
     ///
-    /// - Returns: `false` when it has just been taken back.
-    func claim(_ check: PendingCheck) -> Bool {
-        let url = pendingURL(check.reminderID, check.dueAt), claimed = claimedURL(check)
-        if FileManager.default.fileExists(atPath: claimed.path) { return true }
-        return (try? FileManager.default.moveItem(at: url, to: claimed)) != nil
+    /// - Returns: the tick as it is now, which may be a newer one for the same
+    ///   circle, or `nil` when it has just been taken back.
+    func claim(_ check: PendingCheck) -> PendingCheck? {
+        let claimed = claimedURL(check)
+        if !FileManager.default.fileExists(atPath: claimed.path) {
+            try? FileManager.default.moveItem(at: pendingURL(check.reminderID, check.dueAt), to: claimed)
+        }
+        return (try? Data(contentsOf: claimed)).flatMap { try? JSONDecoder().decode(PendingCheck.self, from: $0) }
     }
 
     private func claimedURL(_ check: PendingCheck) -> URL {

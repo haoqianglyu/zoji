@@ -95,6 +95,14 @@ class UpgradeFrom103Tests: XCTestCase {
         }
     }
 
+    /// The App Group would otherwise become the default place, away from the
+    /// database every earlier version wrote.
+    func testTheDatabaseStaysOutOfTheAppGroup() throws {
+        let url = try XCTUnwrap(PersistenceController.shared.container.configurations.first).url
+        let folder = try XCTUnwrap(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+        XCTAssertEqual(url.deletingLastPathComponent().standardizedFileURL.path, folder.standardizedFileURL.path)
+    }
+
     // MARK: Helpers
 
     private var storeURL: URL { folder.appendingPathComponent("Zoji-\(Self.appVersion).store") }

@@ -61,7 +61,7 @@ struct RootTabView: View {
         .appAlerts(isActive: !navigation.showsSettings)
         .onChange(of: FamilyShareAcceptanceState.shared.isLoading) { _, isLoading in
             // Its progress and result are shown on the page below.
-            if isLoading { navigation.showsSettings = false }
+            if isLoading { navigation.closeSettings() }
         }
     }
 
