@@ -4052,13 +4052,13 @@
         }
       }
     },
-    "提醒规则可以同步，但每台设备分别创建和管理本地通知。" : {
+    "提醒规则可以同步，但通知只在宠物主人的设备上创建。" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reminder rules can sync, but local notifications are created and managed separately on each device."
+            "value" : "Reminder rules can sync, but notifications are created only on the pet owner’s devices."
           }
         }
       }

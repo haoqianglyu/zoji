@@ -1621,7 +1621,7 @@ struct DataPrivacyView: View {
             Section("设备能力") {
                 privacyRow(
                     title: "通知",
-                    detail: "提醒规则可以同步，但每台设备分别创建和管理本地通知。",
+                    detail: "提醒规则可以同步，但通知只在宠物主人的设备上创建。",
                     symbol: "bell.fill"
                 )
                 privacyRow(
