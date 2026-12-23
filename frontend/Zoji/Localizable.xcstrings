@@ -9198,6 +9198,23 @@
         }
       }
     },
+    "recap.line.hatched" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hatched this year"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今年破壳的小朋友"
+          }
+        }
+      }
+    },
     "recap.line.gained %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9388,6 +9405,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "看医生"
+          }
+        }
+      }
+    },
+    "recap.metric.molting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Molts"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "换羽"
+          }
+        }
+      }
+    },
+    "recap.metric.birdBath" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baths"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "洗浴"
           }
         }
       }
@@ -9674,6 +9725,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "看医生 %lld 次"
+          }
+        }
+      }
+    },
+    "recap.phrase.molting %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld molt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld molts"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "换羽 %lld 次"
+          }
+        }
+      }
+    },
+    "recap.phrase.birdBath %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld bath"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld baths"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "洗浴 %lld 次"
           }
         }
       }

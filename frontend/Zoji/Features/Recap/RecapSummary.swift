@@ -24,6 +24,7 @@ struct RecapPhotoReference: Hashable, Sendable {
 /// weights and birthdays use the supplied calendar.
 struct RecapSummary: Hashable, Sendable {
     let petName: String
+    let species: PetSpecies
     let isMemorial: Bool
     let rules: RecapRules
     let wasBornInYear: Bool
@@ -57,6 +58,7 @@ struct RecapSummary: Hashable, Sendable {
             .sorted { $0.occurredAt < $1.occurredAt }
 
         petName = pet.name
+        species = pet.species
         isMemorial = pet.resolvedProfileStatus == .memorial
         self.rules = rules
 

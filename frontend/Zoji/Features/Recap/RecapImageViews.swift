@@ -442,6 +442,8 @@ struct RecapFullView: View {
         case .deworming: RecordKind.internalDeworming.symbol
         case .grooming: RecordKind.bathGrooming.symbol
         case .vetVisit: "cross.fill"
+        case .molting: RecordKind.molting.symbol
+        case .birdBath: RecordKind.birdBath.symbol
         case .recordDays: "calendar"
         case .entries: "list.bullet.clipboard.fill"
         case .weight: "scalemass.fill"

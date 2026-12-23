@@ -2,6 +2,7 @@ import Foundation
 
 enum RecapLine: Hashable, Sendable {
     case bornThisYear
+    case hatchedThisYear
     case gained(fromKilograms: Double, toKilograms: Double)
     case daysLogged(Int)
     case momentsLogged(Int)
@@ -16,14 +17,14 @@ enum RecapLine: Hashable, Sendable {
         case .daysLogged: .recordDays
         case .momentsLogged: .entries
         // "Born this year" does not say how old, so the months may follow.
-        case .bornThisYear, .gladYouAreHere: nil
+        case .bornThisYear, .hatchedThisYear, .gladYouAreHere: nil
         }
     }
 }
 
 enum RecapMetricValue: Hashable, Sendable {
     case count(Int)
-    case weight(kilograms: Double)
+    case weight(kilograms: Double, species: PetSpecies)
     case age(RecapAge)
 }
 
@@ -38,6 +39,8 @@ enum RecapPeriod: Hashable, Sendable {
 }
 
 struct RecapWeightSection: Hashable, Sendable {
+    /// Decides the unit: birds are weighed in grams.
+    let species: PetSpecies
     let points: [RecapWeightPoint]
     /// Set when the year's change is large enough to be worth showing.
     let hasNotableChange: Bool
@@ -81,28 +84,28 @@ struct RecapCard: Hashable, Sendable {
         }
 
         let line = Self.line(for: summary)
-        let available = summary.rules.metricOrder
-            .filter { $0 != line.metricKind }
-            .compactMap { Self.metric($0, in: summary) }
-            .prefix(Self.maximumMetrics)
+        func figures(_ order: [RecapMetricKind]) -> [RecapMetric] {
+            order.filter { $0 != line.metricKind }.compactMap { Self.metric($0, in: summary) }
+        }
+        let available = figures(summary.rules.metricOrder).prefix(Self.maximumMetrics)
 
         self.line = line
         inlineMetric = available.count == 1 ? available.first : nil
         metrics = available.count > 1 ? Array(available) : []
         period = summary.firstMonth.map { $0 == 1 ? .fullYear : .since(month: $0) }
-        tiles = Array(
-            summary.rules.tileOrder.compactMap { Self.metric($0, in: summary) }.prefix(Self.maximumTiles)
-        )
+        let tiles = figures(summary.rules.tileOrder).prefix(Self.maximumTiles)
+        // "What we did" needs something that was done, not just age and weight.
+        self.tiles = tiles.contains { if case .count = $0.value { true } else { false } } ? Array(tiles) : []
         weight = Self.weightSection(for: summary)
-        offersFullRecap = [!tiles.isEmpty, weight != nil, !summary.photos.isEmpty].count { $0 } >= 2
+        offersFullRecap = [!self.tiles.isEmpty, weight != nil, !summary.photos.isEmpty].count { $0 } >= 2
     }
 
     private static func line(for summary: RecapSummary) -> RecapLine {
-        if summary.wasBornInYear { return .bornThisYear }
+        if summary.wasBornInYear { return summary.rules.hatches ? .hatchedThisYear : .bornThisYear }
         if summary.rules.celebratesGrowth,
            let first = summary.weights.first?.kilograms,
            let last = summary.weights.last?.kilograms,
-           grams(last) - grams(first) >= 100 {
+           milligrams(last) - milligrams(first) >= 100_000 {
             return .gained(fromKilograms: first, toKilograms: last)
         }
         if summary.rules.leadsWithRecordDays {
@@ -116,7 +119,7 @@ struct RecapCard: Hashable, Sendable {
 
     private static func metric(_ kind: RecapMetricKind, in summary: RecapSummary) -> RecapMetric? {
         let value: RecapMetricValue? = switch kind {
-        case .vaccine, .deworming, .grooming, .vetVisit:
+        case .vaccine, .deworming, .grooming, .vetVisit, .molting, .birdBath:
             summary.counts[kind].map { .count($0) }
         case .recordDays:
             summary.recordDayCount > 0 && (summary.hasDailyRecords || summary.rules.leadsWithRecordDays)
@@ -124,7 +127,7 @@ struct RecapCard: Hashable, Sendable {
         case .entries:
             summary.entryCount > 0 ? .count(summary.entryCount) : nil
         case .weight:
-            summary.latestWeightKilograms.map { .weight(kilograms: $0) }
+            summary.latestWeightKilograms.map { .weight(kilograms: $0, species: summary.species) }
         case .age:
             summary.age.map { .age($0) }
         }
@@ -135,18 +138,20 @@ struct RecapCard: Hashable, Sendable {
         guard summary.weights.count >= 2,
               let first = summary.weights.first?.kilograms,
               let last = summary.weights.last?.kilograms else { return nil }
-        let change = grams(last) - grams(first)
-        let isNotable = abs(change) >= grams(summary.rules.weightStepKilograms)
-            && Double(abs(change)) >= Double(grams(first)) * 0.05
+        let change = milligrams(last) - milligrams(first)
+        let isNotable = abs(change) >= milligrams(summary.rules.weightStepKilograms)
+            && Double(abs(change)) >= Double(milligrams(first)) * 0.05
         return RecapWeightSection(
+            species: summary.species,
             points: summary.weights,
             hasNotableChange: isNotable,
             highlightsGain: isNotable && change > 0 && summary.rules.celebratesGrowth
         )
     }
 
-    /// Compares weights in whole grams so 4.7 − 4.6 reliably equals 0.1.
-    private static func grams(_ kilograms: Double) -> Int {
-        Int((kilograms * 1_000).rounded())
+    /// Compares whole milligrams so 4.7 − 4.6 reliably equals 0.1, while a
+    /// bird's 48.6 g keeps its decimal.
+    private static func milligrams(_ kilograms: Double) -> Int {
+        Int((kilograms * 1_000_000).rounded())
     }
 }

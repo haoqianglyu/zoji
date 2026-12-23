@@ -30,6 +30,7 @@ enum RecapText {
     private static func text(for line: RecapLine) -> String {
         switch line {
         case .bornThisYear: L10n.string("recap.line.born")
+        case .hatchedThisYear: L10n.string("recap.line.hatched")
         case .gained(let first, let last): L10n.string("recap.line.gained \(massDifference(from: first, to: last))")
         case .daysLogged(let days): L10n.string("recap.line.days \(days)")
         case .momentsLogged(let count): L10n.string("recap.line.moments \(count)")
@@ -44,6 +45,8 @@ enum RecapText {
         case .deworming: L10n.string("recap.metric.deworming")
         case .grooming: L10n.string("recap.metric.grooming")
         case .vetVisit: L10n.string("recap.metric.vetVisit")
+        case .molting: L10n.string("recap.metric.molting")
+        case .birdBath: L10n.string("recap.metric.birdBath")
         case .recordDays: L10n.string("recap.metric.recordDays")
         case .entries: L10n.string("recap.metric.entries")
         case .weight: L10n.string("recap.metric.weight")
@@ -59,7 +62,7 @@ enum RecapText {
             case .entries: L10n.string("recap.value.entries \(count)")
             default: L10n.string("recap.value.times \(count)")
             }
-        case .weight(let kilograms): RegionalFormat.massString(fromKilograms: kilograms)
+        case .weight(let kilograms, let species): RegionalFormat.massString(fromKilograms: kilograms, species: species)
         case .age(.years(let years)): L10n.string("recap.value.years \(years)")
         case .age(.months(let months)): L10n.string("recap.value.months \(months)")
         }
@@ -76,6 +79,8 @@ enum RecapText {
         case .deworming: L10n.string("recap.phrase.deworming \(count)")
         case .grooming: L10n.string("recap.phrase.grooming \(count)")
         case .vetVisit: L10n.string("recap.phrase.vetVisit \(count)")
+        case .molting: L10n.string("recap.phrase.molting \(count)")
+        case .birdBath: L10n.string("recap.phrase.birdBath \(count)")
         case .recordDays: L10n.string("recap.phrase.days \(count)")
         case .entries, .weight, .age: L10n.string("recap.phrase.entries \(count)")
         }
@@ -107,13 +112,13 @@ enum RecapText {
         guard let first = section.points.first?.kilograms,
               let last = section.points.last?.kilograms else { return "" }
         guard section.hasNotableChange else {
-            return RegionalFormat.massString(fromKilograms: last)
+            return RegionalFormat.massString(fromKilograms: last, species: section.species)
         }
-        let values = [first, last].map(displayedHundredths)
+        let values = [first, last].map { displayedHundredths($0, species: section.species) }
         // Both ends share a precision, so 4 is written 4.0 next to 4.6.
         let digits = values.map { $0 % 10 != 0 ? 2 : ($0 % 100 != 0 ? 1 : 0) }.max() ?? 0
         let numbers = values.map { number(hundredths: $0, minimumDigits: digits) }
-        return "\(numbers[0]) → \(numbers[1]) \(RegionalFormat.massUnitSymbol)"
+        return "\(numbers[0]) → \(numbers[1]) \(RegionalFormat.massUnitSymbol(for: section.species))"
     }
 
     /// The same information without the arrow, which VoiceOver reads literally.
@@ -121,8 +126,8 @@ enum RecapText {
         guard section.hasNotableChange,
               let first = section.points.first?.kilograms,
               let last = section.points.last?.kilograms else { return weightHeadline(for: section) }
-        let start = RegionalFormat.massString(fromKilograms: first)
-        let end = RegionalFormat.massString(fromKilograms: last)
+        let start = RegionalFormat.massString(fromKilograms: first, species: section.species)
+        let end = RegionalFormat.massString(fromKilograms: last, species: section.species)
         return L10n.string("recap.weight.spoken \(start) \(end)")
     }
 
@@ -138,14 +143,15 @@ enum RecapText {
     }
 
     /// Subtracts the two weights as displayed, so the difference always agrees
-    /// with the numbers printed next to it, in kilograms and in pounds.
+    /// with the numbers printed next to it, in kilograms and in pounds. Only
+    /// used for cats and dogs, the species whose growth is pointed out.
     static func massDifference(from first: Double, to last: Double) -> String {
         let difference = displayedHundredths(last) - displayedHundredths(first)
         return "\(number(hundredths: difference, minimumDigits: 0)) \(RegionalFormat.massUnitSymbol)"
     }
 
-    private static func displayedHundredths(_ kilograms: Double) -> Int {
-        Int((RegionalFormat.displayedMass(fromKilograms: kilograms) * 100).rounded())
+    private static func displayedHundredths(_ kilograms: Double, species: PetSpecies? = nil) -> Int {
+        Int((RegionalFormat.displayedMass(fromKilograms: kilograms, species: species) * 100).rounded())
     }
 
     private static func number(hundredths: Int, minimumDigits: Int) -> String {

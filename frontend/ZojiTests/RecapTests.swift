@@ -24,7 +24,7 @@ final class RecapTests: XCTestCase {
         let pet = makePet(birthday: day(2023, 5, 1), weights: [(day(2026, 11, 3), 9.4)])
         let card = makeCard(pet)
         XCTAssertEqual(card.line, .turned(years: 3))
-        XCTAssertEqual(card.inlineMetric, RecapMetric(kind: .weight, value: .weight(kilograms: 9.4)))
+        XCTAssertEqual(card.inlineMetric, RecapMetric(kind: .weight, value: .weight(kilograms: 9.4, species: .cat)))
         XCTAssertTrue(card.metrics.isEmpty)
         XCTAssertEqual(card.period, .since(month: 11))
         XCTAssertFalse(card.offersFullRecap)
@@ -205,29 +205,77 @@ final class RecapTests: XCTestCase {
         XCTAssertEqual(RecapCard(summary: summary).metrics.map(\.kind), [.vaccine, .recordDays, .entries])
     }
 
-    func testBirdStyleRules() throws {
-        let rules = RecapRules(
-            metricOrder: [.vetVisit, .recordDays, .weight, .age, .entries],
-            tileOrder: [.vetVisit, .recordDays, .weight, .age, .entries],
-            celebratesGrowth: false,
-            leadsWithRecordDays: true,
-            weightStepKilograms: 0.001,
-            dailyKinds: [.custom]
-        )
-        func card(_ last: Double, _ records: [HealthRecord]) -> RecapCard {
-            RecapCard(summary: makeSummary(
-                makePet(species: .other, weights: [(day(2026, 9, 1), 0.036), (day(2026, 12, 1), last)]),
-                records,
-                rules: rules
-            ))
+    func testEveryKindTheBirdPlanRepeatsWithinThreeDaysIsDaily() {
+        for template in CarePlanTemplateCatalog.templates {
+            for step in template.steps where step.scheduleType == .intervalDays && (step.intervalValue ?? .max) <= 3 {
+                XCTAssertTrue(RecapRules.dailyKinds.contains(step.kind), "\(step.kind)")
+            }
         }
-        let logged = card(0.038, [record(.custom, day(2026, 9, 1)), record(.medicalVisit, day(2026, 9, 2))])
-        XCTAssertEqual(logged.line, .daysLogged(2))
-        XCTAssertEqual(logged.metrics.map(\.kind), [.vetVisit, .weight, .entries])
-        XCTAssertTrue(try XCTUnwrap(logged.weight).hasNotableChange)
-        XCTAssertFalse(try XCTUnwrap(logged.weight).highlightsGain)
-        // One gram on a 36 g bird is scale noise.
-        XCTAssertFalse(try XCTUnwrap(card(0.037, []).weight).hasNotableChange)
+        XCTAssertTrue(RecapRules.dailyKinds.contains(.droppingsObservation))
+        XCTAssertFalse(RecapRules.dailyKinds.contains(.birdBath))
+        XCTAssertFalse(RecapRules.dailyKinds.contains(.molting))
+    }
+
+    func testBirdFigures() {
+        let daily: [RecordKind] = [.feeding, .waterChange, .cageCleaning, .wellnessObservation, .droppingsObservation]
+        var records = daily.map { record($0, day(2026, 10, 20)) }
+        records += daily.map { record($0, day(2026, 10, 21)) }
+        records += [
+            record(.molting, day(2026, 10, 21)), record(.birdBath, day(2026, 10, 22)),
+            record(.bathGrooming, day(2026, 10, 23)), record(.medicalVisit, day(2026, 10, 24))
+        ]
+        let pet = makePet(species: .bird, birthday: day(2023, 5, 1), weights: [(day(2026, 10, 20), 0.0486)])
+        let summary = makeSummary(pet, records)
+        XCTAssertEqual(summary.entryCount, 4)
+        XCTAssertEqual(summary.recordDayCount, 5)
+        let card = RecapCard(summary: summary)
+        XCTAssertEqual(card.line, .daysLogged(5))
+        XCTAssertEqual(card.metrics, [
+            RecapMetric(kind: .molting, value: .count(1)),
+            RecapMetric(kind: .birdBath, value: .count(2)),
+            RecapMetric(kind: .vetVisit, value: .count(1))
+        ])
+        XCTAssertEqual(card.tiles.map(\.kind), [.molting, .birdBath, .vetVisit, .weight])
+        XCTAssertEqual(card.period, .since(month: 10))
+    }
+
+    func testBirdSentences() {
+        let feeding = [record(.feeding, day(2026, 11, 1))]
+        XCTAssertEqual(makeCard(makePet(species: .bird, birthday: day(2026, 4, 1)), feeding).line, .hatchedThisYear)
+        XCTAssertEqual(makeCard(makePet(species: .bird, birthday: day(2022, 4, 1)), feeding).line, .daysLogged(1))
+        XCTAssertEqual(makeCard(makePet(species: .bird, birthday: day(2022, 4, 1))).line, .turned(years: 4))
+        XCTAssertEqual(makeCard(makePet(species: .bird)).line, .gladYouAreHere)
+        let grown = makePet(species: .bird, weights: [(day(2026, 10, 1), 0.3), (day(2026, 12, 1), 0.5)])
+        XCTAssertEqual(makeCard(grown).line, .gladYouAreHere)
+    }
+
+    func testBirdWithOnlyDailyCareHasNoWhatWeDidSection() {
+        let pet = makePet(species: .bird, birthday: day(2022, 4, 1), weights: [(day(2026, 11, 1), 0.0486)])
+        let card = makeCard(pet, [record(.feeding, day(2026, 11, 1))])
+        XCTAssertEqual(card.metrics.map(\.kind), [.weight, .age])
+        XCTAssertTrue(card.tiles.isEmpty)
+        XCTAssertFalse(card.offersFullRecap)
+    }
+
+    func testBirdWeightIsShownInGramsWhateverTheUnitSetting() throws {
+        func section(_ first: Double, _ last: Double) throws -> RecapWeightSection {
+            let pet = makePet(species: .bird, weights: [(day(2026, 9, 1), first), (day(2026, 12, 1), last)])
+            return try XCTUnwrap(makeCard(pet).weight)
+        }
+        for units in [AppUnitSystem.metric, .us] {
+            try withUnits(units) {
+                let changed = try section(0.036, 0.0385)
+                XCTAssertEqual(RecapText.weightHeadline(for: changed), "36.0 → 38.5 g")
+                XCTAssertNil(RecapText.weightGainChip(for: changed))
+                // One gram on a 36 g bird is scale noise; two grams is not.
+                XCTAssertEqual(RecapText.weightHeadline(for: try section(0.036, 0.037)), "37 g")
+                XCTAssertTrue(try section(0.036, 0.038).hasNotableChange)
+                XCTAssertEqual(
+                    RecapText.value(for: RecapMetric(kind: .weight, value: .weight(kilograms: 0.0486, species: .bird))),
+                    "48.6 g"
+                )
+            }
+        }
     }
 
     func testSmallChangeOnALargePetIsNotDrawnAsAChange() throws {

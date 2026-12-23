@@ -12,6 +12,8 @@ enum RecapMetricKind: String, CaseIterable, Hashable, Sendable {
     case deworming
     case grooming
     case vetVisit
+    case molting
+    case birdBath
     case recordDays
     case entries
     case weight
@@ -24,6 +26,9 @@ enum RecapMetricKind: String, CaseIterable, Hashable, Sendable {
         case .deworming: [.internalDeworming, .externalDeworming]
         case .grooming: [.bathGrooming]
         case .vetVisit: [.medicalVisit]
+        case .molting: [.molting]
+        // A bird that used to be filed under another species may have both.
+        case .birdBath: [.birdBath, .bathGrooming]
         case .recordDays, .entries, .weight, .age: []
         }
     }
@@ -38,6 +43,8 @@ struct RecapRules: Hashable, Sendable {
     var tileOrder: [RecapMetricKind]
     /// Whether gaining weight may be used as the headline sentence.
     var celebratesGrowth: Bool
+    /// Birds hatch; everyone else is born.
+    var hatches: Bool
     /// Whether the headline counts days rather than entries.
     var leadsWithRecordDays: Bool
     /// Smallest weight difference the app displays for this species.
@@ -47,19 +54,36 @@ struct RecapRules: Hashable, Sendable {
     var dailyKinds: Set<RecordKind>
 
     static func standard(for species: PetSpecies) -> RecapRules {
-        RecapRules(
-            metricOrder: [.vaccine, .deworming, .grooming, .vetVisit, .recordDays, .entries, .weight, .age],
-            tileOrder: [.vaccine, .deworming, .grooming, .vetVisit],
-            celebratesGrowth: species == .cat || species == .dog,
-            leadsWithRecordDays: false,
-            weightStepKilograms: 0.1,
-            dailyKinds: dailyKinds
-        )
+        switch species {
+        case .bird:
+            let order: [RecapMetricKind] = [.molting, .birdBath, .vetVisit, .recordDays, .weight, .age, .entries]
+            return RecapRules(
+                metricOrder: order,
+                tileOrder: order,
+                celebratesGrowth: false,
+                hatches: true,
+                leadsWithRecordDays: true,
+                weightStepKilograms: 0.001,
+                dailyKinds: dailyKinds
+            )
+        case .cat, .dog, .other:
+            return RecapRules(
+                metricOrder: [.vaccine, .deworming, .grooming, .vetVisit, .recordDays, .entries, .weight, .age],
+                tileOrder: [.vaccine, .deworming, .grooming, .vetVisit],
+                celebratesGrowth: species != .other,
+                hatches: false,
+                leadsWithRecordDays: false,
+                weightStepKilograms: 0.1,
+                dailyKinds: dailyKinds
+            )
+        }
     }
 
-    /// No kind that ships today is logged daily. Bird care kinds (feeding and
-    /// water changes) belong here once the bird release is merged.
-    static let dailyKinds: Set<RecordKind> = []
+    /// Kinds the built-in bird care plan repeats every day, plus droppings,
+    /// which that plan covers in the same reminder as appetite and energy.
+    static let dailyKinds: Set<RecordKind> = [
+        .feeding, .waterChange, .cageCleaning, .wellnessObservation, .droppingsObservation
+    ]
 }
 
 extension Pet {
