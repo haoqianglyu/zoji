@@ -847,8 +847,8 @@ private struct FamilyMemberOverviewView: View {
                 }
             }
             operationMessage = failures.isEmpty
-                ? "已撤销此成员的全部宠物共享。"
-                : "以下宠物暂时撤回失败：\(failures.joined(separator: "、"))。请刷新后重试。"
+                ? L10n.string("已撤销此成员的全部宠物共享。")
+                : L10n.string("以下宠物暂时撤回失败：\(failures.joined(separator: L10n.usesEnglish ? ", " : "、"))。请刷新后重试。")
         }
     }
 }
@@ -1327,7 +1327,7 @@ struct FamilySharedPetDetailView: View {
             )
         }
         .alert(
-            "删除“\(recordPendingDeletion?.title ?? "这条记录")”？",
+            "删除“\(recordPendingDeletion.map { L10n.dynamic($0.title) } ?? L10n.string("这条记录"))”？",
             isPresented: Binding(
                 get: { recordPendingDeletion != nil },
                 set: { if !$0 { recordPendingDeletion = nil } }
