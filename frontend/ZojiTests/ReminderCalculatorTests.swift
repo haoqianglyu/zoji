@@ -272,6 +272,22 @@ final class ZojiBackupTests: XCTestCase {
         XCTAssertEqual(decoded.records.first?.currencyCode, "USD")
     }
 
+    func testBackupAcceptsARecordHoldingTheAttachmentsOfBothSides() throws {
+        let pet = Pet(id: UUID(), name: "a", species: .cat)
+        func archive(count: Int) -> ZojiBackupArchive {
+            ZojiBackupArchive(
+                selectedPetID: nil, pets: [pet],
+                records: [HealthRecord(
+                    id: UUID(), petID: pet.id, kind: .custom, title: "a", occurredAt: Date(),
+                    attachments: (0 ..< count).map { _ in HealthRecordAttachment(data: Data([1])) }
+                )],
+                reminders: []
+            )
+        }
+        XCTAssertNoThrow(try archive(count: 18).validate())
+        XCTAssertThrowsError(try archive(count: 19).validate())
+    }
+
     func testBackupRejectsRecordWithoutPet() {
         let archive = ZojiBackupArchive(
             selectedPetID: nil,

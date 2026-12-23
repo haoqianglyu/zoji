@@ -8,6 +8,8 @@ protocol PetRepository: Sendable {
     func delete(petID: UUID) async throws
     func purgeLegacySoftDeletedEntities() async throws
     /// Extra stored copies of entries that share an ID.
+    /// When each entry of the pet was last written on any of the user's devices.
+    func updateDates(petID: UUID) async throws -> [UUID: Date]
     func duplicateCounts() async throws -> DuplicateCounts
 }
 
@@ -19,6 +21,8 @@ protocol HealthRecordRepository: Sendable {
     func deleteAll(petID: UUID) async throws
     func purgeLegacySoftDeletedEntities() async throws
     /// Extra stored copies of entries that share an ID.
+    /// When each entry of the pet was last written on any of the user's devices.
+    func updateDates(petID: UUID) async throws -> [UUID: Date]
     func duplicateCounts() async throws -> DuplicateCounts
 }
 
@@ -38,20 +42,25 @@ protocol ReminderRepository: Sendable {
     func deleteAll(petID: UUID) async throws
     func purgeLegacySoftDeletedEntities() async throws
     /// Extra stored copies of entries that share an ID.
+    /// When each entry of the pet was last written on any of the user's devices.
+    func updateDates(petID: UUID) async throws -> [UUID: Date]
     func duplicateCounts() async throws -> DuplicateCounts
 }
 
 extension PetRepository {
+    func updateDates(petID: UUID) async throws -> [UUID: Date] { [:] }
     func purgeLegacySoftDeletedEntities() async throws { }
     func duplicateCounts() async throws -> DuplicateCounts { DuplicateCounts() }
 }
 
 extension HealthRecordRepository {
+    func updateDates(petID: UUID) async throws -> [UUID: Date] { [:] }
     func purgeLegacySoftDeletedEntities() async throws { }
     func duplicateCounts() async throws -> DuplicateCounts { DuplicateCounts() }
 }
 
 extension ReminderRepository {
+    func updateDates(petID: UUID) async throws -> [UUID: Date] { [:] }
     func purgeLegacySoftDeletedEntities() async throws { }
     func duplicateCounts() async throws -> DuplicateCounts { DuplicateCounts() }
 }
@@ -219,6 +228,11 @@ actor SwiftDataPetRepository: PetRepository {
         try modelContext.save()
     }
 
+    func updateDates(petID: UUID) async throws -> [UUID: Date] {
+        let descriptor = FetchDescriptor<PetEntity>(predicate: #Predicate { $0.id == petID })
+        return Dictionary(try modelContext.fetch(descriptor).map { ($0.id, $0.updatedAt) }, uniquingKeysWith: max)
+    }
+
     func duplicateCounts() async throws -> DuplicateCounts {
         var descriptor = FetchDescriptor<PetEntity>()
         descriptor.propertiesToFetch = [\.id]
@@ -351,6 +365,11 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             hasChanges = true
         }
         if hasChanges { try modelContext.save() }
+    }
+
+    func updateDates(petID: UUID) async throws -> [UUID: Date] {
+        let descriptor = FetchDescriptor<HealthRecordEntity>(predicate: #Predicate { $0.petID == petID })
+        return Dictionary(try modelContext.fetch(descriptor).map { ($0.id, $0.updatedAt) }, uniquingKeysWith: max)
     }
 
     func duplicateCounts() async throws -> DuplicateCounts {
@@ -570,6 +589,11 @@ actor SwiftDataReminderRepository: ReminderRepository {
         guard !entities.isEmpty else { return }
         for entity in entities { modelContext.delete(entity) }
         try modelContext.save()
+    }
+
+    func updateDates(petID: UUID) async throws -> [UUID: Date] {
+        let descriptor = FetchDescriptor<ReminderRuleEntity>(predicate: #Predicate { $0.petID == petID })
+        return Dictionary(try modelContext.fetch(descriptor).map { ($0.id, $0.updatedAt) }, uniquingKeysWith: max)
     }
 
     func duplicateCounts() async throws -> DuplicateCounts {
