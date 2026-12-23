@@ -2234,7 +2234,7 @@ actor FamilySharingService {
             }
 
             do {
-                try await saveRecords(saving, deleting: deleting, in: database, retryingConflicts: false)
+                try await saveRecords(saving, deleting: deleting, in: database, keepingConflicts: false)
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
                 continue
@@ -2259,7 +2259,7 @@ actor FamilySharingService {
             return child.recordID
         })
         guard !deleting.isEmpty else { return }
-        try await saveRecords([], deleting: deleting, in: database, retryingConflicts: false)
+        try await saveRecords([], deleting: deleting, in: database, keepingConflicts: false)
     }
 
     func upsertReminder(
@@ -2285,7 +2285,7 @@ actor FamilySharingService {
             cloudRecord[RecordSchema.bodyData] = try encoder.encode(merged) as CKRecordValue
             cloudRecord[RecordSchema.updatedAt] = Date() as CKRecordValue
             do {
-                try await saveRecords([cloudRecord], deleting: [], in: database, retryingConflicts: false)
+                try await saveRecords([cloudRecord], deleting: [], in: database, keepingConflicts: false)
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
                 continue
@@ -2297,7 +2297,7 @@ actor FamilySharingService {
         let id = Self.reminderID(for: reminder.id, zoneID: location.zoneID)
         let database = database(for: location.databaseScope)
         guard try await existingRecord(id: id, in: database) != nil else { return }
-        try await saveRecords([], deleting: [id], in: database, retryingConflicts: false)
+        try await saveRecords([], deleting: [id], in: database, keepingConflicts: false)
     }
 
     func completeReminder(
@@ -2551,7 +2551,7 @@ actor FamilySharingService {
         }
         for record in saving { record[RecordSchema.updatedAt] = Date() as CKRecordValue }
         for chunk in saving.chunked(maxCount: 100) {
-            try await saveRecords(chunk, deleting: [], in: privateDatabase, retryingConflicts: false)
+            try await saveRecords(chunk, deleting: [], in: privateDatabase, keepingConflicts: false)
         }
     }
 
@@ -2637,7 +2637,7 @@ actor FamilySharingService {
         }
 
         for chunk in saving.chunked(maxCount: 100) {
-            try await saveRecords(chunk, deleting: [], in: privateDatabase, retryingConflicts: true)
+            try await saveRecords(chunk, deleting: [], in: privateDatabase, keepingConflicts: true)
         }
     }
 
@@ -3042,62 +3042,61 @@ actor FamilySharingService {
         return Array(Set(zoneIDs))
     }
 
+    /// - Parameter keepingConflicts: leaves out what someone else has saved in
+    ///   the meantime and saves the rest. Otherwise a conflict is thrown.
     private func saveRecords(
         _ records: [CKRecord],
         deleting recordIDs: [CKRecord.ID],
         in database: CKDatabase,
-        retryingConflicts: Bool
+        keepingConflicts: Bool
     ) async throws {
         do {
-            let result = try await database.modifyRecords(
-                saving: records,
-                deleting: recordIDs,
-                savePolicy: .ifServerRecordUnchanged,
-                atomically: true
-            )
-            // In an atomic save the others fail only because of the one that did.
-            for case .failure(let error as CKError) in result.saveResults.values
-            where error.code != .batchRequestFailed {
-                throw Self.saveError(for: error)
-            }
+            try await saveRecordsOnce(records, deleting: recordIDs, in: database)
+        } catch let error as CKError where error.code == .serverRecordChanged && keepingConflicts {
+            var remaining: [CKRecord] = []
             for record in records {
-                try Self.validateSaveResult(result.saveResults, recordID: record.recordID)
+                let server = try await existingRecord(id: record.recordID, in: database)
+                if server?.recordChangeTag == record.recordChangeTag { remaining.append(record) }
             }
-            for recordID in recordIDs {
-                if case .failure(let error)? = result.deleteResults[recordID] { throw error }
-            }
-        } catch let error as CKError where error.code == .serverRecordChanged && retryingConflicts {
-            // Re-fetch the server versions, reapply only the fields this edit owns,
-            // then save once. This keeps unrelated record edits independent.
-            var merged: [CKRecord] = []
-            for desired in records {
-                guard let server = try await existingRecord(id: desired.recordID, in: database) else {
-                    merged.append(desired)
-                    continue
-                }
-                for key in desired.allKeys() {
-                    server[key] = desired[key]
-                }
-                server.parent = desired.parent
-                merged.append(server)
-            }
-            let retry = try await database.modifyRecords(
-                saving: merged,
-                deleting: recordIDs,
-                savePolicy: .ifServerRecordUnchanged,
-                atomically: true
-            )
-            for record in merged {
-                try Self.validateSaveResult(retry.saveResults, recordID: record.recordID)
-            }
+            guard !remaining.isEmpty || !recordIDs.isEmpty else { return }
+            try await saveRecordsOnce(remaining, deleting: recordIDs, in: database)
         }
+    }
+
+    private func saveRecordsOnce(
+        _ records: [CKRecord],
+        deleting recordIDs: [CKRecord.ID],
+        in database: CKDatabase
+    ) async throws {
+        let result = try await database.modifyRecords(
+            saving: records,
+            deleting: recordIDs,
+            savePolicy: .ifServerRecordUnchanged,
+            atomically: true
+        )
+        let failures = result.saveResults.values.compactMap(Self.failure) +
+            result.deleteResults.values.compactMap(Self.failure)
+        if let failure = Self.decisiveFailure(in: failures) { throw failure }
+        for record in records {
+            try Self.validateSaveResult(result.saveResults, recordID: record.recordID)
+        }
+    }
+
+    private nonisolated static func failure<T>(_ result: Result<T, Error>) -> Error? {
+        if case .failure(let error) = result { error } else { nil }
+    }
+
+    /// In an atomic save the other records fail only because of the one that did.
+    nonisolated static func decisiveFailure(in failures: [Error]) -> Error? {
+        let error = failures.first { ($0 as? CKError)?.code != .batchRequestFailed } ?? failures.first
+        return error.map { saveError(for: $0) }
     }
 
     /// A record that was deleted while it was being edited is a conflict like
     /// any other, so the caller fetches again. `unknownItem` would read as the
     /// whole share being gone; a missing zone has its own error.
-    nonisolated static func saveError(for error: CKError) -> CKError {
-        error.code == .unknownItem ? CKError(.serverRecordChanged) : error
+    nonisolated static func saveError(for error: Error) -> Error {
+        (error as? CKError)?.code == .unknownItem ? CKError(.serverRecordChanged) : error
     }
 
     private func makeTemporaryFile(data: Data, extension fileExtension: String) throws -> URL {
@@ -3170,7 +3169,7 @@ actor FamilySharingService {
         recordID: CKRecord.ID
     ) throws {
         guard let result = results[recordID] else { throw FamilySharingError.shareCreationFailed }
-        if case .failure(let error) = result { throw error }
+        if case .failure(let error) = result { throw saveError(for: error) }
     }
 }
 

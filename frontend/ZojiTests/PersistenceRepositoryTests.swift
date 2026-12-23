@@ -1450,13 +1450,24 @@ final class FamilyPetSharePayloadTests: XCTestCase {
     func testPhotoDeletedDuringAnUploadDoesNotEndTheShare() {
         let location = FamilyShareLocation(zoneName: "z", zoneOwnerName: "o", databaseScope: .shared)
         let deleted = FamilySharingService.saveError(for: CKError(.unknownItem))
-        XCTAssertEqual(deleted.code, .serverRecordChanged)
+        XCTAssertEqual((deleted as? CKError)?.code, .serverRecordChanged)
         XCTAssertNil(FamilySharingService.syncRecovery(for: deleted, location: location))
         XCTAssertFalse(FamilySharingService.affectsEveryUpload(deleted))
         let gone = FamilySharingService.saveError(for: CKError(.zoneNotFound))
         XCTAssertEqual(
             FamilySharingService.syncRecovery(for: gone, location: location), .shareUnavailable(location)
         )
+    }
+
+    func testFailedBatchReportsTheRecordThatFailed() {
+        let batch = CKError(.batchRequestFailed)
+        func code(_ failures: [Error]) -> CKError.Code? {
+            (FamilySharingService.decisiveFailure(in: failures) as? CKError)?.code
+        }
+        XCTAssertNil(code([]))
+        XCTAssertEqual(code([batch, CKError(.serverRecordChanged), batch]), .serverRecordChanged)
+        XCTAssertEqual(code([batch, CKError(.quotaExceeded)]), .quotaExceeded)
+        XCTAssertEqual(code([batch]), .batchRequestFailed)
     }
 
     func testStoredDatesIgnoreFractionsOfASecond() {
