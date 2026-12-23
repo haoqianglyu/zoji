@@ -242,11 +242,44 @@ final class ReminderUndoTests: XCTestCase {
         ))
         XCTAssertEqual(plan.record?.id, own.id)
         XCTAssertFalse(plan.recordWasEdited)
-        // Only the other one is left: never deleted without asking.
-        let unsure = try XCTUnwrap(ReminderUndoPlan(
+        // Only the other reminder's record is left, and it is not touched.
+        let missing = try XCTUnwrap(ReminderUndoPlan(
             reminder: reminder, records: [other], reminders: [reminder], snapshot: nil
         ))
-        XCTAssertTrue(unsure.recordWasEdited)
+        XCTAssertNil(missing.record)
+        XCTAssertFalse(missing.recordIsAmbiguous)
+    }
+
+    func testTwoMatchingRecordsRefuseTheUndo() async throws {
+        let completedAt = days(-1)
+        let reminder = makeReminder(due: days(29), lastCompletedAt: completedAt)
+        let twins = [completionRecord(at: completedAt), completionRecord(at: completedAt)]
+        let store = AppStore(
+            selectedPetID: petID, pets: [Pet(id: petID, name: "测试", species: .cat)],
+            reminders: [reminder], records: twins, hospitals: [],
+            completionHistory: ReminderCompletionHistory(directory: directory)
+        )
+        let plan = try await undoPlan(store, reminder.id)
+        XCTAssertTrue(plan.recordIsAmbiguous)
+        for deletes in [true, false] {
+            do {
+                try await store.undoReminderCompletion(plan, deletingRecord: deletes)
+                XCTFail("Undo guessed between two records")
+            } catch {
+                XCTAssertEqual(error as? ReminderUndoError, .ambiguousRecord)
+            }
+        }
+        XCTAssertEqual(store.reminders, [reminder])
+        XCTAssertEqual(store.records, twins)
+        // This device's own snapshot settles it.
+        let known = try XCTUnwrap(ReminderUndoPlan(
+            reminder: reminder, records: twins, reminders: [reminder],
+            snapshot: ReminderCompletionSnapshot(
+                before: makeReminder(due: days(-1)), completed: reminder, record: twins[1]
+            )
+        ))
+        XCTAssertFalse(known.recordIsAmbiguous)
+        XCTAssertEqual(known.record?.id, twins[1].id)
     }
 
     func testDisablingAfterCompletingSurvives() throws {
@@ -394,6 +427,22 @@ final class ReminderUndoTests: XCTestCase {
         XCTAssertEqual(server.receive(undo(family)), .recordChanged)
         XCTAssertEqual(server.reminder, family.completed)
         XCTAssertEqual(server.records, [edited])
+    }
+
+    /// A family member edits the record after the undo saved it and before the
+    /// undo deletes it.
+    func testRecordEditedBetweenSaveAndDeleteIsKept() {
+        let family = makeFamilyCompletion()
+        var server = FamilyCopy(reminder: family.completed, records: [family.record])
+        var edited = family.record
+        edited.notes = "家人写的备注"
+        server.editBeforeDeletion = edited
+        XCTAssertEqual(server.receive(undo(family)), .recordKept)
+        XCTAssertEqual(server.reminder, family.before)
+        XCTAssertEqual(server.records, [edited])
+        XCTAssertTrue(ReminderUndo.mayDeleteRecord(savedVersion: "a", currentVersion: "a"))
+        XCTAssertFalse(ReminderUndo.mayDeleteRecord(savedVersion: "a", currentVersion: "b"))
+        XCTAssertFalse(ReminderUndo.mayDeleteRecord(savedVersion: nil, currentVersion: nil))
     }
 
     /// Both phones complete the same cycle at once. The second completion never
@@ -819,7 +868,7 @@ final class ReminderUndoTests: XCTestCase {
         let texts = [
             ReminderBanner.completed(reminder, nextDueAt: days(30), sharedPetID: nil),
             .completed(reminder, nextDueAt: nil, sharedPetID: nil), .undone(reminder),
-            .refused(.reminderChanged), .refused(.recordChanged)
+            .refused(.reminderChanged), .refused(.recordChanged), .refused(.recordKept)
         ].flatMap { [$0.message, $0.announcement] } + [ReminderText.spokenStatus(reminder, includesRepeat: true)]
         for text in texts {
             XCTAssertFalse(text.contains("undo."), text)
@@ -915,6 +964,14 @@ final class ReminderUndoTests: XCTestCase {
     private struct FamilyCopy {
         var reminder: ReminderItem
         var records: [HealthRecord]
+        /// Someone else's edit, landing between the undo's save and deletion.
+        var editBeforeDeletion: HealthRecord?
+        private var version = 0
+
+        init(reminder: ReminderItem, records: [HealthRecord]) {
+            self.reminder = reminder
+            self.records = records
+        }
 
         mutating func receive(_ change: FamilyPendingChange) -> ReminderUndoRefusal? {
             if change.kind == .completeReminder {
@@ -938,7 +995,17 @@ final class ReminderUndoTests: XCTestCase {
                 return refusal
             case .apply(let deletes), .alreadyDone(let deletes):
                 reminder = change.reminder!
-                if deletes { records.removeAll { $0.id == change.healthRecord?.id } }
+                guard deletes else { return nil }
+                version += 1
+                let savedVersion = version
+                if let edit = editBeforeDeletion, let index = records.firstIndex(where: { $0.id == edit.id }) {
+                    records[index] = edit
+                    version += 1
+                }
+                guard ReminderUndo.mayDeleteRecord(
+                    savedVersion: "\(savedVersion)", currentVersion: "\(version)"
+                ) else { return .recordKept }
+                records.removeAll { $0.id == change.healthRecord?.id }
                 return nil
             }
         }

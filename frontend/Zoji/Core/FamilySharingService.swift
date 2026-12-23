@@ -2190,7 +2190,7 @@ actor FamilySharingService {
     }
 
     /// Reverses a completion on the family's copy, unless anyone changed it
-    /// since. If the deletion at the end fails, the change stays queued and the
+    /// since. If a step after the save fails, the change stays queued and the
     /// next attempt finishes it.
     private func uploadReminderCompletionUndo(
         expecting expected: ReminderItem,
@@ -2251,19 +2251,34 @@ actor FamilySharingService {
                             && ($0[RecordSchema.healthRecordID] as? String) == seenRecord.id.uuidString
                     }.map(\.recordID)
             }
+            let cloudRecord = deleting.first.flatMap { zoneRecords[$0] }
+            if let cloudRecord {
+                // Saved so that an edit made since it was read is noticed.
+                cloudRecord[RecordSchema.updatedAt] = Date() as CKRecordValue
+                saving.append(cloudRecord)
+            }
+            guard !saving.isEmpty else { return nil }
             do {
-                if !saving.isEmpty {
-                    // CloudKit only checks saves for conflicts. Saving the record
-                    // too makes this fail if anyone edited it, before it is gone.
-                    if deletesRecord, let first = deleting.first, let cloudRecord = zoneRecords[first] {
-                        cloudRecord[RecordSchema.updatedAt] = Date() as CKRecordValue
-                        saving.append(cloudRecord)
-                    }
-                    try await saveRecords(saving, deleting: [], in: database, retryingConflicts: false)
+                let result = try await database.modifyRecords(
+                    saving: saving,
+                    deleting: [],
+                    savePolicy: .ifServerRecordUnchanged,
+                    atomically: true
+                )
+                // The one that conflicted, rather than those that failed with it.
+                for case .failure(let error as CKError) in result.saveResults.values
+                where error.code == .serverRecordChanged { throw error }
+                for record in saving {
+                    try Self.validateSaveResult(result.saveResults, recordID: record.recordID)
                 }
-                if !deleting.isEmpty {
-                    try await saveRecords([], deleting: deleting, in: database, retryingConflicts: false)
-                }
+                guard let cloudRecord else { return nil }
+                let savedVersion = try result.saveResults[cloudRecord.recordID]?.get().recordChangeTag
+                guard let current = try await existingRecord(id: cloudRecord.recordID, in: database) else { return nil }
+                guard ReminderUndo.mayDeleteRecord(
+                    savedVersion: savedVersion,
+                    currentVersion: current.recordChangeTag
+                ) else { return .recordKept }
+                try await saveRecords([], deleting: deleting, in: database, retryingConflicts: false)
                 return nil
             } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
                 continue

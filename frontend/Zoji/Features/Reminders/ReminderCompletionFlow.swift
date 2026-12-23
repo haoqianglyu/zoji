@@ -136,6 +136,10 @@ final class ReminderCompletionFlow {
                 errorMessage = ReminderUndoError.noLongerLatest.localizedDescription
                 return
             }
+            guard !plan.recordIsAmbiguous else {
+                errorMessage = ReminderUndoError.ambiguousRecord.localizedDescription
+                return
+            }
             let request = UndoRequest(reminder: reminder, sharedPet: sharedPet, plan: plan, onFinished: onFinished)
             if plan.recordWasEdited, !plan.recordIsReferenced {
                 recordQuestion = request
