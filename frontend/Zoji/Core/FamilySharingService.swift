@@ -1719,7 +1719,7 @@ actor FamilySharingService {
         // Shares created by an older build have no readiness marker, so they are
         // checked once and then become fast for every later invitation.
         if let existingShare = try await existingRecord(id: shareID, in: privateDatabase) as? CKShare {
-            let expectedTitle = "\(payload.pet.name)的宠物档案"
+            let expectedTitle = L10n.string("\(payload.pet.name)的宠物档案")
             var needsSaving = false
             if existingShare[CKShare.SystemFieldKey.title] as? String != expectedTitle {
                 existingShare[CKShare.SystemFieldKey.title] = expectedTitle as CKRecordValue
@@ -1793,7 +1793,7 @@ actor FamilySharingService {
         }
 
         let newShare = CKShare(rootRecord: rootRecord, shareID: shareID)
-        newShare[CKShare.SystemFieldKey.title] = "\(payload.pet.name)的宠物档案" as CKRecordValue
+        newShare[CKShare.SystemFieldKey.title] = L10n.string("\(payload.pet.name)的宠物档案") as CKRecordValue
         newShare[CKShare.SystemFieldKey.shareType] = "com.haoqianglyu.zoji.pet" as CKRecordValue
         newShare[RecordSchema.contentReady] = Int64(0) as CKRecordValue
         newShare.publicPermission = .none
@@ -3303,9 +3303,9 @@ actor FamilySharingService {
             default: .unknown
             }
             let fallbackName = switch status {
-            case .pending: "邀请待接受"
-            case .removed: "已离开的家庭成员"
-            case .accepted, .unknown: "家庭成员"
+            case .pending: L10n.string("邀请待接受")
+            case .removed: L10n.string("已离开的家庭成员")
+            case .accepted, .unknown: L10n.string("家庭成员（一位）")
             }
             let formattedName = participant.userIdentity.nameComponents.map {
                 PersonNameComponentsFormatter.localizedString(from: $0, style: .default)

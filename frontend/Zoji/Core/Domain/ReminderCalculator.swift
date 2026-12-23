@@ -155,7 +155,7 @@ struct LocalReminderNotificationScheduler: ReminderNotificationScheduling, @unch
         content.title = L10n.string("Zoji 健康提醒")
         content.body = if advanceDay < 0 {
             L10n.usesEnglish
-                ? "\(petName)’s “\(localizedReminderTitle)” is \(-advanceDay) days overdue"
+                ? "\(petName)’s “\(localizedReminderTitle)” is \(-advanceDay) \(advanceDay == -1 ? "day" : "days") overdue"
                 : "\(petName) 的“\(localizedReminderTitle)”已逾期 \(-advanceDay) 天"
         } else if advanceDay == 0 {
             String(

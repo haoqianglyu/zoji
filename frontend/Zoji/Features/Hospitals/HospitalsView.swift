@@ -352,8 +352,8 @@ struct HospitalsView: View {
                         )
                     } description: {
                         Text(scope == .favorites
-                             ? "收藏常去的医院后，会在这里快速找到。"
-                             : (model.message ?? "移动地图或更换关键词后重新搜索。"))
+                             ? L10n.string("收藏常去的医院后，会在这里快速找到。")
+                             : (model.message ?? L10n.string("移动地图或更换关键词后重新搜索。")))
                     }
                     .padding(.top, 18)
                 } else {
