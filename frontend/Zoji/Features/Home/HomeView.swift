@@ -685,6 +685,9 @@ struct HomeView: View {
                 ? L10n.string("修改会同步给共享成员。")
                 : L10n.string("拥有者授予的是仅查看权限。")
         }
+        if selection.pet.species == .bird, selection.reminders.isEmpty {
+            return L10n.string("记录喂食、换水、换羽观察和就诊情况，建立专属照护时间线。")
+        }
         return selection.reminders.isEmpty
             ? L10n.string("保存疫苗、驱虫、体检或就医经历，建立专属健康时间线。")
             : L10n.string("按时完成照护事项，让每一次健康变化都有迹可循。")
@@ -714,7 +717,9 @@ struct HomeView: View {
                 } label: {
                     emptyContentCard(
                         title: "暂时没有待办",
-                        message: "添加疫苗、驱虫、复诊或护理提醒，Zoji 会按时通知你。",
+                        message: selection.pet.species == .bird
+                            ? "添加喂食、换水、笼舍清洁或复诊提醒，Zoji 会按时通知你。"
+                            : "添加疫苗、驱虫、复诊或护理提醒，Zoji 会按时通知你。",
                         symbol: "bell.badge"
                     )
                 }
@@ -824,7 +829,9 @@ struct HomeView: View {
             if selection.records.isEmpty {
                 emptyContentCard(
                     title: "还没有记录",
-                    message: "到记录页保存生活照片，或添加疫苗、驱虫、体检和就医信息。",
+                    message: selection.pet.species == .bird
+                        ? "到记录页保存生活照片，或记录喂食、换羽、食欲与就诊情况。"
+                        : "到记录页保存生活照片，或添加疫苗、驱虫、体检和就医信息。",
                     symbol: "list.bullet.clipboard"
                 )
             } else {
@@ -980,7 +987,7 @@ struct HomeView: View {
 
     private func weightText(for pet: Pet) -> String {
         guard let weight = pet.weightKilograms else { return L10n.string("待补充") }
-        return RegionalFormat.massString(fromKilograms: weight)
+        return RegionalFormat.massString(fromKilograms: weight, species: pet.species)
     }
 
     private func deletePet(_ pet: Pet) {
@@ -1261,7 +1268,7 @@ struct ReminderListView: View {
                             .background(theme.accentSoft, in: Circle())
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("疫苗与驱虫计划模板")
+                            Text(selectedPet?.pet.species == .bird ? "鸟类日常照护" : "疫苗与驱虫计划模板")
                                 .font(.headline)
                                 .foregroundStyle(.primary)
                             Text("一次生成多项提醒，可逐项选择")
@@ -1285,7 +1292,9 @@ struct ReminderListView: View {
                 ContentUnavailableView {
                     Label("暂无提醒", systemImage: "bell.badge")
                 } description: {
-                    Text("添加疫苗、驱虫、复诊或日常护理提醒。")
+                    Text(selectedPet?.pet.species == .bird
+                         ? "添加喂食、换水、笼舍清洁或复诊提醒，Zoji 会按时通知你。"
+                         : "添加疫苗、驱虫、复诊或日常护理提醒。")
                 } actions: {
                     Button("添加提醒") {
                         presentNewReminder()
@@ -1634,7 +1643,7 @@ private struct CarePlanTemplatePickerView: View {
                     ContentUnavailableView(
                         "暂无适用模板",
                         systemImage: "pawprint",
-                        description: Text("猫狗以外的宠物可以使用右上角加号创建自定义提醒。")
+                        description: Text("当前宠物可以使用右上角加号创建自定义提醒。")
                     )
                     .listRowBackground(Color.clear)
                 } else {
@@ -1644,10 +1653,12 @@ private struct CarePlanTemplatePickerView: View {
                         }
                     }
 
-                    Section {
-                        Label("模板只用于安排日程，不代替兽医诊疗。疫苗品种、针数、间隔和驱虫频率请以兽医、产品说明及当地规定为准。", systemImage: "cross.case")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    if selectedPet?.species != .bird {
+                        Section {
+                            Label("模板只用于安排日程，不代替兽医诊疗。疫苗品种、针数、间隔和驱虫频率请以兽医、产品说明及当地规定为准。", systemImage: "cross.case")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -1803,10 +1814,12 @@ private struct CarePlanTemplatePickerView: View {
             }
         }
 
-        Section {
-            Label("模板只用于安排日程，不代替兽医诊疗。疫苗品种、针数、间隔和驱虫频率请以兽医、产品说明及当地规定为准。", systemImage: "info.circle")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        if template.species != .bird {
+            Section {
+                Label("模板只用于安排日程，不代替兽医诊疗。疫苗品种、针数、间隔和驱虫频率请以兽医、产品说明及当地规定为准。", systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -1927,6 +1940,21 @@ struct ReminderEditorView: View {
         _advanceDays = State(initialValue: Set(reminder?.advanceDays ?? [1, 0]))
     }
 
+    private var selectedSpecies: PetSpecies? {
+        sharedPet?.pet.species ?? store.pets.first(where: { $0.id == petID })?.species
+    }
+
+    private var availableKinds: [RecordKind] {
+        RecordKind.healthCases(for: selectedSpecies, preserving: reminder?.kind)
+    }
+
+    private func updateDefaultKind() {
+        guard reminder == nil, !availableKinds.contains(kind) else { return }
+        let usesDefaultTitle = title.isEmpty || title == kind.defaultTitle
+        kind = selectedSpecies?.defaultRecordKind ?? .vaccine
+        if usesDefaultTitle { title = kind.defaultTitle }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -1952,7 +1980,7 @@ struct ReminderEditorView: View {
 
                 Section("提醒内容") {
                     Picker("类型", selection: $kind) {
-                        ForEach(RecordKind.healthCases, id: \.self) { kind in
+                        ForEach(availableKinds, id: \.self) { kind in
                             Label(kind.displayName, systemImage: kind.symbol).tag(kind)
                         }
                     }
@@ -2012,6 +2040,8 @@ struct ReminderEditorView: View {
             .background(theme.background)
             .navigationTitle(reminder == nil ? "添加提醒" : "编辑提醒")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear { updateDefaultKind() }
+            .onChange(of: petID) { _, _ in updateDefaultKind() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }

@@ -4,6 +4,119 @@ import XCTest
 @testable import Zoji
 
 final class PersistenceRepositoryTests: XCTestCase {
+    func testRecordTypesFollowSpeciesAndPreserveHistoricalSelections() {
+        let birdTypes = RecordKind.healthCases(for: .bird)
+        XCTAssertTrue(birdTypes.contains(PetSpecies.bird.defaultRecordKind))
+        XCTAssertTrue(birdTypes.contains(.feeding))
+        XCTAssertTrue(birdTypes.contains(.waterChange))
+        XCTAssertTrue(birdTypes.contains(.molting))
+        XCTAssertTrue(birdTypes.contains(.medicalVisit))
+        XCTAssertTrue(birdTypes.contains(.medication))
+        XCTAssertFalse(birdTypes.contains(.vaccine))
+        XCTAssertFalse(birdTypes.contains(.internalDeworming))
+        XCTAssertFalse(birdTypes.contains(.externalDeworming))
+        XCTAssertFalse(birdTypes.contains(.life))
+        for species in [PetSpecies.cat, .dog, .other] {
+            let types = RecordKind.healthCases(for: species)
+            XCTAssertTrue(types.contains(.vaccine))
+            XCTAssertFalse(types.contains(where: \.isBirdCare))
+        }
+        XCTAssertTrue(RecordKind.healthCases(for: .bird, preserving: .vaccine).contains(.vaccine))
+        XCTAssertTrue(RecordKind.healthCases(for: .cat, preserving: .feeding).contains(.feeding))
+    }
+
+    func testBirdRecordAndReminderCategoriesSurviveStorageBackupAndFamilyPayloads() async throws {
+        let container = try makeContainer()
+        let records = SwiftDataHealthRecordRepository(modelContainer: container)
+        let reminders = SwiftDataReminderRepository(modelContainer: container)
+        let pet = Pet(id: UUID(), name: "啾啾", species: .bird)
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        for kind in RecordKind.birdCareCases {
+            let record = HealthRecord(id: UUID(), petID: pet.id, kind: kind, title: kind.defaultTitle, occurredAt: date)
+            let reminder = ReminderItem(id: UUID(), petID: pet.id, title: kind.defaultTitle, kind: kind, dueAt: date)
+            try await records.save(record)
+            try await reminders.save(reminder)
+            for data in [try JSONEncoder().encode(record), try JSONEncoder().encode(reminder)] {
+                let legacy = try JSONDecoder().decode(LegacyCustomCareItem.self, from: data)
+                XCTAssertEqual(legacy.kind, .custom)
+                let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+                XCTAssertEqual(object["recordCategory"] as? String, kind.rawValue)
+            }
+        }
+        let savedRecords = try await records.listRecords(petID: pet.id)
+        let savedReminders = try await reminders.listReminders(petID: pet.id)
+        XCTAssertEqual(Set(savedRecords.map(\.kind)), Set(RecordKind.birdCareCases))
+        XCTAssertEqual(Set(savedReminders.map(\.kind)), Set(RecordKind.birdCareCases))
+        let archive = ZojiBackupArchive(selectedPetID: pet.id, pets: [pet], records: savedRecords, reminders: savedReminders)
+        let restored = try ZojiBackupDocument.decode(ZojiBackupDocument.encode(archive))
+        XCTAssertEqual(restored.records, savedRecords)
+        XCTAssertEqual(restored.reminders, savedReminders)
+        let payload = FamilyPetSharePayload(pet: pet, records: savedRecords, reminders: savedReminders)
+        let shared = try JSONDecoder().decode(FamilyPetSharePayload.self, from: JSONEncoder().encode(payload))
+        XCTAssertEqual(shared.records, savedRecords)
+        XCTAssertEqual(shared.reminders, savedReminders)
+    }
+
+    func testOlderReminderPayloadWithoutCategoryStillDecodes() throws {
+        let reminder = ReminderItem(
+            id: UUID(), petID: UUID(), title: "旧提醒", kind: .vaccine,
+            dueAt: Date(timeIntervalSince1970: 1_700_000_000), scheduleType: .calendarYears, intervalValue: 1
+        )
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(reminder)) as? [String: Any])
+        XCTAssertNil(object["recordCategory"])
+        let original = try JSONDecoder().decode(ReminderItem.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(original, reminder)
+        object["recordCategory"] = "unknown-future-category"
+        let future = try JSONDecoder().decode(ReminderItem.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(future, reminder)
+    }
+
+    private struct LegacyCustomCareItem: Decodable {
+        enum Kind: String, Decodable { case custom }
+        let kind: Kind
+    }
+
+    func testBirdProfilePreservesSubgramHistoryAcrossSaveEditAndBackup() async throws {
+        let container = try makeContainer()
+        let repository = SwiftDataPetRepository(modelContainer: container)
+        let original = Pet(
+            id: UUID(), name: "啾啾", species: .bird, breed: "虎皮鹦鹉",
+            weightKilograms: 0.0355,
+            weightEntries: [WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_700_000_000), kilograms: 0.0355)]
+        )
+        try await repository.save(original)
+        var updated = original
+        updated.weightKilograms = RegionalFormat.kilograms(fromDisplayedMass: 35.6, species: .bird)
+        updated.weightEntries?.append(WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_700_086_400), kilograms: 0.0356))
+        try await repository.save(updated)
+        let storedPets = try await repository.listPets()
+        let saved = try XCTUnwrap(storedPets.first)
+        XCTAssertEqual(saved.species, .bird)
+        XCTAssertEqual(saved.avatarSymbol, "bird.fill")
+        XCTAssertEqual(saved.weightEntries, updated.weightEntries)
+        XCTAssertEqual(try XCTUnwrap(saved.weightKilograms), 0.0356, accuracy: 0.000_001)
+        let archive = ZojiBackupArchive(selectedPetID: saved.id, pets: [saved], records: [], reminders: [])
+        let restored = try ZojiBackupDocument.decode(ZojiBackupDocument.encode(archive))
+        XCTAssertEqual(restored.pets, [saved])
+        let payload = FamilyPetSharePayload(pet: saved, records: [], reminders: [])
+        let decoded = try JSONDecoder().decode(FamilyPetSharePayload.self, from: JSONEncoder().encode(payload))
+        XCTAssertEqual(decoded.pet, saved)
+    }
+
+    func testBirdEncodingKeepsLegacySpeciesReadableAndRestoresBirdCategory() throws {
+        let pet = Pet(id: UUID(), name: "啾啾", species: .bird)
+        let encoded = try JSONEncoder().encode(pet)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertEqual(object["species"] as? String, "other")
+        XCTAssertEqual(object["speciesCategory"] as? String, "bird")
+        XCTAssertEqual(try JSONDecoder().decode(Pet.self, from: encoded), pet)
+        for species in [PetSpecies.cat, .dog, .other] {
+            let legacy = Pet(id: UUID(), name: "旧档案", species: species)
+            let data = try JSONEncoder().encode(legacy)
+            XCTAssertEqual(try JSONDecoder().decode(Pet.self, from: data), legacy)
+        }
+    }
+
     func testPetRepositorySavesUpdatesAndHardDeletes() async throws {
         let container = try makeContainer()
         let repository = SwiftDataPetRepository(modelContainer: container)

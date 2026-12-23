@@ -3,12 +3,14 @@ import Foundation
 enum PetSpecies: String, Codable, CaseIterable, Sendable {
     case cat
     case dog
+    case bird
     case other
 
     var displayName: String {
         switch self {
         case .cat: L10n.string("猫")
         case .dog: L10n.string("狗")
+        case .bird: L10n.string("鸟")
         case .other: L10n.string("其他")
         }
     }
@@ -17,9 +19,12 @@ enum PetSpecies: String, Codable, CaseIterable, Sendable {
         switch self {
         case .cat: "cat.fill"
         case .dog: "dog.fill"
+        case .bird: "bird.fill"
         case .other: "pawprint.fill"
         }
     }
+
+    var defaultRecordKind: RecordKind { self == .bird ? .feeding : .vaccine }
 }
 
 enum PetBreedCatalog {
@@ -59,10 +64,16 @@ enum PetBreedCatalog {
         "吉娃娃"
     ]
 
+    static let birdBreeds = [
+        "虎皮鹦鹉", "玄凤鹦鹉", "牡丹鹦鹉", "和尚鹦鹉", "小太阳鹦鹉",
+        "文鸟", "斑胸草雀", "金丝雀", "鸽子"
+    ]
+
     static func breeds(for species: PetSpecies) -> [String] {
         switch species {
         case .cat: catBreeds
         case .dog: dogBreeds
+        case .bird: birdBreeds
         case .other: []
         }
     }
@@ -135,6 +146,26 @@ enum RecordKind: String, Codable, CaseIterable, Sendable {
     case medicalVisit
     case medication
     case custom
+    case feeding
+    case waterChange
+    case cageCleaning
+    case birdBath
+    case molting
+    case wellnessObservation
+    case droppingsObservation
+
+    static let birdCareCases: [RecordKind] = [
+        .feeding, .waterChange, .cageCleaning, .birdBath, .molting,
+        .wellnessObservation, .droppingsObservation
+    ]
+
+    var isBirdCare: Bool { Self.birdCareCases.contains(self) }
+
+    /// Older clients understand custom records, with the original category
+    /// preserved in an optional marker by HealthRecord and ReminderItem.
+    var legacyCompatibleKind: RecordKind {
+        self == .life || isBirdCare ? .custom : self
+    }
 
     var displayName: String {
         switch self {
@@ -146,6 +177,13 @@ enum RecordKind: String, Codable, CaseIterable, Sendable {
         case .medicalVisit: L10n.string("看病就医")
         case .medication: L10n.string("用药")
         case .custom: L10n.string("自定义")
+        case .feeding: L10n.string("喂食")
+        case .waterChange: L10n.string("更换饮水")
+        case .cageCleaning: L10n.string("笼舍清洁")
+        case .birdBath: L10n.string("洗浴")
+        case .molting: L10n.string("换羽观察")
+        case .wellnessObservation: L10n.string("食欲与精神")
+        case .droppingsObservation: L10n.string("粪便观察")
         }
     }
 
@@ -157,7 +195,14 @@ enum RecordKind: String, Codable, CaseIterable, Sendable {
         case .bathGrooming: "sparkles"
         case .medicalVisit: "cross.case.fill"
         case .medication: "pills.fill"
-        case .custom: "pawprint.fill"
+        case .custom: "square.and.pencil"
+        case .feeding: "carrot.fill"
+        case .waterChange: "drop.fill"
+        case .cageCleaning: "sparkles"
+        case .birdBath: "shower.fill"
+        case .molting: "bird.fill"
+        case .wellnessObservation: "heart.text.square.fill"
+        case .droppingsObservation: "magnifyingglass"
         }
     }
 
@@ -171,6 +216,8 @@ enum RecordKind: String, Codable, CaseIterable, Sendable {
         case .medicalVisit: ""
         case .medication: L10n.string("用药记录")
         case .custom: ""
+        case .feeding, .waterChange, .cageCleaning, .birdBath, .molting,
+             .wellnessObservation, .droppingsObservation: displayName
         }
     }
 
@@ -184,11 +231,29 @@ enum RecordKind: String, Codable, CaseIterable, Sendable {
         case .medicalVisit: L10n.string("例如：拉肚子")
         case .medication: L10n.string("例如：服用益生菌")
         case .custom: L10n.string("简要概括这次记录")
+        case .feeding: L10n.string("例如：早间喂食")
+        case .waterChange: L10n.string("例如：更换清洁饮水")
+        case .cageCleaning: L10n.string("例如：清洁笼底和食水碗")
+        case .birdBath: L10n.string("例如：今日洗浴")
+        case .molting: L10n.string("例如：记录换羽情况")
+        case .wellnessObservation: L10n.string("例如：今天的食欲与精神")
+        case .droppingsObservation: L10n.string("例如：记录粪便颜色与形态")
         }
     }
 
     static var healthCases: [RecordKind] {
-        allCases.filter { $0 != .life }
+        allCases.filter { $0 != .life && !$0.isBirdCare }
+    }
+
+    static func healthCases(for species: PetSpecies?, preserving historicalKind: RecordKind? = nil) -> [RecordKind] {
+        var kinds = species == .bird
+            ? birdCareCases + [.medicalVisit, .medication, .custom]
+            : healthCases
+        // An existing record must stay editable without silently changing its type.
+        if let historicalKind, historicalKind != .life, !kinds.contains(historicalKind) {
+            kinds.append(historicalKind)
+        }
+        return kinds
     }
 }
 
@@ -228,6 +293,49 @@ struct Pet: Identifiable, Hashable, Codable, Sendable {
     var weightEntries: [WeightEntry]?
     /// Optional so older backups and family-sharing snapshots decode as active.
     var profileStatus: PetProfileStatus?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, species, speciesCategory, breed, avatarSymbol, avatarData, avatarPresetID
+        case sex, birthday, weightKilograms, weightEntries, profileStatus
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        let storedSpecies = try container.decode(PetSpecies.self, forKey: .species)
+        let category = try container.decodeIfPresent(String.self, forKey: .speciesCategory)
+        species = category == PetSpecies.bird.rawValue ? .bird : storedSpecies
+        breed = try container.decodeIfPresent(String.self, forKey: .breed)
+        avatarSymbol = try container.decodeIfPresent(String.self, forKey: .avatarSymbol) ?? species.avatarSymbol
+        avatarData = try container.decodeIfPresent(Data.self, forKey: .avatarData)
+        avatarPresetID = try container.decodeIfPresent(String.self, forKey: .avatarPresetID)
+        sex = try container.decodeIfPresent(PetSex.self, forKey: .sex)
+        birthday = try container.decodeIfPresent(Date.self, forKey: .birthday)
+        weightKilograms = try container.decodeIfPresent(Double.self, forKey: .weightKilograms)
+        weightEntries = try container.decodeIfPresent([WeightEntry].self, forKey: .weightEntries)
+        profileStatus = try container.decodeIfPresent(PetProfileStatus.self, forKey: .profileStatus)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        // Older family-sharing clients can still read the entire payload.
+        try container.encode(species == .bird ? PetSpecies.other : species, forKey: .species)
+        if species == .bird {
+            try container.encode(species.rawValue, forKey: .speciesCategory)
+        }
+        try container.encodeIfPresent(breed, forKey: .breed)
+        try container.encode(avatarSymbol, forKey: .avatarSymbol)
+        try container.encodeIfPresent(avatarData, forKey: .avatarData)
+        try container.encodeIfPresent(avatarPresetID, forKey: .avatarPresetID)
+        try container.encodeIfPresent(sex, forKey: .sex)
+        try container.encodeIfPresent(birthday, forKey: .birthday)
+        try container.encodeIfPresent(weightKilograms, forKey: .weightKilograms)
+        try container.encodeIfPresent(weightEntries, forKey: .weightEntries)
+        try container.encodeIfPresent(profileStatus, forKey: .profileStatus)
+    }
 
     var resolvedProfileStatus: PetProfileStatus {
         profileStatus ?? .active
@@ -340,7 +448,7 @@ struct HealthRecord: Identifiable, Hashable, Codable, Sendable {
         petID = try container.decode(UUID.self, forKey: .petID)
         let storedKind = try container.decode(RecordKind.self, forKey: .kind)
         let category = try container.decodeIfPresent(String.self, forKey: .recordCategory)
-        kind = category == RecordKind.life.rawValue ? .life : storedKind
+        kind = category.flatMap(RecordKind.init(rawValue:)) ?? storedKind
         title = try container.decode(String.self, forKey: .title)
         occurredAt = try container.decode(Date.self, forKey: .occurredAt)
         providerName = try container.decodeIfPresent(String.self, forKey: .providerName)
@@ -355,12 +463,9 @@ struct HealthRecord: Identifiable, Hashable, Codable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encode(petID, forKey: .petID)
-        // Older releases do not know the `life` enum case and would reject the
-        // entire family payload. Encode it as their supported custom kind and
-        // add an optional marker that current releases use to restore `.life`.
-        try container.encode(kind == .life ? RecordKind.custom : kind, forKey: .kind)
-        if kind == .life {
-            try container.encode(RecordKind.life.rawValue, forKey: .recordCategory)
+        try container.encode(kind.legacyCompatibleKind, forKey: .kind)
+        if kind.legacyCompatibleKind != kind {
+            try container.encode(kind.rawValue, forKey: .recordCategory)
         }
         try container.encode(title, forKey: .title)
         try container.encode(occurredAt, forKey: .occurredAt)
@@ -562,6 +667,46 @@ struct ReminderItem: Identifiable, Hashable, Codable, Sendable {
         self.lastCompletedAt = lastCompletedAt
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case id, petID, sourceRecordID, title, kind, recordCategory, dueAt
+        case scheduleType, intervalValue, advanceDays, isEnabled, lastCompletedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        petID = try container.decode(UUID.self, forKey: .petID)
+        sourceRecordID = try container.decodeIfPresent(UUID.self, forKey: .sourceRecordID)
+        title = try container.decode(String.self, forKey: .title)
+        let storedKind = try container.decode(RecordKind.self, forKey: .kind)
+        let category = try container.decodeIfPresent(String.self, forKey: .recordCategory)
+        kind = category.flatMap(RecordKind.init(rawValue:)) ?? storedKind
+        dueAt = try container.decode(Date.self, forKey: .dueAt)
+        scheduleType = try container.decode(ScheduleType.self, forKey: .scheduleType)
+        intervalValue = try container.decodeIfPresent(Int.self, forKey: .intervalValue)
+        advanceDays = try container.decode([Int].self, forKey: .advanceDays)
+        isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
+        lastCompletedAt = try container.decodeIfPresent(Date.self, forKey: .lastCompletedAt)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(petID, forKey: .petID)
+        try container.encodeIfPresent(sourceRecordID, forKey: .sourceRecordID)
+        try container.encode(title, forKey: .title)
+        try container.encode(kind.legacyCompatibleKind, forKey: .kind)
+        if kind.legacyCompatibleKind != kind {
+            try container.encode(kind.rawValue, forKey: .recordCategory)
+        }
+        try container.encode(dueAt, forKey: .dueAt)
+        try container.encode(scheduleType, forKey: .scheduleType)
+        try container.encodeIfPresent(intervalValue, forKey: .intervalValue)
+        try container.encode(advanceDays, forKey: .advanceDays)
+        try container.encode(isEnabled, forKey: .isEnabled)
+        try container.encodeIfPresent(lastCompletedAt, forKey: .lastCompletedAt)
+    }
+
     var isCompleted: Bool {
         !isEnabled && lastCompletedAt != nil
     }
@@ -732,6 +877,20 @@ enum CarePlanTemplateCatalog {
             steps: [
                 .init(id: "dog-internal-deworming", title: "体内驱虫", kind: .internalDeworming, scheduleType: .calendarMonths, intervalValue: 3),
                 .init(id: "dog-external-deworming", title: "体外驱虫", kind: .externalDeworming, scheduleType: .calendarMonths, intervalValue: 1)
+            ]
+        ),
+        CarePlanTemplate(
+            id: "bird-daily-care-v1",
+            title: "鸟类日常照护",
+            summary: "喂食、换水、清洁和状态观察，每项都可单独选择，创建后可调整时间与频率。",
+            species: .bird,
+            lifeStage: .all,
+            symbol: "bird.fill",
+            steps: [
+                .init(id: "bird-feeding", title: "喂食", kind: .feeding, scheduleType: .intervalDays, intervalValue: 1, advanceDays: [0]),
+                .init(id: "bird-water", title: "更换饮水", kind: .waterChange, scheduleType: .intervalDays, intervalValue: 1, advanceDays: [0]),
+                .init(id: "bird-cleaning", title: "清洁食水碗与笼底", kind: .cageCleaning, scheduleType: .intervalDays, intervalValue: 1, advanceDays: [0]),
+                .init(id: "bird-observation", title: "观察食欲、精神与粪便", kind: .wellnessObservation, scheduleType: .intervalDays, intervalValue: 1, advanceDays: [0])
             ]
         )
     ]
