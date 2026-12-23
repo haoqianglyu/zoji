@@ -144,9 +144,7 @@ struct HomeView: View {
     @State private var reminderEditor: ReminderEditorPresentation?
     @State private var petPendingDeletion: Pet?
     @State private var profileStatusChange: HomePetStatusChange?
-    @State private var completingReminderIDs: Set<UUID> = []
-    @State private var reminderCompletionMessage: String?
-    @State private var reminderCompletionFeedbackTrigger = 0
+    @State private var completionFlow = ReminderCompletionFlow()
 
     private var selectedPet: SelectedPet? { store.selectedPet(using: familyStore) }
     private var selectablePets: [SelectedPet] { store.selectablePets(using: familyStore) }
@@ -284,10 +282,7 @@ struct HomeView: View {
             } message: {
                 Text(store.reminderPersistenceMessage ?? "请稍后再试。")
             }
-            .overlay(alignment: .top) {
-                TransientSuccessBanner(message: $reminderCompletionMessage)
-            }
-            .sensoryFeedback(.success, trigger: reminderCompletionFeedbackTrigger)
+            .reminderCompletionFlow(completionFlow)
         }
     }
 
@@ -732,9 +727,13 @@ struct HomeView: View {
     }
 
     private func reminderCard(_ reminder: ReminderItem, for selection: SelectedPet) -> some View {
-        let completionLocked = reminder.isCompletionLocked()
+        let isCompleted = reminder.isCompletionLocked()
+        // Beside large text the button would leave the title no room.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
         return ZojiCard {
-            HStack(spacing: 12) {
+            layout {
                 Button {
                     reminderEditor = ReminderEditorPresentation(
                         reminder: reminder,
@@ -751,9 +750,13 @@ struct HomeView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(L10n.dynamic(reminder.title))
                                 .font(.headline)
-                            Text(reminder.isOverdue ? "\(L10n.string("已逾期")) · \(L10n.date(reminder.dueAt, dateStyle: .abbreviated, timeStyle: .shortened))" : L10n.date(reminder.dueAt, dateStyle: .abbreviated, timeStyle: .shortened))
-                                .font(.caption)
-                                .foregroundStyle(reminder.isOverdue ? theme.warning : .secondary)
+                            if isCompleted {
+                                ReminderCompletedStatus(reminder: reminder)
+                            } else {
+                                Text(reminder.isOverdue ? "\(L10n.string("已逾期")) · \(L10n.date(reminder.dueAt, dateStyle: .abbreviated, timeStyle: .shortened))" : L10n.date(reminder.dueAt, dateStyle: .abbreviated, timeStyle: .shortened))
+                                    .font(.caption)
+                                    .foregroundStyle(reminder.isOverdue ? theme.warning : .secondary)
+                            }
                         }
 
                         Spacer()
@@ -762,23 +765,18 @@ struct HomeView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!selection.canEdit)
-                .accessibilityLabel("查看提醒详情：\(reminder.title)")
+                .accessibilityLabel(
+                    isCompleted
+                        ? ReminderText.spokenStatus(reminder)
+                        : String(localized: "查看提醒详情：\(reminder.title)", locale: L10n.locale)
+                )
+                .reminderUndoAction(
+                    reminder, sharedPet: selection.sharedPet, flow: completionFlow,
+                    store: store, familyStore: familyStore
+                )
 
                 if selection.canEdit {
-                    Button {
-                        completeReminder(reminder, for: selection)
-                    } label: {
-                        if completingReminderIDs.contains(reminder.id) {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else {
-                            Text(completionLocked ? "本期已完成" : "完成")
-                        }
-                    }
-                    .disabled(completingReminderIDs.contains(reminder.id) || completionLocked)
-                    .frame(minWidth: 48)
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    ReminderRowAction(reminder: reminder, sharedPet: selection.sharedPet, flow: completionFlow)
                 } else {
                     Image(systemName: "eye.fill")
                         .font(.caption.weight(.semibold))
@@ -786,38 +784,6 @@ struct HomeView: View {
                 }
             }
         }
-    }
-
-    private func completeReminder(_ reminder: ReminderItem, for selection: SelectedPet) {
-        guard !reminder.isCompletionLocked() else { return }
-        completingReminderIDs.insert(reminder.id)
-        Task {
-            defer { completingReminderIDs.remove(reminder.id) }
-            do {
-                let nextDueAt: Date?
-                if let sharedPet = selection.sharedPet {
-                    nextDueAt = try await familyStore.completeReminder(reminder, in: sharedPet)
-                } else {
-                    nextDueAt = try await store.completeReminder(id: reminder.id)
-                }
-                if let nextDueAt {
-                    showReminderCompletion(
-                        String(localized: "本次已记录，下次提醒：\(L10n.date(nextDueAt, dateStyle: .long, timeStyle: .shortened))。", locale: L10n.locale)
-                    )
-                } else {
-                    showReminderCompletion(L10n.string("这条一次性提醒已完成，可在健康时间线中查看记录。"))
-                }
-            } catch {
-                store.reminderPersistenceMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func showReminderCompletion(_ message: String) {
-        withAnimation(.snappy(duration: 0.28)) {
-            reminderCompletionMessage = message
-        }
-        reminderCompletionFeedbackTrigger += 1
     }
 
     private func recentRecordsSection(for selection: SelectedPet) -> some View {
@@ -1067,9 +1033,7 @@ private struct CrossPetReminderOverviewView: View {
     @Environment(\.appColorTheme) private var theme
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
-    @State private var completingIDs: Set<UUID> = []
-    @State private var operationMessage: String?
-    @State private var errorMessage: String?
+    @State private var completionFlow = ReminderCompletionFlow()
 
     private var entries: [CrossPetReminderEntry] {
         CrossPetReminderEntry.visibleEntries(from: store.selectablePets(using: familyStore))
@@ -1118,17 +1082,7 @@ private struct CrossPetReminderOverviewView: View {
             await store.reloadPersistedAndFamilyData(using: familyStore)
             await familyStore.synchronizePendingChanges()
         }
-        .overlay(alignment: .top) {
-            TransientSuccessBanner(message: $operationMessage)
-        }
-        .alert("无法完成提醒", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("知道了", role: .cancel) { }
-        } message: {
-            Text(errorMessage ?? "请稍后重试。")
-        }
+        .reminderCompletionFlow(completionFlow)
     }
 
     private func reminderRow(_ entry: CrossPetReminderEntry) -> some View {
@@ -1155,18 +1109,11 @@ private struct CrossPetReminderOverviewView: View {
             Spacer(minLength: 6)
 
             if entry.selection.canEdit {
-                Button {
-                    complete(entry)
-                } label: {
-                    if completingIDs.contains(entry.reminder.id) {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Text("完成")
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(completingIDs.contains(entry.reminder.id))
+                ReminderRowAction(
+                    reminder: entry.reminder,
+                    sharedPet: entry.selection.sharedPet,
+                    flow: completionFlow
+                )
             } else {
                 Image(systemName: "eye")
                     .foregroundStyle(.secondary)
@@ -1175,26 +1122,6 @@ private struct CrossPetReminderOverviewView: View {
         }
         .padding(.vertical, 4)
     }
-
-    private func complete(_ entry: CrossPetReminderEntry) {
-        completingIDs.insert(entry.reminder.id)
-        Task {
-            defer { completingIDs.remove(entry.reminder.id) }
-            do {
-                let nextDueAt: Date?
-                if let sharedPet = entry.selection.sharedPet {
-                    nextDueAt = try await familyStore.completeReminder(entry.reminder, in: sharedPet)
-                } else {
-                    nextDueAt = try await store.completeReminder(id: entry.reminder.id)
-                }
-                operationMessage = nextDueAt.map {
-                    String(localized: "已完成，下次提醒：\(L10n.date($0, dateStyle: .abbreviated, timeStyle: .shortened))", locale: L10n.locale)
-                } ?? L10n.string("这条一次性提醒已完成，可在健康时间线中查看记录。")
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
-    }
 }
 
 private struct PetEditorPresentation: Identifiable {
@@ -1202,47 +1129,14 @@ private struct PetEditorPresentation: Identifiable {
     let pet: Pet?
 }
 
-struct TransientSuccessBanner: View {
-    @Environment(\.appColorTheme) private var theme
-    @Binding var message: String?
-
-    var body: some View {
-        Group {
-            if let displayedMessage = message {
-                Label(displayedMessage, systemImage: "checkmark.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.leading)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(theme.accentDeep, in: Capsule())
-                    .shadow(color: .black.opacity(0.16), radius: 12, y: 5)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                    .accessibilityAddTraits(.isStaticText)
-            }
-        }
-        .task(id: message) {
-            guard let currentMessage = message else { return }
-            try? await Task.sleep(for: .seconds(2.6))
-            guard !Task.isCancelled, message == currentMessage else { return }
-            withAnimation(.easeInOut(duration: 0.22)) {
-                message = nil
-            }
-        }
-    }
-}
-
 struct ReminderListView: View {
     @Environment(\.appColorTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
     @State private var editor: ReminderEditorPresentation?
     @State private var reminderPendingDeletion: ReminderItem?
-    @State private var completingReminderIDs: Set<UUID> = []
-    @State private var completionMessage: String?
-    @State private var completionFeedbackTrigger = 0
+    @State private var completionFlow = ReminderCompletionFlow()
     @State private var showsCarePlanTemplates = false
     @Binding private var notificationRoute: ReminderNotificationRoute?
 
@@ -1374,10 +1268,7 @@ struct ReminderListView: View {
         } message: {
             Text(store.reminderPersistenceMessage ?? "请稍后再试。")
         }
-        .overlay(alignment: .top) {
-            TransientSuccessBanner(message: $completionMessage)
-        }
-        .sensoryFeedback(.success, trigger: completionFeedbackTrigger)
+        .reminderCompletionFlow(completionFlow)
         .task(id: notificationRoute?.deliveryID) {
             guard let notificationRoute else { return }
             presentNotificationReminder(notificationRoute)
@@ -1417,8 +1308,11 @@ struct ReminderListView: View {
     private func reminderSection(title: String, reminders: [ReminderItem]) -> some View {
         Section {
             ForEach(reminders) { reminder in
-                let completionLocked = reminder.isCompletionLocked()
-                HStack(spacing: 12) {
+                let isCompleted = reminder.isCompletionLocked()
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
                     Button {
                         editor = ReminderEditorPresentation(
                             reminder: reminder,
@@ -1441,17 +1335,21 @@ struct ReminderListView: View {
                                     .font(.headline)
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(reminderDateText(reminder.dueAt))
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.82)
-                                    if reminder.scheduleType != .oneOff {
-                                        Text(ReminderRepeatOption.displayName(for: reminder))
+                                if isCompleted {
+                                    ReminderCompletedStatus(reminder: reminder, includesRepeat: true)
+                                } else {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(reminderDateText(reminder.dueAt))
                                             .lineLimit(1)
+                                            .minimumScaleFactor(0.82)
+                                        if reminder.scheduleType != .oneOff {
+                                            Text(ReminderRepeatOption.displayName(for: reminder))
+                                                .lineLimit(1)
+                                        }
                                     }
+                                    .font(.caption)
+                                    .foregroundStyle(reminder.isOverdue ? theme.warning : .secondary)
                                 }
-                                .font(.caption)
-                                .foregroundStyle(reminder.isOverdue ? theme.warning : .secondary)
                             }
 
                             Spacer()
@@ -1460,27 +1358,18 @@ struct ReminderListView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(selectedPet?.canEdit == false)
+                    .reminderUndoAction(
+                        reminder, sharedPet: selectedPet?.sharedPet, flow: completionFlow,
+                        store: store, familyStore: familyStore
+                    )
 
-                    if selectedPet?.canEdit == true {
-                        Button {
-                            completeReminder(reminder)
-                        } label: {
-                            if completingReminderIDs.contains(reminder.id) {
-                                ProgressView()
-                                    .controlSize(.small)
-                            } else {
-                                Text(completionLocked ? "已完成" : "完成")
-                            }
-                        }
-                        .disabled(completingReminderIDs.contains(reminder.id) || completionLocked)
-                        .frame(minWidth: 48)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
+                    if let selectedPet, selectedPet.canEdit {
+                        ReminderRowAction(reminder: reminder, sharedPet: selectedPet.sharedPet, flow: completionFlow)
                     } else {
-                        Text(completionLocked ? "已完成" : "待办")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Image(systemName: "eye.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(theme.accent)
+                            .accessibilityLabel("仅查看")
                     }
                 }
                 .swipeActions(edge: .trailing) {
@@ -1535,31 +1424,6 @@ struct ReminderListView: View {
         )
     }
 
-    private func completeReminder(_ reminder: ReminderItem) {
-        guard !reminder.isCompletionLocked() else { return }
-        completingReminderIDs.insert(reminder.id)
-        Task {
-            defer { completingReminderIDs.remove(reminder.id) }
-            do {
-                let nextDueAt: Date?
-                if let sharedPet = selectedPet?.sharedPet {
-                    nextDueAt = try await familyStore.completeReminder(reminder, in: sharedPet)
-                } else {
-                    nextDueAt = try await store.completeReminder(id: reminder.id)
-                }
-                if let nextDueAt {
-                    showCompletion(
-                        String(localized: "本次已记录，下次提醒：\(L10n.date(nextDueAt, dateStyle: .long, timeStyle: .shortened))。", locale: L10n.locale)
-                    )
-                } else {
-                    showCompletion(L10n.string("这条一次性提醒已完成，可在健康时间线中查看记录。"))
-                }
-            } catch {
-                store.reminderPersistenceMessage = error.localizedDescription
-            }
-        }
-    }
-
     private func deleteReminder(_ reminder: ReminderItem) {
         Task {
             defer { reminderPendingDeletion = nil }
@@ -1573,13 +1437,6 @@ struct ReminderListView: View {
                 store.reminderPersistenceMessage = error.localizedDescription
             }
         }
-    }
-
-    private func showCompletion(_ message: String) {
-        withAnimation(.snappy(duration: 0.28)) {
-            completionMessage = message
-        }
-        completionFeedbackTrigger += 1
     }
 }
 
@@ -1932,6 +1789,7 @@ struct ReminderEditorView: View {
     @State private var advanceDays: Set<Int>
     @State private var isSaving = false
     @State private var errorMessage: String?
+    @State private var completionFlow = ReminderCompletionFlow()
 
     init(reminder: ReminderItem?, initialPetID: UUID?, sharedPet: FamilySharedPet? = nil) {
         self.reminder = reminder
@@ -1970,6 +1828,17 @@ struct ReminderEditorView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if let reminder {
+                    ReminderLastCompletionSection(
+                        reminder: reminder,
+                        sharedPet: sharedPet,
+                        flow: completionFlow,
+                        // The fields below still hold the completed state, and
+                        // saving them would bring it back.
+                        onUndone: { dismiss() }
+                    )
+                }
+
                 Section("提醒对象") {
                     if let sharedPet {
                         LabeledContent("宠物") {
@@ -2052,6 +1921,7 @@ struct ReminderEditorView: View {
             }
             .scrollContentBackground(.hidden)
             .background(theme.background)
+            .reminderCompletionFlow(completionFlow, showsBanner: false)
             .navigationTitle(reminder == nil ? "添加提醒" : "编辑提醒")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { updateDefaultKind() }
@@ -2089,8 +1959,22 @@ struct ReminderEditorView: View {
         }
     }
 
+    /// The date to save. If the reminder was completed or undone while this page
+    /// was open and the date was not touched here, the newer one is kept.
+    private var dueAtToSave: Date {
+        guard let reminder, dueAt == max(reminder.dueAt, Calendar.current.startOfDay(for: Date())) else { return dueAt }
+        let live = sharedPet.map { shared in
+            familyStore.sharedPets.first { $0.id == shared.id }?.reminders ?? []
+        } ?? store.reminders
+        guard let current = live.first(where: { $0.id == reminder.id }), current.dueAt != reminder.dueAt else {
+            return dueAt
+        }
+        return max(current.dueAt, Calendar.current.startOfDay(for: Date()))
+    }
+
     private func save() {
         guard let petID else { return }
+        let dueAt = dueAtToSave
         isSaving = true
         Task {
             do {

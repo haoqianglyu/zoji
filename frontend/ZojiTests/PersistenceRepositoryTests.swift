@@ -284,13 +284,15 @@ final class PersistenceRepositoryTests: XCTestCase {
             id: UUID(),
             kind: .image,
             data: Data([1, 2, 3]),
-            originalName: "病例.jpg"
+            originalName: "病例.jpg",
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000)
         )
         let pdfAttachment = HealthRecordAttachment(
             id: UUID(),
             kind: .pdf,
             data: Data([4, 5, 6]),
-            originalName: "检查报告.pdf"
+            originalName: "检查报告.pdf",
+            createdAt: Date(timeIntervalSince1970: 1_700_000_001)
         )
         var record = HealthRecord(
             id: UUID(),
