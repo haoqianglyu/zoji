@@ -1529,7 +1529,13 @@ actor FamilySharingService {
                     try await realign(with: payload, localDates: localDates, zoneID: zoneID)
                 }
             } else if !isReady {
-                try await seedMissingStructuredRecords(payload: payload, zoneID: zoneID)
+                // Without dates this device may still be restoring, so its pet
+                // must not replace the shared one.
+                try await seedMissingStructuredRecords(
+                    payload: payload,
+                    zoneID: zoneID,
+                    updatesPet: localDates != nil
+                )
             }
             if !isReady {
                 existingShare[RecordSchema.contentReady] = Int64(1) as CKRecordValue
@@ -3049,6 +3055,11 @@ actor FamilySharingService {
                 savePolicy: .ifServerRecordUnchanged,
                 atomically: true
             )
+            // In an atomic save the others fail only because of the one that did.
+            for case .failure(let error as CKError) in result.saveResults.values
+            where error.code != .batchRequestFailed {
+                throw error
+            }
             for record in records {
                 try Self.validateSaveResult(result.saveResults, recordID: record.recordID)
             }
