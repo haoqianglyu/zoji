@@ -23,7 +23,7 @@ struct MovedNoticeCard: View {
                 Image(systemName: "signpost.right")
                     .foregroundStyle(theme.accentDeepText)
                     .accessibilityHidden(true)
-                Text("提醒搬到了今天，设置在右上角")
+                Text("「提醒」搬进了「今天」，「我的」在右上角的设置里")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(theme.accentDeepText)
                     .frame(maxWidth: .infinity, alignment: .leading)
