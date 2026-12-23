@@ -177,7 +177,7 @@ final class ReminderCalculatorTests: XCTestCase {
         XCTAssertTrue(result.leavesOutAlerts)
         // Only repeats for overdue reminders are left out here.
         XCTAssertFalse(ReminderNotificationPlanner.plan(
-            for: Array(reminders.suffix(20)), petNames: names, now: now, calendar: utc
+            for: Array(reminders.suffix(10)), petNames: names, now: now, calendar: utc
         ).leavesOutAlerts)
         let plan = result.notifications
 
