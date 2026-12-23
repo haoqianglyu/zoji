@@ -619,6 +619,25 @@ final class PersistenceRepositoryTests: XCTestCase {
         try await assertStored(local, records: local.records, reminders: local.reminders, weights: 2)
     }
 
+    /// The record page reads the record again whenever its entry in the store
+    /// changes, so every edit has to change it, even one of the photos alone.
+    @MainActor
+    func testEveryEditChangesTheStoredEntryAndIsReadBack() async throws {
+        let local = try await makeLocalFamilyPet()
+        let record = local.records[0]
+        let photo = HealthRecordAttachment(data: Data([7]), createdAt: record.occurredAt.addingTimeInterval(60))
+        let before = local.store.records.first { $0.id == record.id }
+
+        try await local.store.updateHealthRecord(
+            id: record.id, kind: record.kind, title: record.title, occurredAt: record.occurredAt,
+            providerName: nil, costCents: nil, attachments: record.attachments + [photo]
+        )
+
+        XCTAssertNotEqual(local.store.records.first { $0.id == record.id }, before)
+        let readBack = try await local.store.healthRecordWithAttachments(id: record.id)
+        XCTAssertEqual(readBack?.attachments, record.attachments + [photo])
+    }
+
     @MainActor
     func testAttachmentArrivingBeforeItsRecordSurvivesTheLaunchCleanup() async throws {
         let container = try makeContainer()
