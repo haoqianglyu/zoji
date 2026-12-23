@@ -90,12 +90,14 @@ struct RecapCard: Hashable, Sendable {
         let available = figures(summary.rules.metricOrder).prefix(Self.maximumMetrics)
 
         self.line = line
-        inlineMetric = available.count == 1 ? available.first : nil
+        // "1 day logged, 1 entry" would say the same thing twice.
+        let lone = available.count == 1 ? available.first : nil
+        inlineMetric = line.metricKind == .recordDays && lone?.kind == .entries ? nil : lone
         metrics = available.count > 1 ? Array(available) : []
         period = summary.firstMonth.map { $0 == 1 ? .fullYear : .since(month: $0) }
         let tiles = figures(summary.rules.tileOrder).prefix(Self.maximumTiles)
-        // "What we did" needs something that was done, not just age and weight.
-        self.tiles = tiles.contains { if case .count = $0.value { true } else { false } } ? Array(tiles) : []
+        // "What we did" needs something that was done, not just totals.
+        self.tiles = tiles.contains { !$0.kind.recordKinds.isEmpty } ? Array(tiles) : []
         weight = Self.weightSection(for: summary)
         offersFullRecap = [!self.tiles.isEmpty, weight != nil, !summary.photos.isEmpty].count { $0 } >= 2
     }

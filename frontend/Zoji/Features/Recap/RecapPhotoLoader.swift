@@ -5,8 +5,8 @@ import UIKit
 /// The picture filling the upper part of the cover.
 struct RecapCoverPhoto: Sendable {
     let image: UIImage
-    /// The app's own portraits are cropped at the bottom only, so ears and
-    /// crests stay whole. Photos are cropped around their center.
+    /// The app's own portraits are aligned to the top, so ears and crests stay
+    /// whole. Photos are cropped around their center.
     var isBuiltInAvatar = false
 }
 
@@ -87,7 +87,7 @@ enum RecapPhotoLoader {
         summary: RecapSummary,
         side: CGFloat
     ) async -> (photo: RecapCoverPhoto?, attachmentID: UUID?) {
-        let candidates = RecapPhotoPlan.coverCandidates(from: summary.photos)
+        let candidates = RecapPhotoPlan.coverCandidates(from: summary.coverPhotos)
         for photo in candidates.prefix(maximumCoverAttempts) {
             if let image = await source.image(for: photo, shorterSide: side) {
                 return (RecapCoverPhoto(image: image), photo.attachmentID)

@@ -257,6 +257,28 @@ final class RecapTests: XCTestCase {
         XCTAssertFalse(card.offersFullRecap)
     }
 
+    func testBirdTotalsAloneAreNotThingsThatWereDone() {
+        let photo = makeCard(makePet(species: .bird), [record(.life, day(2026, 11, 1), images: 1)])
+        XCTAssertEqual(photo.line, .daysLogged(1))
+        XCTAssertNil(photo.inlineMetric)
+        XCTAssertTrue(photo.tiles.isEmpty)
+        XCTAssertFalse(photo.offersFullRecap)
+        let hatched = makeCard(
+            makePet(species: .bird, birthday: day(2026, 3, 1)), [record(.feeding, day(2026, 11, 1))]
+        )
+        XCTAssertTrue(hatched.tiles.isEmpty)
+    }
+
+    func testCoverMayUseAnOlderPhotoButNeverANewerOne() {
+        let old = record(.life, day(2025, 12, 1), images: 1)
+        let new = record(.life, day(2027, 1, 2), images: 1)
+        let summary = makeSummary(makePet(), [old, new])
+        XCTAssertTrue(summary.photos.isEmpty)
+        XCTAssertEqual(summary.coverPhotos.map(\.recordID), [old.id])
+        XCTAssertEqual(summary.entryCount, 0)
+        XCTAssertNil(summary.firstMonth)
+    }
+
     func testBirdWeightIsShownInGramsWhateverTheUnitSetting() throws {
         func section(_ first: Double, _ last: Double) throws -> RecapWeightSection {
             let pet = makePet(species: .bird, weights: [(day(2026, 9, 1), first), (day(2026, 12, 1), last)])

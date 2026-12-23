@@ -40,6 +40,9 @@ struct RecapSummary: Hashable, Sendable {
     let firstMonth: Int?
     /// Images from this year's life records, oldest first.
     let photos: [RecapPhotoReference]
+    /// Images from life records up to the end of the year, oldest first. An
+    /// older photo of the pet is still a better cover than its avatar.
+    let coverPhotos: [RecapPhotoReference]
 
     init(
         pet: Pet,
@@ -52,10 +55,11 @@ struct RecapSummary: Hashable, Sendable {
         // The store has no unique constraint, so a restore on two devices can
         // leave the same record twice.
         var seenIDs = Set<UUID>()
-        let records = allRecords
-            .filter { $0.petID == pet.id && $0.occurrenceYear(fallbackCalendar: calendar) == year }
+        let recordsSoFar = allRecords
+            .filter { $0.petID == pet.id && $0.occurrenceYear(fallbackCalendar: calendar) <= year }
             .filter { seenIDs.insert($0.id).inserted }
             .sorted { $0.occurredAt < $1.occurredAt }
+        let records = recordsSoFar.filter { $0.occurrenceYear(fallbackCalendar: calendar) == year }
 
         petName = pet.name
         species = pet.species
@@ -84,16 +88,22 @@ struct RecapSummary: Hashable, Sendable {
                 + weights.map { calendar.component(.month, from: $0.date) }
         ).min()
 
-        var seenAttachmentIDs = Set<UUID>()
-        photos = records.filter { $0.kind == .life }.flatMap { record in
+        coverPhotos = Self.photos(in: recordsSoFar, calendar: calendar)
+        let recordIDs = Set(records.map(\.id))
+        photos = coverPhotos.filter { recordIDs.contains($0.recordID) }
+    }
+
+    private static func photos(in records: [HealthRecord], calendar: Calendar) -> [RecapPhotoReference] {
+        var seenIDs = Set<UUID>()
+        return records.filter { $0.kind == .life }.flatMap { record in
             record.attachments.filter {
-                $0.kind == .image && seenAttachmentIDs.insert($0.id).inserted
+                $0.kind == .image && seenIDs.insert($0.id).inserted
             }.map { attachment in
                 RecapPhotoReference(
                     recordID: record.id,
                     attachmentID: attachment.id,
                     date: record.occurredAt,
-                    month: Self.day(of: record, calendar: calendar).month ?? 1
+                    month: day(of: record, calendar: calendar).month ?? 1
                 )
             }
         }
