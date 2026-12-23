@@ -212,10 +212,11 @@ private struct ReminderCompletionFlowModifier: ViewModifier {
             }
             .sensoryFeedback(.success, trigger: flow.completionCount)
             .sensoryFeedback(.impact(weight: .light), trigger: flow.undoCount)
-            .confirmationDialog(
+            // Alerts rather than dialogs: a dialog becomes a popover that points at
+            // the middle of the list and leaves out Cancel.
+            .alert(
                 L10n.string("undo.early.title"),
                 isPresented: isPresented($flow.early),
-                titleVisibility: .visible,
                 presenting: flow.early
             ) { early in
                 Button(L10n.string("undo.early.confirm")) {
@@ -225,10 +226,9 @@ private struct ReminderCompletionFlowModifier: ViewModifier {
             } message: { early in
                 Text(earlyMessage(early))
             }
-            .confirmationDialog(
+            .alert(
                 L10n.string("undo.record.title"),
                 isPresented: isPresented($flow.recordQuestion),
-                titleVisibility: .visible,
                 presenting: flow.recordQuestion
             ) { request in
                 Button(L10n.string("undo.record.keep")) { answer(request, deletesRecord: false) }
