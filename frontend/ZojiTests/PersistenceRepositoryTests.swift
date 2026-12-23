@@ -458,7 +458,7 @@ final class PersistenceRepositoryTests: XCTestCase {
     }
 
     @MainActor
-    func testOutdatedSharedCopyDeletesNothingAndReturnsWhatIsMissingForUpload() async throws {
+    func testOutdatedSharedCopyDeletesNothingAndUploadsWhatIsMissing() async throws {
         let local = try await makeLocalFamilyPet()
         var stalePet = local.pet
         stalePet.weightEntries = [local.pet.sortedWeightEntries[0]]
@@ -472,17 +472,40 @@ final class PersistenceRepositoryTests: XCTestCase {
             stale, zone: zoneState(of: stale), isRestoreComplete: true
         )
 
-        let uploads = try XCTUnwrap(applied)
-        XCTAssertEqual(Set(uploads.map(\.entityID)), [
+        let missing = try XCTUnwrap(applied)
+        XCTAssertEqual(missing, FamilyMissingEntries(
+            weightIDs: [local.pet.sortedWeightEntries[1].id],
+            recordIDs: [local.records[1].id],
+            attachmentIDs: [local.records[0].id: [local.records[0].attachments[1].id]],
+            reminderIDs: [local.reminders[1].id]
+        ))
+        let changes = try await local.store.changesUploading(missing, petID: local.pet.id, to: familyLocation)
+        XCTAssertEqual(Set(changes.map(\.entityID)), [
             local.pet.id, local.records[0].id, local.records[1].id, local.reminders[1].id
         ])
-        let recordUploads = uploads.filter { $0.kind == .saveHealthRecord }
-        XCTAssertTrue(recordUploads.allSatisfy { change in
-            change.healthRecord?.attachments.isEmpty == false
-                && change.healthRecord?.attachments.allSatisfy { !$0.data.isEmpty } == true
-        })
-        // Only the attachment is new, so the family's text is the base.
-        XCTAssertEqual(recordUploads.first { $0.entityID == staleRecord.id }?.baseHealthRecord, staleRecord)
+        // The family renamed the record and the pet, which must survive.
+        for change in changes {
+            if let record = change.healthRecord {
+                var server = record
+                server.title = "family"
+                server.attachments = record.id == staleRecord.id ? staleRecord.attachments : []
+                let merged = FamilySharingService.mergingHealthRecordChange(
+                    server: server, desired: record, base: change.baseHealthRecord
+                )
+                XCTAssertEqual(merged.title, "family")
+                if record.id == staleRecord.id {
+                    XCTAssertEqual(merged.attachments, local.records[0].attachments)
+                }
+            }
+            if let pet = change.pet {
+                var server = stalePet
+                server.name = "family"
+                let merged = FamilySharingService.mergingPetChange(server: server, desired: pet, base: change.basePet)
+                XCTAssertEqual(merged.name, "family")
+                XCTAssertEqual(merged.weightEntries, local.pet.weightEntries)
+                XCTAssertEqual(merged.weightKilograms, 13)
+            }
+        }
         try await assertStored(local, records: local.records, reminders: local.reminders, weights: 2)
     }
 
@@ -504,10 +527,56 @@ final class PersistenceRepositoryTests: XCTestCase {
             previousWeightIDs: Set(local.pet.sortedWeightEntries.map(\.id))
         )
 
-        let uploads = try await local.store.applyOwnedFamilyPayload(payload, zone: zone, isRestoreComplete: true)
+        let missing = try await local.store.applyOwnedFamilyPayload(payload, zone: zone, isRestoreComplete: true)
 
-        XCTAssertEqual(uploads?.count, 0)
+        XCTAssertEqual(missing, FamilyMissingEntries())
         try await assertStored(local, records: [record], reminders: [local.reminders[0]], weights: 1)
+    }
+
+    @MainActor
+    func testMissingEntriesAreUploadedAsStoredNow() async throws {
+        let local = try await makeLocalFamilyPet()
+        let missing = FamilyMissingEntries(
+            recordIDs: Set(local.records.map(\.id)),
+            reminderIDs: Set(local.reminders.map(\.id))
+        )
+        try await local.store.deleteReminder(id: local.reminders[0].id)
+        let recordRepository = SwiftDataHealthRecordRepository(modelContainer: local.container)
+        try await recordRepository.delete(recordID: local.records[0].id)
+        var edited = local.records[1]
+        edited.title = "edited"
+        try await recordRepository.save(edited)
+
+        let changes = try await local.store.changesUploading(missing, petID: local.pet.id, to: familyLocation)
+
+        XCTAssertEqual(Set(changes.map(\.entityID)), [edited.id, local.reminders[1].id])
+        XCTAssertEqual(changes.compactMap(\.healthRecord?.title), ["edited"])
+    }
+
+    @MainActor
+    func testPhotoInTheLegacyFieldSurvivesAnOutdatedSharedCopy() async throws {
+        let local = try await makeLocalFamilyPet()
+        let context = ModelContext(local.container)
+        let legacy = HealthRecordEntity(
+            id: UUID(), petID: local.pet.id, kind: .custom, title: "legacy", occurredAt: Date()
+        )
+        legacy.caseImageData = Data([9])
+        context.insert(legacy)
+        try context.save()
+        let shared = HealthRecord(
+            id: legacy.id, petID: local.pet.id, kind: .custom, title: "legacy", occurredAt: legacy.occurredAt
+        )
+        let payload = FamilyPetSharePayload(
+            pet: local.pet, records: local.records + [shared], reminders: local.reminders
+        )
+
+        let missing = try await local.store.applyOwnedFamilyPayload(
+            payload, zone: zoneState(of: payload), isRestoreComplete: true
+        )
+
+        XCTAssertEqual(missing?.attachmentIDs, [legacy.id: [legacy.id]])
+        let stored = try await SwiftDataHealthRecordRepository(modelContainer: local.container).record(id: legacy.id)
+        XCTAssertEqual(stored?.attachments.map(\.data), [Data([9])])
     }
 
     @MainActor
@@ -516,9 +585,9 @@ final class PersistenceRepositoryTests: XCTestCase {
         let empty = FamilyPetSharePayload(pet: local.pet, records: [], reminders: [])
         let zone = zoneState(of: empty, reportedDeletions: local.records.map { "health_\($0.id)" })
 
-        let uploads = try await local.store.applyOwnedFamilyPayload(empty, zone: zone, isRestoreComplete: false)
+        let missing = try await local.store.applyOwnedFamilyPayload(empty, zone: zone, isRestoreComplete: false)
 
-        XCTAssertNil(uploads)
+        XCTAssertNil(missing)
         try await assertStored(local, records: local.records, reminders: local.reminders, weights: 2)
     }
 
@@ -538,9 +607,9 @@ final class PersistenceRepositoryTests: XCTestCase {
             changeToken: nil
         )
 
-        let uploads = try await local.store.applyOwnedFamilyPayload(payload, zone: zone, isRestoreComplete: true)
+        let missing = try await local.store.applyOwnedFamilyPayload(payload, zone: zone, isRestoreComplete: true)
 
-        XCTAssertEqual(uploads?.count, 0)
+        XCTAssertEqual(missing, FamilyMissingEntries())
         try await assertStored(local, records: local.records, reminders: local.reminders, weights: 2)
     }
 
@@ -1096,10 +1165,39 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         let store = FamilySharingLocalStore(directory: directory)
         try await store.registerOwned([pet.id: location])
         try await store.enqueue(.save(pet, at: location))
-        let checkpoint = FamilyZoneCheckpoint(changeToken: Data([1]), weightEntryIDs: [UUID()])
-        try await store.saveZoneCheckpoint(checkpoint, for: pet.id)
+        let sharedWeightID = UUID()
+        let uploadedWeightID = UUID()
+        let discardedRecordID = UUID()
+        let zone = FamilyOwnedZoneState(
+            location: location,
+            presentRecordNames: [],
+            reportedDeletions: [],
+            sharedWeightEntryIDs: [sharedWeightID],
+            previous: nil,
+            changeToken: Data([1])
+        )
+        // Uploads that finish between the fetch and the end of applying it.
+        try await store.noteUploaded(weightEntryIDs: [uploadedWeightID], for: pet.id)
+        try await store.noteDiscarded(recordID: discardedRecordID, for: pet.id)
+        try await store.saveZoneCheckpoint(of: zone, for: pet.id)
         let relaunched = try await FamilySharingLocalStore(directory: directory).zoneCheckpoint(for: pet.id)
-        XCTAssertEqual(relaunched, checkpoint)
+        XCTAssertEqual(relaunched, FamilyZoneCheckpoint(
+            changeToken: Data([1]),
+            weightEntryIDs: [sharedWeightID, uploadedWeightID],
+            discardedRecordIDs: [discardedRecordID]
+        ))
+        let next = FamilyOwnedZoneState(
+            location: location,
+            presentRecordNames: [],
+            reportedDeletions: [],
+            sharedWeightEntryIDs: [sharedWeightID],
+            previous: relaunched,
+            changeToken: Data([2])
+        )
+        XCTAssertFalse(next.isDeleted(.weight, sharedWeightID))
+        XCTAssertTrue(next.isDeleted(.weight, uploadedWeightID))
+        XCTAssertTrue(next.isDeleted(.record, discardedRecordID))
+        XCTAssertFalse(next.isDeleted(.attachment, discardedRecordID))
 
         try await store.reconcileOwned([:], checkedPetIDs: [pet.id])
 
@@ -1109,6 +1207,38 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         XCTAssertNil(remainingLocation)
         XCTAssertNil(remainingCheckpoint)
         XCTAssertEqual(remainingChanges, 0)
+    }
+
+    func testMissingEntriesNeverReplaceQueuedChangesAndRestoringForgetsDeletions() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ZojiFamilyMissingTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FamilySharingLocalStore(directory: directory)
+        let location = FamilyShareLocation(zoneName: "zone", zoneOwnerName: "owner", databaseScope: .ownerPrivate)
+        let petID = UUID()
+        let deleted = HealthRecord(id: UUID(), petID: petID, kind: .custom, title: "a", occurredAt: Date())
+        let absent = HealthRecord(id: UUID(), petID: petID, kind: .custom, title: "b", occurredAt: Date())
+        try await store.enqueue(.delete(deleted, at: location))
+
+        try await store.enqueueMissing([
+            .save(deleted, replacing: deleted, at: location),
+            .save(absent, replacing: absent, at: location),
+        ])
+        let queued = try await store.allPendingChanges()
+        XCTAssertEqual(queued.map(\.kind), [.deleteHealthRecord, .saveHealthRecord])
+        XCTAssertEqual(queued.map(\.entityID), [deleted.id, absent.id])
+
+        try await store.forgetDeletions(petIDs: [petID], entryIDs: [deleted.id, absent.id])
+        let remaining = try await store.allPendingChanges()
+        XCTAssertEqual(remaining.map(\.entityID), [absent.id])
+    }
+
+    func testStoredDatesIgnoreFractionsOfASecond() {
+        let date = Date(timeIntervalSince1970: 1_780_000_000.7)
+        XCTAssertTrue(FamilySharingService.isSameStoredDate(date, Date(timeIntervalSince1970: 1_780_000_000)))
+        XCTAssertFalse(FamilySharingService.isSameStoredDate(date, date.addingTimeInterval(60)))
+        XCTAssertFalse(FamilySharingService.isSameStoredDate(date, nil))
+        XCTAssertTrue(FamilySharingService.isSameStoredDate(nil, nil))
     }
 
     func testSharedShareReferenceUsesReceivedRootZoneOwner() {

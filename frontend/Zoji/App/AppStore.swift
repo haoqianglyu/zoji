@@ -166,7 +166,10 @@ final class AppStore {
     func importBackupArchive(_ archive: ZojiBackupArchive) async throws {
         try archive.validate()
         await familyReloadTask?.value
-        try? await FamilySharingLocalStore.shared.removeZoneCheckpoints(petIDs: Set(archive.pets.map(\.id)))
+        try? await FamilySharingLocalStore.shared.forgetDeletions(
+            petIDs: Set(archive.pets.map(\.id)),
+            entryIDs: Set(archive.records.map(\.id) + archive.reminders.map(\.id))
+        )
 
         for pet in archive.pets {
             try await petRepository?.save(pet)
@@ -189,17 +192,17 @@ final class AppStore {
     /// family members edited in the owner's shared CloudKit zone.
     ///
     /// The shared copy can be older than this device, so an entry it lacks is
-    /// kept here and returned for upload. Only entries that CloudKit reports as
+    /// kept here and reported as missing. Only entries that CloudKit reports as
     /// deleted are deleted.
     ///
-    /// - Returns: the changes to upload, or `nil` when nothing was applied
+    /// - Returns: what the shared copy lacks, or `nil` when nothing was applied
     ///   because iCloud may still be restoring this device's own data.
     @discardableResult
     func applyOwnedFamilyPayload(
         _ payload: FamilyPetSharePayload,
         zone: FamilyOwnedZoneState,
         isRestoreComplete: Bool = InitialCloudRestore.isComplete
-    ) async throws -> [FamilyPendingChange]? {
+    ) async throws -> FamilyMissingEntries? {
         guard isRestoreComplete else { return nil }
         try payload.validate()
         let petID = payload.pet.id
@@ -211,54 +214,50 @@ final class AppStore {
             ?? records.filter { $0.petID == petID }
         let localReminders = try await reminderRepository?.listReminders(petID: petID)
             ?? reminders.filter { $0.petID == petID }
-        var uploads: [FamilyPendingChange] = []
+        var missing = FamilyMissingEntries()
 
         var pet = payload.pet
         let sharedWeightIDs = Set(pet.sortedWeightEntries.map(\.id))
         let localWeights = localPet?.sortedWeightEntries ?? []
         let keptWeights = localWeights.filter {
-            !sharedWeightIDs.contains($0.id) && !zone.deletedIDs.contains($0.id)
+            !sharedWeightIDs.contains($0.id) && !zone.isDeleted(.weight, $0.id)
         }
         if !keptWeights.isEmpty {
             pet.weightEntries = (pet.sortedWeightEntries + keptWeights).sorted { $0.measuredAt < $1.measuredAt }
             pet.weightKilograms = pet.sortedWeightEntries.last?.kilograms
-            uploads.append(.save(pet, replacing: payload.pet, at: zone.location))
+            missing.weightIDs = Set(keptWeights.map(\.id))
         }
 
         var sharedRecords = payload.records
         var deletedRecordIDs = Set<UUID>()
         for local in localRecords {
             guard let index = sharedRecords.firstIndex(where: { $0.id == local.id }) else {
-                if zone.deletedIDs.contains(local.id) {
+                if zone.isDeleted(.record, local.id) {
                     deletedRecordIDs.insert(local.id)
-                } else if !zone.presentIDs.contains(local.id),
-                          let complete = try await healthRecordWithAttachments(id: local.id) {
-                    uploads.append(.save(complete, at: zone.location))
+                } else if zone.isMissing(.record, local.id) {
+                    missing.recordIDs.insert(local.id)
                 }
                 continue
             }
             let shared = sharedRecords[index]
-            let sharedAttachmentIDs = Set(shared.attachments.map(\.id))
             let keptIDs = Set(local.attachments.map(\.id))
-                .subtracting(sharedAttachmentIDs)
-                .subtracting(zone.deletedIDs)
+                .subtracting(shared.attachments.map(\.id))
+                .filter { !zone.isDeleted(.attachment, $0) }
             guard !keptIDs.isEmpty, let complete = try await healthRecordWithAttachments(id: local.id) else { continue }
-            let kept = complete.attachments.filter { keptIDs.contains($0.id) }
-            sharedRecords[index].attachments = (shared.attachments + kept).sorted { $0.createdAt < $1.createdAt }
-            // Over the limit the family's copy stays as it is; nothing is lost here.
-            if kept.contains(where: { !zone.presentIDs.contains($0.id) }),
-               (try? HealthRecordAttachmentPolicy.validate(sharedRecords[index].attachments)) != nil {
-                uploads.append(.save(sharedRecords[index], replacing: shared, at: zone.location))
-            }
+            sharedRecords[index].attachments = (
+                shared.attachments + complete.attachments.filter { keptIDs.contains($0.id) }
+            ).sorted { $0.createdAt < $1.createdAt }
+            let missingIDs = keptIDs.filter { zone.isMissing(.attachment, $0) }
+            if !missingIDs.isEmpty { missing.attachmentIDs[local.id] = missingIDs }
         }
 
         let sharedReminderIDs = Set(payload.reminders.map(\.id))
         var deletedReminderIDs = Set<UUID>()
         for local in localReminders where !sharedReminderIDs.contains(local.id) {
-            if zone.deletedIDs.contains(local.id) {
+            if zone.isDeleted(.reminder, local.id) {
                 deletedReminderIDs.insert(local.id)
-            } else if !zone.presentIDs.contains(local.id) {
-                uploads.append(.save(local, at: zone.location))
+            } else if zone.isMissing(.reminder, local.id) {
+                missing.reminderIDs.insert(local.id)
             }
         }
 
@@ -295,7 +294,43 @@ final class AppStore {
         let replacedReminderIDs = deletedReminderIDs.union(sharedReminderIDs)
         reminders.removeAll { replacedReminderIDs.contains($0.id) }
         reminders.append(contentsOf: payload.reminders)
-        return uploads
+        return missing
+    }
+
+    /// Changes that add the missing entries to the shared copy. They are built
+    /// from what is stored now, because the owner may have edited or deleted an
+    /// entry in the meantime. Each change is based on the entry itself, so if
+    /// the shared copy has it after all, the family's version stays.
+    func changesUploading(
+        _ missing: FamilyMissingEntries,
+        petID: UUID,
+        to location: FamilyShareLocation
+    ) async throws -> [FamilyPendingChange] {
+        var changes: [FamilyPendingChange] = []
+        if !missing.weightIDs.isEmpty,
+           let pet = try await petRepository?.listPets().first(where: { $0.id == petID }) {
+            var base = pet
+            base.weightEntries?.removeAll { missing.weightIDs.contains($0.id) }
+            if base != pet { changes.append(.save(pet, replacing: base, at: location)) }
+        }
+        for id in missing.recordIDs.union(missing.attachmentIDs.keys) {
+            // One above the attachment limit cannot be uploaded and stays here only.
+            guard let record = try await healthRecordRepository?.record(id: id),
+                  (try? HealthRecordAttachmentPolicy.validate(record.attachments)) != nil else { continue }
+            var base = record
+            if let attachmentIDs = missing.attachmentIDs[id] {
+                base.attachments.removeAll { attachmentIDs.contains($0.id) }
+                guard base != record else { continue }
+            }
+            changes.append(.save(record, replacing: base, at: location))
+        }
+        if !missing.reminderIDs.isEmpty {
+            let stored = try await reminderRepository?.listReminders(petID: petID) ?? []
+            for reminder in stored where missing.reminderIDs.contains(reminder.id) {
+                changes.append(.save(reminder, replacing: reminder, at: location))
+            }
+        }
+        return changes
     }
 
     func reloadPersistedData() async {
@@ -367,11 +402,17 @@ final class AppStore {
 
         for (payload, zone) in familyStore.takeFetchedOwnedPets() {
             do {
-                guard let uploads = try await applyOwnedFamilyPayload(payload, zone: zone) else { continue }
+                let petID = payload.pet.id
+                guard let missing = try await applyOwnedFamilyPayload(payload, zone: zone) else { continue }
                 // Only now, so that a failure above applies the deletions again.
-                try await FamilySharingLocalStore.shared.saveZoneCheckpoint(zone.checkpoint, for: payload.pet.id)
-                for upload in uploads {
-                    await enqueueFamilyChange(upload)
+                try await FamilySharingLocalStore.shared.saveZoneCheckpoint(of: zone, for: petID)
+                let changes = try await changesUploading(missing, petID: petID, to: zone.location)
+                try await FamilySharingLocalStore.shared.enqueueMissing(changes)
+                if !changes.isEmpty {
+                    NotificationCenter.default.post(
+                        name: FamilySharingService.pendingChangesDidUpdateNotification,
+                        object: nil
+                    )
                 }
             } catch {
                 recordPersistenceMessage = String(localized: "家庭共享数据已读取，但暂时无法更新本机副本：\(error.localizedDescription)", locale: L10n.locale)

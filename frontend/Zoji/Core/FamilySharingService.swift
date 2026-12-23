@@ -468,20 +468,35 @@ struct FamilyZoneCheckpoint: Codable, Equatable, Sendable {
     /// Weight entries live inside the pet, so CloudKit cannot report their
     /// deletion. One that was in the shared pet before and is gone was deleted.
     var weightEntryIDs: Set<UUID> = []
+    /// Completion records that were not uploaded because someone else had
+    /// already completed the reminder.
+    var discardedRecordIDs: Set<UUID> = []
 }
 
 /// What a fetch says about an owned zone beyond its contents. The shared copy
 /// may be outdated, so an entry it lacks is not a deleted entry: only
-/// `deletedIDs` may remove something from the owner's device.
+/// `isDeleted` may remove something from the owner's device.
 struct FamilyOwnedZoneState: Sendable {
+    enum Entry: String {
+        case record = "health"
+        case attachment
+        case reminder
+        case weight
+
+        func name(_ id: UUID) -> String { "\(rawValue)_\(id.uuidString)" }
+    }
+
     let location: FamilyShareLocation
-    /// Every record in the zone, including ones that could not be read.
-    let presentIDs: Set<UUID>
-    /// Deleted from the zone since the last checkpoint.
-    let deletedIDs: Set<UUID>
+    let previous: FamilyZoneCheckpoint?
     /// To be stored once the deletions have been applied.
     let checkpoint: FamilyZoneCheckpoint
+    private let present: Set<String>
+    private let deleted: Set<String>
 
+    /// - Parameters:
+    ///   - presentRecordNames: every record in the zone, including ones that
+    ///     could not be read.
+    ///   - reportedDeletions: what CloudKit says was deleted since `previous`.
     init(
         location: FamilyShareLocation,
         presentRecordNames: [String],
@@ -491,19 +506,29 @@ struct FamilyOwnedZoneState: Sendable {
         changeToken: Data?
     ) {
         self.location = location
-        presentIDs = Set(presentRecordNames.compactMap(Self.entryID)).union(sharedWeightEntryIDs)
-        deletedIDs = Set(reportedDeletions.compactMap(Self.entryID))
-            .union(previous?.weightEntryIDs ?? [])
-            .subtracting(presentIDs)
+        self.previous = previous
         checkpoint = FamilyZoneCheckpoint(changeToken: changeToken, weightEntryIDs: sharedWeightEntryIDs)
+        present = Set(presentRecordNames).union(sharedWeightEntryIDs.map(Entry.weight.name))
+        deleted = Set(reportedDeletions)
+            .union((previous?.weightEntryIDs ?? []).map(Entry.weight.name))
+            .union((previous?.discardedRecordIDs ?? []).map(Entry.record.name))
+            .subtracting(present)
     }
 
-    private static func entryID(fromRecordName name: String) -> UUID? {
-        for prefix in ["health_", "attachment_", "reminder_"] where name.hasPrefix(prefix) {
-            return UUID(uuidString: String(name.dropFirst(prefix.count)))
-        }
-        return nil
+    func isDeleted(_ entry: Entry, _ id: UUID) -> Bool { deleted.contains(entry.name(id)) }
+
+    /// Neither in the zone nor deleted from it, so it was never uploaded.
+    func isMissing(_ entry: Entry, _ id: UUID) -> Bool {
+        !present.contains(entry.name(id)) && !isDeleted(entry, id)
     }
+}
+
+/// Entries on the owner's device that the shared copy lacks.
+struct FamilyMissingEntries: Equatable {
+    var weightIDs: Set<UUID> = []
+    var recordIDs: Set<UUID> = []
+    var attachmentIDs: [UUID: Set<UUID>] = [:]
+    var reminderIDs: Set<UUID> = []
 }
 
 actor FamilySharingLocalStore {
@@ -601,6 +626,29 @@ actor FamilySharingLocalStore {
             pendingChanges.append(change)
         }
         try persistPendingChanges()
+    }
+
+    /// Queues entries the shared copy lacks. One with a queued change is left
+    /// to that change, which is what the owner did last.
+    func enqueueMissing(_ changes: [FamilyPendingChange]) throws {
+        try loadIfNeeded()
+        let queued = Set(pendingChanges.map(\.coalescingKey))
+        let added = changes.filter { !queued.contains($0.coalescingKey) }
+        guard !added.isEmpty else { return }
+        pendingChanges.append(contentsOf: added)
+        try persistPendingChanges()
+    }
+
+    /// Entries the owner is restoring from a backup must not be removed by an
+    /// earlier deletion, queued here or reported by CloudKit.
+    func forgetDeletions(petIDs: Set<UUID>, entryIDs: Set<UUID>) throws {
+        try loadIfNeeded()
+        let count = pendingChanges.count
+        pendingChanges.removeAll {
+            [.deleteHealthRecord, .deleteReminder].contains($0.kind) && entryIDs.contains($0.entityID)
+        }
+        if pendingChanges.count != count { try persistPendingChanges() }
+        try removeZoneCheckpoints(petIDs: petIDs)
     }
 
     func upsertCachedOwnedPet(_ pet: Pet, location: FamilyShareLocation) throws {
@@ -720,16 +768,34 @@ actor FamilySharingLocalStore {
         return zoneCheckpoints[petID]
     }
 
-    func saveZoneCheckpoint(_ checkpoint: FamilyZoneCheckpoint, for petID: UUID) throws {
+    /// Keeps what uploads have noted since `zone` was fetched.
+    func saveZoneCheckpoint(of zone: FamilyOwnedZoneState, for petID: UUID) throws {
         try loadIfNeeded()
+        var checkpoint = zone.checkpoint
+        if let current = zoneCheckpoints[petID] {
+            checkpoint.weightEntryIDs.formUnion(
+                current.weightEntryIDs.subtracting(zone.previous?.weightEntryIDs ?? [])
+            )
+            checkpoint.discardedRecordIDs = current.discardedRecordIDs
+                .subtracting(zone.previous?.discardedRecordIDs ?? [])
+        }
         zoneCheckpoints[petID] = checkpoint
         try persistZoneCheckpoints()
     }
 
-    /// Without a checkpoint no earlier deletion counts, so entries the owner
-    /// just restored cannot be removed because of one.
-    func removeZoneCheckpoints(petIDs: Set<UUID>) throws {
+    func noteUploaded(weightEntryIDs: Set<UUID>, for petID: UUID) throws {
         try loadIfNeeded()
+        zoneCheckpoints[petID, default: FamilyZoneCheckpoint()].weightEntryIDs.formUnion(weightEntryIDs)
+        try persistZoneCheckpoints()
+    }
+
+    func noteDiscarded(recordID: UUID, for petID: UUID) throws {
+        try loadIfNeeded()
+        zoneCheckpoints[petID, default: FamilyZoneCheckpoint()].discardedRecordIDs.insert(recordID)
+        try persistZoneCheckpoints()
+    }
+
+    private func removeZoneCheckpoints(petIDs: Set<UUID>) throws {
         guard !petIDs.isDisjoint(with: zoneCheckpoints.keys) else { return }
         for petID in petIDs { zoneCheckpoints.removeValue(forKey: petID) }
         try persistZoneCheckpoints()
@@ -1414,7 +1480,7 @@ actor FamilySharingService {
             let previous = try? await FamilySharingLocalStore.shared.zoneCheckpoint(for: petID)
             zoneStates[petID] = FamilyOwnedZoneState(
                 location: location,
-                presentRecordNames: zone.records.keys.map(\.recordName),
+                presentRecordNames: zone.unreadableIDs.union(zone.records.keys).map(\.recordName),
                 reportedDeletions: try await deletedRecordNames(zoneID: zoneID, since: previous?.changeToken),
                 sharedWeightEntryIDs: Set(pet.pet.sortedWeightEntries.map(\.id)),
                 previous: previous,
@@ -1740,6 +1806,12 @@ actor FamilySharingService {
                     atomically: true
                 )
                 try Self.validateSaveResult(result.saveResults, recordID: rootID)
+                if location.databaseScope == .ownerPrivate {
+                    try? await FamilySharingLocalStore.shared.noteUploaded(
+                        weightEntryIDs: Set(pet.sortedWeightEntries.map(\.id)),
+                        for: pet.id
+                    )
+                }
                 return
             } catch let error as CKError where error.code == .serverRecordChanged && attempt == 0 {
                 continue
@@ -1749,7 +1821,9 @@ actor FamilySharingService {
     }
 
     nonisolated static func mergingPetChange(server: Pet, desired: Pet, base: Pet?) -> Pet {
-        var merged = desired
+        // A change to the weights alone must not undo what someone else changed
+        // in the rest of the profile.
+        var merged = base.map { $0.hasSameProfile(as: desired) } == true ? server : desired
         var entries = Dictionary(server.sortedWeightEntries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let desiredEntries = Dictionary(desired.sortedWeightEntries.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let baseEntries = Dictionary((base?.sortedWeightEntries ?? []).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
@@ -2112,7 +2186,13 @@ actor FamilySharingService {
             // Someone else already completed the cycle while this device was
             // offline. Their single completion wins; the next refresh removes
             // this device's optimistic duplicate record.
-            if serverReminder.lastCompletedAt != baseReminder.lastCompletedAt {
+            if !Self.isSameStoredDate(serverReminder.lastCompletedAt, baseReminder.lastCompletedAt) {
+                if location.databaseScope == .ownerPrivate {
+                    try? await FamilySharingLocalStore.shared.noteDiscarded(
+                        recordID: completionRecord.id,
+                        for: completionRecord.petID
+                    )
+                }
                 return
             }
 
@@ -2162,6 +2242,12 @@ actor FamilySharingService {
             }
         }
         throw FamilySharingError.editConflict
+    }
+
+    /// The shared copy stores dates without fractions of a second.
+    nonisolated static func isSameStoredDate(_ first: Date?, _ second: Date?) -> Bool {
+        guard let first, let second else { return first == second }
+        return abs(first.timeIntervalSince(second)) < 1
     }
 
     private func seedMissingStructuredRecords(
@@ -2527,8 +2613,13 @@ actor FamilySharingService {
         zoneID: CKRecordZone.ID,
         in database: CKDatabase,
         desiredKeys: [CKRecord.FieldKey]? = nil
-    ) async throws -> (records: [CKRecord.ID: CKRecord], changeToken: CKServerChangeToken?) {
+    ) async throws -> (
+        records: [CKRecord.ID: CKRecord],
+        unreadableIDs: Set<CKRecord.ID>,
+        changeToken: CKServerChangeToken?
+    ) {
         var token: CKServerChangeToken?
+        var unreadableIDs = Set<CKRecord.ID>()
         var records: [CKRecord.ID: CKRecord] = [:]
         var moreComing = true
         while moreComing {
@@ -2540,18 +2631,22 @@ actor FamilySharingService {
             token = changes.changeToken
             moreComing = changes.moreComing
             for (id, result) in changes.modificationResultsByID {
-                guard case .success(let modification) = result else { continue }
+                guard case .success(let modification) = result else {
+                    unreadableIDs.insert(id)
+                    continue
+                }
                 records[id] = modification.record
             }
             for deletion in changes.deletions {
                 records.removeValue(forKey: deletion.recordID)
+                unreadableIDs.remove(deletion.recordID)
             }
         }
-        return (records, token)
+        return (records, unreadableIDs, token)
     }
 
     /// CloudKit's own list of what was deleted from an owned zone. Empty when
-    /// it cannot tell: without a stored token, or when the token has expired.
+    /// it cannot tell: without a stored token, or when it no longer accepts the token.
     private func deletedRecordNames(zoneID: CKRecordZone.ID, since tokenData: Data?) async throws -> [String] {
         guard let tokenData,
               var token = try? NSKeyedUnarchiver.unarchivedObject(
@@ -2571,7 +2666,9 @@ actor FamilySharingService {
                 moreComing = changes.moreComing
                 names.append(contentsOf: changes.deletions.map(\.recordID.recordName))
             }
-        } catch let error as CKError where error.code == .changeTokenExpired {
+        } catch where Self.cloudKitErrorCodes(in: error).contains(where: {
+            $0 == .changeTokenExpired || $0 == .invalidArguments
+        }) {
             return []
         }
         return names
@@ -2888,6 +2985,7 @@ final class FamilySharingStore {
         guard PersistenceController.isCloudKitConfigured else { return }
         isRefreshing = true
         defer { isRefreshing = false }
+        ownedZoneStates = [:]
         if sharedPets.isEmpty,
            let cached = try? await FamilySharingLocalStore.shared.cachedSharedPets(),
            !cached.isEmpty {

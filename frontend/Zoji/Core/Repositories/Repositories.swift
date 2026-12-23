@@ -407,8 +407,14 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             )
         }
 
-        if includingData, storedAttachments.isEmpty, let legacyImageData = record.caseImageData {
-            return [HealthRecordAttachment(id: record.id, data: legacyImageData, createdAt: record.createdAt)]
+        // Listed without its data as well. Otherwise nobody knows that saving the
+        // record without this photo would delete it.
+        if storedAttachments.isEmpty, let legacyImageData = record.caseImageData {
+            return [HealthRecordAttachment(
+                id: record.id,
+                data: includingData ? legacyImageData : Data(),
+                createdAt: record.createdAt
+            )]
         }
         return storedAttachments
     }
