@@ -10,7 +10,7 @@ struct HealthRecordTimelineRow: View {
             title: localizedTitle,
             detail: secondaryText,
             trailing: record.costCents.map {
-                RegionalFormat.currencyString(minorUnits: $0, code: record.resolvedCurrencyCode)
+                RegionalFormat.shortCurrencyString(minorUnits: $0, code: record.resolvedCurrencyCode)
             }
         )
     }

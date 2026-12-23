@@ -256,6 +256,15 @@ enum RegionalFormat {
             ?? "\(normalizedCurrencyCode(code)) \(value)"
     }
 
+    /// Without ".00" when the amount is whole, for rows that are only glanced at.
+    static func shortCurrencyString(minorUnits: Int, code: String) -> String {
+        guard minorUnits % minorUnitScale(code: code) == 0 else { return currencyString(minorUnits: minorUnits, code: code) }
+        let formatter = currencyFormatter(code: code)
+        formatter.maximumFractionDigits = 0
+        return formatter.string(from: NSNumber(value: minorUnits / minorUnitScale(code: code)))
+            ?? currencyString(minorUnits: minorUnits, code: code)
+    }
+
     static func minorUnits(from input: String, code: String) -> Int? {
         guard let amount = parseNumber(input), amount >= 0, amount <= 1_000_000 else {
             return nil

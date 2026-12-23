@@ -105,12 +105,17 @@ struct PetFactsView: View {
         return layout {
             Text("上次\(fact.kind.displayName)")
                 .foregroundStyle(theme.secondaryText)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
             Text(fact.detail(now: now))
                 .fontWeight(.semibold)
-                .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.8)
+                .layoutPriority(1)
         }
         .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 9)
         .accessibilityElement(children: .combine)
     }
