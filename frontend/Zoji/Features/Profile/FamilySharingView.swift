@@ -460,7 +460,7 @@ struct FamilySharingView: View {
                 VStack(alignment: .leading) {
                     Text(L10n.dynamic(title ?? (role == .editor ? "允许一起编辑" : "仅允许查看")))
                     Text(L10n.dynamic(role == .editor
-                         ? "可修改资料、记录、附件和提醒"
+                         ? "可修改资料，并添加、修改和删除记录、附件和提醒"
                          : "不能修改或删除任何内容"))
                 }
             } icon: {
@@ -475,8 +475,13 @@ struct FamilySharingView: View {
         invitationError = nil
         Task {
             do {
+                // Before the content, so that no entry looks newer than it is.
+                let localDates = try await store.localUpdateDates(petID: pet.id)
                 let sharePayload = try await store.familySharePayload(for: pet)
-                let share = try await FamilySharingService.shared.prepareOrUpdateShare(payload: sharePayload)
+                let share = try await FamilySharingService.shared.prepareOrUpdateShare(
+                    payload: sharePayload,
+                    localDates: localDates
+                )
                 preparedInvitation = PreparedFamilyInvitation(
                     pet: pet,
                     payload: sharePayload,
@@ -515,14 +520,7 @@ struct FamilySharingView: View {
             ownedSharedPetIDs = cachedIDs.intersection(store.pets.map(\.id))
             hasCheckedOwnedShares = true
         }
-        let payloads: [FamilyPetSharePayload]
-        do {
-            payloads = try await store.familySharePayloads()
-        } catch {
-            invitationError = String(localized: "读取共享附件失败：\(error.localizedDescription)", locale: L10n.locale)
-            return
-        }
-        await familyStore.refresh(privatePayloads: payloads)
+        await store.refreshFamily(familyStore)
         ownedSharedPetIDs = Set(familyStore.ownedSharedPets.map(\.pet.id))
             .intersection(store.pets.map(\.id))
         hasCheckedOwnedShares = true
@@ -586,7 +584,7 @@ private struct PreparedFamilyInvitationView: View {
                 }
 
                 Text(invitation.role == .editor
-                     ? "对方可以修改宠物资料、生活与健康记录、附件和提醒。"
+                     ? "对方可以修改宠物资料，并添加、修改和删除生活与健康记录、附件和提醒。"
                      : "对方可以查看档案，但不能修改或删除内容。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -1584,6 +1582,7 @@ struct FamilySharedRecordDetailView: View {
 
 struct DataPrivacyView: View {
     @Environment(AppStore.self) private var store
+    @Environment(FamilySharingStore.self) private var familyStore
     @Environment(\.appColorTheme) private var theme
     @State private var backupDocument: ZojiBackupDocument?
     @State private var isExportingBackup = false
@@ -1618,7 +1617,7 @@ struct DataPrivacyView: View {
             Section("设备能力") {
                 privacyRow(
                     title: "通知",
-                    detail: "提醒规则可以同步，但每台设备分别创建和管理本地通知。",
+                    detail: "提醒规则可以同步，但通知只在宠物主人的设备上创建。",
                     symbol: "bell.fill"
                 )
                 privacyRow(
@@ -1780,6 +1779,9 @@ struct DataPrivacyView: View {
                     "已合并恢复 \(archive.pets.count) 只宠物、\(archive.records.count) 条记录和 \(archive.reminders.count) 个提醒。",
                     isError: false
                 )
+                // Sends what was restored to the family, before another device
+                // of the owner sees it as deleted.
+                await store.reloadPersistedAndFamilyData(using: familyStore)
             } catch {
                 showBackupMessage("恢复失败：\(error.localizedDescription)", isError: true)
             }

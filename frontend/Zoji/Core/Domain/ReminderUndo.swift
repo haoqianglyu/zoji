@@ -48,6 +48,10 @@ actor ReminderCompletionHistory {
         load().values.first { $0.record.id == recordID }
     }
 
+    func snapshots(petID: UUID) -> [ReminderCompletionSnapshot] {
+        load().values.filter { $0.before.petID == petID }
+    }
+
     func completionDates() -> [UUID: Date] {
         load().compactMapValues(\.completed.lastCompletedAt)
     }
@@ -327,7 +331,8 @@ struct ReminderUndoConflict: Error { }
 /// The steps of an undo on the family's copy, apart from how they are sent.
 struct ReminderUndoUpload {
     struct State {
-        let reminder: ReminderItem
+        /// `nil` once someone deleted it.
+        let reminder: ReminderItem?
         let record: HealthRecord?
     }
 
@@ -335,8 +340,7 @@ struct ReminderUndoUpload {
     let restored: ReminderItem
     let seenRecord: HealthRecord?
 
-    /// The current copy, or `nil` once the reminder is gone.
-    let read: () async throws -> State?
+    let read: () async throws -> State
     /// Saves the reminder, if given, and the record, if asked to, in one step
     /// that throws `ReminderUndoConflict` if either changed since `read`.
     /// Returns the record's new version.
@@ -350,10 +354,11 @@ struct ReminderUndoUpload {
     func run(isolation: isolated (any Actor)? = #isolation) async throws -> ReminderUndoRefusal? {
         var isRestored = false
         for _ in 0 ..< 2 {
-            guard let state = try await read() else { return .reminderChanged }
+            let state = try await read()
             let deletesRecord: Bool
             switch ReminderUndo.resolve(
-                server: state.reminder,
+                // Without a reminder only its completion's record is left.
+                server: state.reminder ?? restored,
                 expected: expected,
                 restored: restored,
                 seenRecord: seenRecord,

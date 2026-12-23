@@ -712,9 +712,7 @@ struct HomeView: View {
                 } label: {
                     emptyContentCard(
                         title: "暂时没有待办",
-                        message: selection.pet.species == .bird
-                            ? "添加喂食、换水、笼舍清洁或复诊提醒，Zoji 会按时通知你。"
-                            : "添加疫苗、驱虫、复诊或护理提醒，Zoji 会按时通知你。",
+                        message: remindersHint(for: selection),
                         symbol: "bell.badge"
                     )
                 }
@@ -841,6 +839,18 @@ struct HomeView: View {
             }
         }
         .padding(.horizontal, 2)
+    }
+
+    private func remindersHint(for selection: SelectedPet) -> String {
+        let notifiesHere = selection.sharedPet?.notifiesHere != false
+        if selection.pet.species == .bird {
+            return notifiesHere
+                ? "添加喂食、换水、笼舍清洁或复诊提醒，Zoji 会按时通知你。"
+                : "添加喂食、换水、笼舍清洁或复诊提醒。"
+        }
+        return notifiesHere
+            ? "添加疫苗、驱虫、复诊或护理提醒，Zoji 会按时通知你。"
+            : "添加疫苗、驱虫、复诊或日常护理提醒。"
     }
 
     private func emptyContentCard(title: String, message: String, symbol: String) -> some View {
@@ -1187,7 +1197,9 @@ struct ReminderListView: View {
                     Label("暂无提醒", systemImage: "bell.badge")
                 } description: {
                     Text(selectedPet?.pet.species == .bird
-                         ? "添加喂食、换水、笼舍清洁或复诊提醒，Zoji 会按时通知你。"
+                         ? (selectedPet?.sharedPet?.notifiesHere == false
+                             ? "添加喂食、换水、笼舍清洁或复诊提醒。"
+                             : "添加喂食、换水、笼舍清洁或复诊提醒，Zoji 会按时通知你。")
                          : "添加疫苗、驱虫、复诊或日常护理提醒。")
                 } actions: {
                     Button("添加提醒") {
@@ -1900,7 +1912,9 @@ struct ReminderEditorView: View {
                             }
                         ))
                     }
-                    Text("系统会在所选时间发送通知。至少选择一个提前日期。")
+                    Text(sharedPet?.notifiesHere == false
+                         ? "至少选择一个提前日期。"
+                         : "系统会在所选时间发送通知。至少选择一个提前日期。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
