@@ -165,11 +165,12 @@ final class AppStore {
         return records.first { $0.id == id }
     }
 
+    /// Read from the store, which iCloud may have updated since the last reload.
     func familySharePayload(for pet: Pet) async throws -> FamilyPetSharePayload {
         FamilyPetSharePayload(
-            pet: pet,
+            pet: try await petRepository?.listPets().first { $0.id == pet.id } ?? pet,
             records: try await recordsWithAttachmentData(petID: pet.id),
-            reminders: reminders
+            reminders: try await reminderRepository?.listReminders(petID: pet.id) ?? reminders
         )
     }
 

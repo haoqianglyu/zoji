@@ -1383,6 +1383,52 @@ final class FamilyPetSharePayloadTests: XCTestCase {
         XCTAssertEqual(result.sharedOnlyCount, 1)
     }
 
+    func testSharingAgainTrustsASingleEditAndMergesCompletionWithIt() {
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let pet = Pet(id: UUID(), name: "old", species: .cat)
+        var renamed = pet
+        renamed.name = "new"
+        let onlyPet = FamilyShareRealignment(
+            local: FamilyPetSharePayload(pet: renamed, records: [], reminders: []),
+            localDates: [pet.id: start.addingTimeInterval(100)],
+            shared: FamilyPetSharePayload(pet: pet, records: [], reminders: []),
+            sharedDates: [pet.id: start]
+        )
+        XCTAssertEqual(onlyPet.pet?.name, "new")
+        XCTAssertEqual(onlyPet.undecidedCount, 0)
+
+        // Completed in the shared copy, then renamed here.
+        var here = ReminderItem(id: UUID(), petID: pet.id, title: "a", kind: .vaccine, dueAt: start)
+        var there = here
+        there.lastCompletedAt = start.addingTimeInterval(50)
+        there.dueAt = start.addingTimeInterval(86_400)
+        here.title = "b"
+        let result = FamilyShareRealignment(
+            local: FamilyPetSharePayload(pet: pet, records: [], reminders: [here]),
+            localDates: [here.id: start.addingTimeInterval(100)],
+            shared: FamilyPetSharePayload(pet: pet, records: [], reminders: [there]),
+            sharedDates: [here.id: start.addingTimeInterval(50)]
+        )
+        XCTAssertNil(result.pet)
+        XCTAssertEqual(result.reminders.map(\.title), ["b"])
+        XCTAssertEqual(result.reminders.map(\.dueAt), [there.dueAt])
+        XCTAssertEqual(result.reminders.map(\.lastCompletedAt), [there.lastCompletedAt])
+    }
+
+    func testReplacedPhotosDoNotTakeTheSharedRecordOverTheLimit() {
+        let photos = (0 ..< 5).map { HealthRecordAttachment(data: Data([UInt8($0 + 1)])) }
+        let shared: [UUID: HealthRecordAttachmentKind] = [photos[0].id: .image]
+        XCTAssertEqual(FamilyShareRealignment.fitting(photos, alongside: [:]), photos)
+        XCTAssertEqual(FamilyShareRealignment.fitting(photos, alongside: shared), photos)
+        let replaced = Dictionary(uniqueKeysWithValues: (0 ..< 5).map { _ in
+            (UUID(), HealthRecordAttachmentKind.image)
+        })
+        XCTAssertEqual(
+            FamilyShareRealignment.fitting(photos, alongside: replaced.merging(shared) { $1 }),
+            [photos[0]]
+        )
+    }
+
     func testSharingAgainAddsWeightsEvenWhenThePetIsUndecided() {
         let first = WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_780_000_000), kilograms: 4)
         let second = WeightEntry(measuredAt: Date(timeIntervalSince1970: 1_780_100_000), kilograms: 5)

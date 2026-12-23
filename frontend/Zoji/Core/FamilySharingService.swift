@@ -562,11 +562,13 @@ struct FamilyShareRealignment: Equatable {
         // Applying the shared copy writes all of its entries in one go, which
         // dates them without the content being new. No entry is older than that,
         // so these are the earliest dates, without a pause between them.
-        var lastBulkWrite = Date.distantPast
-        for date in localDates.filter({ sharedDates[$0.key] != nil }).values.sorted() {
-            guard lastBulkWrite == .distantPast || date.timeIntervalSince(lastBulkWrite) < 5 else { break }
-            lastBulkWrite = date
+        // A single one was written on its own.
+        let dates = localDates.filter { sharedDates[$0.key] != nil }.values.sorted()
+        var bulkCount = min(1, dates.count)
+        while bulkCount < dates.count, dates[bulkCount].timeIntervalSince(dates[bulkCount - 1]) < 5 {
+            bulkCount += 1
         }
+        let lastBulkWrite = bulkCount > 1 ? dates[bulkCount - 1] : .distantPast
         func isNewer(_ id: UUID) -> Bool? {
             guard let localDate = localDates[id], let sharedDate = sharedDates[id] else { return nil }
             if localDate <= sharedDate { return false }
@@ -607,18 +609,46 @@ struct FamilyShareRealignment: Equatable {
         for sharedReminder in shared.reminders {
             guard let reminder = localReminders[sharedReminder.id] else { sharedOnlyCount += 1; continue }
             guard !reminder.isStoredEqually(as: sharedReminder) else { continue }
-            // A completion carries its own date.
-            let completedLater: Bool? = if FamilySharingService.isSameStoredDate(
+            // A completion carries its own date, so the later one is taken with
+            // its due date, whichever side the rest comes from.
+            let isSameCompletion = FamilySharingService.isSameStoredDate(
                 reminder.lastCompletedAt, sharedReminder.lastCompletedAt
-            ) {
-                nil
-            } else {
-                (reminder.lastCompletedAt ?? .distantPast) > (sharedReminder.lastCompletedAt ?? .distantPast)
+            )
+            let completed = (reminder.lastCompletedAt ?? .distantPast)
+                > (sharedReminder.lastCompletedAt ?? .distantPast) ? reminder : sharedReminder
+            func withLatestCompletion(_ item: ReminderItem) -> ReminderItem {
+                guard !isSameCompletion else { return item }
+                var item = item
+                item.lastCompletedAt = completed.lastCompletedAt
+                item.dueAt = completed.dueAt
+                item.isEnabled = completed.isEnabled
+                return item
             }
-            if decide(reminder.id, isNewer: completedLater ?? isNewer(reminder.id)) {
-                reminders.append(reminder)
-            }
+            let hasOtherChanges = !withLatestCompletion(reminder)
+                .isStoredEqually(as: withLatestCompletion(sharedReminder))
+            let isEditNewer = hasOtherChanges && decide(reminder.id, isNewer: isNewer(reminder.id))
+            let updated = withLatestCompletion(isEditNewer ? reminder : sharedReminder)
+            if !updated.isStoredEqually(as: sharedReminder) { reminders.append(updated) }
         }
+    }
+}
+
+extension FamilyShareRealignment {
+    /// Leaves out new attachments that would take the shared record over the
+    /// limit together with those only it has. Everyone's refresh would fail then.
+    static func fitting(
+        _ attachments: [HealthRecordAttachment],
+        alongside shared: [UUID: HealthRecordAttachmentKind]
+    ) -> [HealthRecordAttachment] {
+        let localIDs = Set(attachments.map(\.id))
+        let sharedOnly = shared.filter { !localIDs.contains($0.key) }
+        guard !sharedOnly.isEmpty else { return attachments }
+        // Their sizes are unknown here, so the largest allowed ones count.
+        let bytes = attachments.reduce(0) { $0 + $1.data.count }
+            + sharedOnly.values.reduce(0) { $0 + HealthRecordAttachmentPolicy.maximumBytes(for: $1) }
+        let fits = attachments.count + sharedOnly.count <= HealthRecordAttachmentPolicy.maximumCount
+            && bytes <= HealthRecordAttachmentPolicy.maximumTotalBytes
+        return fits ? attachments : attachments.filter { shared[$0.id] != nil }
     }
 }
 
@@ -1490,12 +1520,20 @@ actor FamilySharingService {
                 existingShare[CKShare.SystemFieldKey.title] = expectedTitle as CKRecordValue
                 needsSaving = true
             }
-            if (existingShare[RecordSchema.contentReady] as? Int64) != 1 {
+            let isReady = (existingShare[RecordSchema.contentReady] as? Int64) == 1
+            if let localDates, !Self.hasInvitedParticipants(existingShare) {
+                do {
+                    try await realign(with: payload, localDates: localDates, zoneID: zoneID)
+                } catch where Self.cloudKitErrorCodes(in: error).contains(.serverRecordChanged) {
+                    // A queued edit was uploaded in between. Decide again with it.
+                    try await realign(with: payload, localDates: localDates, zoneID: zoneID)
+                }
+            } else if !isReady {
                 try await seedMissingStructuredRecords(payload: payload, zoneID: zoneID)
+            }
+            if !isReady {
                 existingShare[RecordSchema.contentReady] = Int64(1) as CKRecordValue
                 needsSaving = true
-            } else if let localDates, !Self.hasInvitedParticipants(existingShare) {
-                try await realign(with: payload, localDates: localDates, zoneID: zoneID)
             }
             guard needsSaving else { return existingShare }
             let result = try await privateDatabase.modifyRecords(
@@ -2433,13 +2471,36 @@ actor FamilySharingService {
         localDates: [UUID: Date],
         zoneID: CKRecordZone.ID
     ) async throws {
-        let zone = try await fetchZone(zoneID: zoneID, in: privateDatabase)
+        // Without the attachment files, which would take long to download.
+        let zone = try await fetchZone(
+            zoneID: zoneID,
+            in: privateDatabase,
+            desiredKeys: RecordSchema.metadataKeys + [RecordSchema.petAsset, RecordSchema.payloadAsset]
+        )
         guard let shared = try await fetchPet(
             zoneID: zoneID,
             databaseScope: .ownerPrivate,
             records: zone.records,
             usesLegacyEntries: false
-        ) else { return }
+        ) else {
+            try await seedMissingStructuredRecords(payload: payload, zoneID: zoneID)
+            return
+        }
+        var sharedAttachments: [String: [UUID: HealthRecordAttachmentKind]] = [:]
+        for record in zone.records.values where record.recordType == RecordSchema.attachment {
+            guard let recordID = record[RecordSchema.healthRecordID] as? String,
+                  let id = (record[RecordSchema.entityID] as? String).flatMap(UUID.init(uuidString:)) else { continue }
+            sharedAttachments[recordID, default: [:]][id] = (record[RecordSchema.attachmentKind] as? String)
+                .flatMap(HealthRecordAttachmentKind.init(rawValue:)) ?? .image
+        }
+        var added = payload
+        for index in added.records.indices {
+            let record = added.records[index]
+            added.records[index].attachments = FamilyShareRealignment.fitting(
+                record.attachments,
+                alongside: sharedAttachments[record.id.uuidString] ?? [:]
+            )
+        }
         let rootID = Self.rootRecordID(for: payload.pet.id, zoneID: zoneID)
         var sharedDates: [UUID: Date] = [:]
         sharedDates[payload.pet.id] = zone.records[rootID]?[RecordSchema.updatedAt] as? Date
@@ -2461,7 +2522,7 @@ actor FamilySharingService {
             "Realigned before inviting: \(changes.records.count) records, \(changes.reminders.count) reminders, \(changes.undecidedCount) undecided, \(changes.sharedOnlyCount) only in the shared copy"
         )
 
-        try await seedMissingStructuredRecords(payload: payload, zoneID: zoneID, updatesPet: false)
+        try await seedMissingStructuredRecords(payload: added, zoneID: zoneID, updatesPet: false)
         var saving: [CKRecord] = []
         var temporaryURLs: [URL] = []
         defer { removeTemporaryFiles(temporaryURLs) }
