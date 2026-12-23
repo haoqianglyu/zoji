@@ -411,9 +411,11 @@ private extension View {
             .listSectionSpacing(14)
             .scrollContentBackground(.hidden)
             .contentMargins(.top, 0, for: .scrollContent)
-            // The same everywhere, so the columns of the foldable stay apart.
-            .contentMargins(.horizontal, 16, for: .scrollContent)
             .scrollDismissesKeyboard(.interactively)
+            // Around the list instead of inside it: beside the foldable's status
+            // column its own margins differ from side to side.
+            .contentMargins(.horizontal, 0, for: .scrollContent)
+            .padding(.horizontal, 16)
     }
 
     func timelineRowInsets() -> some View {
