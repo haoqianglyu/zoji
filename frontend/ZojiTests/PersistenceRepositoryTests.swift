@@ -465,15 +465,21 @@ final class PersistenceRepositoryTests: XCTestCase {
         let attachmentID = UUID()
         let reminderID = UUID()
         let formerPetID = UUID()
-        for (title, updatedAt) in [("new", Date()), ("old", Date().addingTimeInterval(-3_600))] {
+        // The outdated copy comes first in every sort order.
+        let now = Date()
+        for (title, updatedAt) in [("old", now.addingTimeInterval(-3_600)), ("new", now)] {
+            let createdAt = title == "old" ? now.addingTimeInterval(-7_200) : now
             let pet = PetEntity(id: petID, ownerID: PrivateDataScope.ownerID, name: title, species: .cat)
+            pet.createdAt = createdAt
             pet.updatedAt = updatedAt
             let record = HealthRecordEntity(
-                id: recordID, petID: petID, kind: .custom, title: title, occurredAt: updatedAt
+                id: recordID, petID: petID, kind: .custom, title: title,
+                occurredAt: title == "old" ? now : now.addingTimeInterval(-60)
             )
             record.updatedAt = updatedAt
             let attachment = HealthRecordAttachmentEntity(
-                id: attachmentID, recordID: recordID, kind: .image, data: Data(title.utf8), originalName: title
+                id: attachmentID, recordID: recordID, kind: .image, data: Data(title.utf8), originalName: title,
+                createdAt: createdAt
             )
             attachment.updatedAt = updatedAt
             let reminder = ReminderRuleEntity(
@@ -509,6 +515,18 @@ final class PersistenceRepositoryTests: XCTestCase {
 
         let counts = try await pets.duplicateCounts() + records.duplicateCounts() + reminders.duplicateCounts()
         XCTAssertEqual(counts, DuplicateCounts(pets: 1, records: 1, attachments: 1, reminders: 1))
+
+        // The former pet does not own the reminder, so deleting it changes nothing.
+        try await reminders.deleteAll(petID: formerPetID)
+        let kept = try await reminders.listReminders(petID: petID)
+        XCTAssertEqual(kept.map(\.title), ["new"])
+        // Deleting the current pet must not hand the old copy back to the former one.
+        try await reminders.deleteAll(petID: petID)
+        let resurfaced = try await reminders.listReminders(petID: formerPetID)
+        XCTAssertTrue(resurfaced.isEmpty)
+        try await pets.delete(petID: petID)
+        let petsAfterDelete = try await pets.listPets()
+        XCTAssertTrue(petsAfterDelete.isEmpty)
     }
 
     func testSavingAndDeletingAnEntryWithDuplicates() async throws {
@@ -518,9 +536,12 @@ final class PersistenceRepositoryTests: XCTestCase {
         let recordID = UUID()
         let attachmentID = UUID()
         for _ in 0 ..< 2 {
-            context.insert(HealthRecordEntity(
+            let record = HealthRecordEntity(
                 id: recordID, petID: petID, kind: .custom, title: "old", occurredAt: Date()
-            ))
+            )
+            // Written by a device whose clock runs ahead.
+            record.updatedAt = Date().addingTimeInterval(3_600)
+            context.insert(record)
             context.insert(HealthRecordAttachmentEntity(
                 id: attachmentID, recordID: recordID, kind: .image, data: Data([1]), originalName: "a"
             ))

@@ -104,6 +104,14 @@ private extension Array {
     }
 }
 
+private extension Date {
+    /// The copy just edited has to stay the latest, even when another device
+    /// with a fast clock dated its copy in the future.
+    static func now(after previous: Date) -> Date {
+        max(Date(), previous.addingTimeInterval(0.001))
+    }
+}
+
 enum PrivateDataScope {
     // Kept only for compatibility with the pre-iCloud local schema. CloudKit's
     // private database already isolates every person's records by Apple Account.
@@ -166,7 +174,7 @@ actor SwiftDataPetRepository: PetRepository {
             entity.weightKilograms = pet.weightKilograms
             entity.weightHistoryData = encodeWeightEntries(pet.weightEntries)
             entity.profileStatusRawValue = pet.profileStatus?.rawValue
-            entity.updatedAt = Date()
+            entity.updatedAt = .now(after: entity.updatedAt)
             entity.syncStateRawValue = "pending"
         } else {
             let entity = PetEntity(
@@ -274,7 +282,7 @@ actor SwiftDataHealthRecordRepository: HealthRecordRepository {
             entity.notes = record.notes
             entity.caseImageData = nil
             entity.deletedAt = nil
-            entity.updatedAt = Date()
+            entity.updatedAt = .now(after: entity.updatedAt)
             entity.syncStateRawValue = "pending"
         } else {
             let entity = HealthRecordEntity(
@@ -512,7 +520,7 @@ actor SwiftDataReminderRepository: ReminderRepository {
         entity.enabled = reminder.isEnabled
         entity.lastCompletedAt = reminder.lastCompletedAt
         entity.deletedAt = nil
-        entity.updatedAt = Date()
+        entity.updatedAt = .now(after: entity.updatedAt)
         entity.syncStateRawValue = "pending"
         try modelContext.save()
     }
@@ -530,10 +538,13 @@ actor SwiftDataReminderRepository: ReminderRepository {
     }
 
     func deleteAll(petID: UUID) async throws {
-        let descriptor = FetchDescriptor<ReminderRuleEntity>(
-            predicate: #Predicate { $0.petID == petID }
+        // Decided like the list: a reminder belongs to the pet of its latest copy.
+        // Its older copies go too, even those that still name another pet.
+        let stored = try modelContext.fetch(FetchDescriptor<ReminderRuleEntity>())
+        let deletedIDs = Set(
+            stored.latestByID(\.id, updatedAt: \.updatedAt).filter { $0.petID == petID }.map(\.id)
         )
-        let entities = try modelContext.fetch(descriptor)
+        let entities = stored.filter { deletedIDs.contains($0.id) }
         guard !entities.isEmpty else { return }
 
         for entity in entities {
