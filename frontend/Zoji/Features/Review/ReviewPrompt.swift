@@ -114,6 +114,9 @@ private struct ReviewPromptModifier: ViewModifier {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background { center.clear() }
             }
+            .onChange(of: isViewingEligiblePet) { _, isEligible in
+                if !isEligible { center.clear() }
+            }
             .onChange(of: hasErrorMessage) { _, hasError in
                 if hasError { center.noteError() }
             }
