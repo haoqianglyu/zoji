@@ -10255,6 +10255,122 @@
         }
       }
     },
+    "vet.range.all" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Time"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部"
+          }
+        }
+      }
+    },
+    "驱虫" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deworming"
+          }
+        }
+      }
+    },
+    "日常观察" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily Observations"
+          }
+        }
+      }
+    },
+    "日常观察（近 30 天）" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily Observations (last 30 days)"
+          }
+        }
+      }
+    },
+    "就诊与用药" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visits & Medication"
+          }
+        }
+      }
+    },
+    "由主人在爪记里的记录生成，仅供参考 · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Made from the owner’s records in Zoji. For reference only. · %@"
+          }
+        }
+      }
+    },
+    "给医生看" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vet Summary"
+          }
+        }
+      }
+    },
+    "存为 PDF" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save as PDF"
+          }
+        }
+      }
+    },
+    "近 12 个月" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 12 Months"
+          }
+        }
+      }
+    },
+    "带上备注" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include Notes"
+          }
+        }
+      }
+    },
+    "没有记录" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No records"
+          }
+        }
+      }
+    },
     "照片记录只能放图片，请先移除 PDF。" : {
       "localizations" : {
         "en" : {
@@ -10281,6 +10397,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Date not changed: a family member just changed this completion"
+          }
+        }
+      }
+    },
+    "一共称了 %lld 次，下面是最近 %lld 次" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weighed %lld times; the latest %lld are listed"
           }
         }
       }

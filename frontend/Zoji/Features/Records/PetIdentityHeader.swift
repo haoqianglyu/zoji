@@ -6,7 +6,7 @@ struct PetIdentityHeader: View {
     // Redraws the weight when the unit changes in settings.
     @AppStorage(AppUnitSystem.storageKey) private var unitSystem = AppUnitSystem.system
     let pet: SelectedPet
-    var showsMenu = true
+    let onVetSummary: () -> Void
 
     var body: some View {
         HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 14) {
@@ -39,7 +39,7 @@ struct PetIdentityHeader: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if showsMenu { PetMenu(pet: pet) }
+            PetMenu(pet: pet, onVetSummary: onVetSummary)
         }
     }
 

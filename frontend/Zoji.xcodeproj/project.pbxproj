@@ -95,6 +95,10 @@
 		BB3EBB4335FE4082C86A20C1 /* TodayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A596EF13AE053BA979C4D70E /* TodayTests.swift */; };
 		14386E67AE3F8E2E4BFFEAA7 /* UpgradeFrom103Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */; };
 		8E1F7C8497AAC31001F41CE9 /* store-1.0.3 in Resources */ = {isa = PBXBuildFile; fileRef = 849DE276BB6E5111FE6CED94 /* store-1.0.3 */; };
+		BD0E60FDF126343C04270F18 /* VetSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC3BC3E8B4498FA32434971 /* VetSummary.swift */; };
+		44415627B7C37C2A2FCE274A /* VetSummaryPDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE7DBEF6FF7B04D6E3FB6DB /* VetSummaryPDF.swift */; };
+		4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858D15535B96F54B93757640 /* VetSummaryView.swift */; };
+		4E42078D69A7F153A73BEBF3 /* VetSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */; };
 		4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */; };
 		AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD8C78DEE2673C557F41766 /* AppAlerts.swift */; };
 /* End PBXBuildFile section */
@@ -208,6 +212,10 @@
 		A596EF13AE053BA979C4D70E /* TodayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayTests.swift; sourceTree = "<group>"; };
 		96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpgradeFrom103Tests.swift; sourceTree = "<group>"; };
 		849DE276BB6E5111FE6CED94 /* store-1.0.3 */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "store-1.0.3"; path = "Fixtures/store-1.0.3"; sourceTree = "<group>"; };
+		7DC3BC3E8B4498FA32434971 /* VetSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummary.swift; sourceTree = "<group>"; };
+		BEE7DBEF6FF7B04D6E3FB6DB /* VetSummaryPDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryPDF.swift; sourceTree = "<group>"; };
+		858D15535B96F54B93757640 /* VetSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryView.swift; sourceTree = "<group>"; };
+		6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VetSummaryTests.swift; sourceTree = "<group>"; };
 		F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderMoveTests.swift; sourceTree = "<group>"; };
 		DAD8C78DEE2673C557F41766 /* AppAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAlerts.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -359,6 +367,7 @@
 				4A4B6445CB236FA7631CAFB5 /* Reminders */,
 				4D72E6E2D2055222ED1D106D /* QuickLog */,
 				1BA9775938B3933B93BD9E7B /* Today */,
+				D9B660568486CE964EB8DF28 /* Vet */,
 			);
 			path = Features;
 			sourceTree = "<group>";
@@ -406,6 +415,7 @@
 				A596EF13AE053BA979C4D70E /* TodayTests.swift */,
 				96E379D2D644EF1046A36054 /* UpgradeFrom103Tests.swift */,
 				849DE276BB6E5111FE6CED94 /* store-1.0.3 */,
+				6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */,
 				F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */,
 			);
 			path = ZojiTests;
@@ -504,6 +514,16 @@
 				E3CCDFD1617EEEF66A54BAF6 /* MovedNotice.swift */,
 			);
 			path = Today;
+			sourceTree = "<group>";
+		};
+		D9B660568486CE964EB8DF28 /* Vet */ = {
+			isa = PBXGroup;
+			children = (
+				7DC3BC3E8B4498FA32434971 /* VetSummary.swift */,
+				BEE7DBEF6FF7B04D6E3FB6DB /* VetSummaryPDF.swift */,
+				858D15535B96F54B93757640 /* VetSummaryView.swift */,
+			);
+			path = Vet;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -732,6 +752,9 @@
 				B2052F0ED04571DEB5441191 /* TodayView.swift in Sources */,
 				0B2462A7C0C8CAAE78D402D9 /* TodoRow.swift in Sources */,
 				B67DA62756AD0F33A19988A1 /* MovedNotice.swift in Sources */,
+				BD0E60FDF126343C04270F18 /* VetSummary.swift in Sources */,
+				44415627B7C37C2A2FCE274A /* VetSummaryPDF.swift in Sources */,
+				4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */,
 				AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -748,6 +771,7 @@
 				80C417BD3343EA56A0895389 /* ReminderCompletionRuleTests.swift in Sources */,
 				BB3EBB4335FE4082C86A20C1 /* TodayTests.swift in Sources */,
 				14386E67AE3F8E2E4BFFEAA7 /* UpgradeFrom103Tests.swift in Sources */,
+				4E42078D69A7F153A73BEBF3 /* VetSummaryTests.swift in Sources */,
 				4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

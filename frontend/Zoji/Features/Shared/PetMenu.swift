@@ -6,6 +6,7 @@ struct PetMenu: View {
     @Environment(AppStore.self) private var store
     @Environment(FamilySharingStore.self) private var familyStore
     let pet: SelectedPet
+    let onVetSummary: () -> Void
 
     private enum Page: String, Identifiable {
         case sharing, sharedPet
@@ -31,6 +32,7 @@ struct PetMenu: View {
                     Label("和家人一起照顾", systemImage: "person.2")
                 }
             }
+            Button(action: onVetSummary) { Label("给医生看", systemImage: "stethoscope") }
             Section {
                 Button { editor = PetEditorPresentation(pet: nil) } label: {
                     Label("添加宠物", systemImage: "plus")

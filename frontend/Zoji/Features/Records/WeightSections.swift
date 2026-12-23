@@ -122,7 +122,7 @@ struct WeightChange {
     }
 }
 
-private struct WeightChart: View {
+struct WeightChart: View {
     @Environment(\.appColorTheme) private var theme
     let entries: [WeightEntry]
     let species: PetSpecies
