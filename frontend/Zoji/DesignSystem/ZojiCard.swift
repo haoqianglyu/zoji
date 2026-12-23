@@ -11,6 +11,7 @@ struct PetAvatarPreset: Identifiable, Hashable, Sendable {
 
     var localizedDisplayName: String { L10n.dynamic(displayName) }
     var localizedBreed: String { L10n.dynamic(breed) }
+    var localizedAvatarTitle: String { species == .bird ? localizedDisplayName : localizedBreed }
     var localizedSearchAliases: [String] { searchAliases.map(L10n.dynamic) }
 
     init(
@@ -45,7 +46,13 @@ struct PetAvatarPreset: Identifiable, Hashable, Sendable {
         PetAvatarPreset(id: "dog-labrador-retriever", displayName: "拉布拉多", species: .dog, breed: "拉布拉多寻回犬", assetName: "PetAvatarLabradorRetriever", searchAliases: ["拉拉"]),
         PetAvatarPreset(id: "dog-bichon-frise", displayName: "比熊", species: .dog, breed: "比熊犬", assetName: "PetAvatarBichonFrise"),
         PetAvatarPreset(id: "dog-pomeranian", displayName: "博美", species: .dog, breed: "博美犬", assetName: "PetAvatarPomeranian"),
-        PetAvatarPreset(id: "dog-samoyed", displayName: "萨摩耶", species: .dog, breed: "萨摩耶犬", assetName: "PetAvatarSamoyed", searchAliases: ["萨摩"])
+        PetAvatarPreset(id: "dog-samoyed", displayName: "萨摩耶", species: .dog, breed: "萨摩耶犬", assetName: "PetAvatarSamoyed", searchAliases: ["萨摩"]),
+        PetAvatarPreset(id: "bird-lovebird-yellow-green", displayName: "黄绿牡丹", species: .bird, breed: "牡丹鹦鹉", assetName: "PetAvatarLovebirdYellowGreen", searchAliases: ["牡丹", "黄绿", "黄桃", "lovebird"]),
+        PetAvatarPreset(id: "bird-lovebird-blue-white", displayName: "蓝白牡丹", species: .bird, breed: "牡丹鹦鹉", assetName: "PetAvatarLovebirdBlueWhite", searchAliases: ["牡丹", "蓝白", "白脸", "lovebird"]),
+        PetAvatarPreset(id: "bird-budgie-green", displayName: "绿虎皮", species: .bird, breed: "虎皮鹦鹉", assetName: "PetAvatarBudgieGreen", searchAliases: ["虎皮", "绿色", "budgie", "parakeet"]),
+        PetAvatarPreset(id: "bird-budgie-blue", displayName: "蓝虎皮", species: .bird, breed: "虎皮鹦鹉", assetName: "PetAvatarBudgieBlue", searchAliases: ["虎皮", "蓝色", "budgie", "parakeet"]),
+        PetAvatarPreset(id: "bird-cockatiel-grey", displayName: "灰玄凤", species: .bird, breed: "玄凤鹦鹉", assetName: "PetAvatarCockatielGrey", searchAliases: ["玄凤", "灰色", "鸡尾", "cockatiel"]),
+        PetAvatarPreset(id: "bird-cockatiel-lutino", displayName: "黄化玄凤", species: .bird, breed: "玄凤鹦鹉", assetName: "PetAvatarCockatielLutino", searchAliases: ["玄凤", "黄化", "奶油", "cockatiel", "lutino"])
     ]
 
     static func find(_ id: String?) -> PetAvatarPreset? {

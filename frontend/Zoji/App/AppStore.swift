@@ -383,7 +383,7 @@ final class AppStore {
         var weightEntries = originalPet.weightEntries ?? []
         if let weightKilograms,
            originalPet.weightKilograms.map({
-               !RegionalFormat.representsSameDisplayedMass($0, weightKilograms)
+               !RegionalFormat.representsSameDisplayedMass($0, weightKilograms, species: species)
            }) ?? true {
             weightEntries.append(WeightEntry(measuredAt: Date(), kilograms: weightKilograms))
         }

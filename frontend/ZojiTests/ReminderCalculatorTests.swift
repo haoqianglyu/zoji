@@ -40,6 +40,20 @@ final class ReminderCalculatorTests: XCTestCase {
         XCTAssertTrue(CarePlanTemplateCatalog.templates(for: .other).isEmpty)
     }
 
+    func testBirdPlanUsesDailyCareWithoutCatDogMedicalPresets() throws {
+        let templates = CarePlanTemplateCatalog.templates(for: .bird)
+        XCTAssertFalse(templates.isEmpty)
+        for step in templates.flatMap(\.steps) {
+            XCTAssertTrue(step.kind.isBirdCare)
+            XCTAssertEqual(step.advanceDays, [0])
+            let now = Date(timeIntervalSince1970: 1_700_000_000)
+            let next = try XCTUnwrap(ReminderCalculator.nextDueDate(
+                after: now, scheduleType: step.scheduleType, intervalValue: step.intervalValue
+            ))
+            XCTAssertEqual(Calendar.current.dateComponents([.day], from: now, to: next).day, 1)
+        }
+    }
+
     func testYoungVaccinationTemplateUsesFourWeekIntervals() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -294,6 +308,22 @@ final class RegionalFormatTests: XCTestCase {
         let editorKilograms = RegionalFormat.kilograms(fromDisplayedMass: (displayed * 100).rounded() / 100)
 
         XCTAssertTrue(RegionalFormat.representsSameDisplayedMass(storedKilograms, editorKilograms))
+    }
+
+    func testBirdWeightUsesGramsAndPreservesSubgramChangesInEveryUnitSystem() throws {
+        let previous = UserDefaults.standard.object(forKey: AppUnitSystem.storageKey)
+        defer { UserDefaults.standard.set(previous, forKey: AppUnitSystem.storageKey) }
+        for unitSystem in [AppUnitSystem.system, .metric, .us] {
+            UserDefaults.standard.set(unitSystem.rawValue, forKey: AppUnitSystem.storageKey)
+            XCTAssertEqual(RegionalFormat.massUnitSymbol(for: .bird), "g")
+            XCTAssertEqual(RegionalFormat.displayedMass(fromKilograms: 0.0355, species: .bird), 35.5, accuracy: 0.000_001)
+            let input = RegionalFormat.massInputString(fromKilograms: 0.0355, species: .bird)
+            let value = try XCTUnwrap(RegionalFormat.parseNumber(input))
+            XCTAssertEqual(RegionalFormat.kilograms(fromDisplayedMass: value, species: .bird), 0.0355, accuracy: 0.000_001)
+            XCTAssertFalse(RegionalFormat.representsSameDisplayedMass(0.0355, 0.0356, species: .bird))
+            XCTAssertTrue(RegionalFormat.representsSameDisplayedMass(0.0355, 0.03550000001, species: .bird))
+            XCTAssertEqual(RegionalFormat.massUnitSymbol(for: .cat), RegionalFormat.massUnitSymbol)
+        }
     }
 }
 

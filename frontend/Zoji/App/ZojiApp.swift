@@ -19,12 +19,18 @@ struct ZojiApp: App {
         #else
         _familyStore = State(initialValue: FamilySharingStore())
         #endif
-        _store = State(initialValue: AppStore.live(
+        let appStore = AppStore.live(
             petRepository: SwiftDataPetRepository(modelContainer: persistenceController.container),
             healthRecordRepository: SwiftDataHealthRecordRepository(modelContainer: persistenceController.container),
             reminderRepository: SwiftDataReminderRepository(modelContainer: persistenceController.container),
             notificationScheduler: LocalReminderNotificationScheduler()
-        ))
+        )
+        #if DEBUG
+        if let petID = MarketingDemoData.creativeSelectedPetID {
+            appStore.selectedPetID = petID
+        }
+        #endif
+        _store = State(initialValue: appStore)
     }
 
     var body: some Scene {
