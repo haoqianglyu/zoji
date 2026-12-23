@@ -32,7 +32,7 @@ struct AllRemindersView: View {
                 section(L10n.string("接下来"), items: upcoming)
                 if store.hasUnscheduledAlerts {
                     Section { } footer: {
-                        Text("提醒较多，较远的会在临近时再安排通知。").foregroundStyle(theme.secondaryText)
+                        Text("提醒较多，较远的会在临近时再安排通知。记得偶尔打开爪记。").foregroundStyle(theme.secondaryText)
                     }
                 }
                 if items.isEmpty {

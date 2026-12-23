@@ -43,8 +43,8 @@ struct PlannedReminderNotification: Equatable, Sendable {
     /// The extra alert after "remind me later".
     var isSnooze = false
 
-    /// Beyond the first three repeats after the due date, or after now.
-    fileprivate(set) var isLateRepeat = false
+    /// Not one of the first three repeats of something due within two months.
+    fileprivate(set) var isExtraRepeat = false
 
     var reminderID: UUID { reminder.id }
 
@@ -92,6 +92,7 @@ enum ReminderNotificationPlanner {
             }
         }
         let candidates = (own + shared).filter(\.reminder.isEnabled).flatMap { source in
+            let horizon = calendar.date(byAdding: .month, value: 2, to: now) ?? now
             var repeats = 0
             let days = alertDays(for: source.reminder, now: now, calendar: calendar).map { day in
                 var alert = PlannedReminderNotification(
@@ -102,7 +103,7 @@ enum ReminderNotificationPlanner {
                     canComplete: source.canComplete
                 )
                 if day.advanceDay < 0 { repeats += 1 }
-                alert.isLateRepeat = repeats > 3
+                alert.isExtraRepeat = repeats > 3 || repeats > 0 && source.reminder.dueAt > horizon
                 return alert
             }
             let later = snoozes.first { $0.isWaiting(for: source.reminder, now: now) }.map { snooze in
@@ -126,9 +127,9 @@ enum ReminderNotificationPlanner {
         let later = sorted.filter(\.isSnooze).prefix(maximumCount)
         let others = sorted.filter { !$0.isSnooze }
         let slots = maximumCount - later.count
-        // Weekly repeats of something long overdue only take what is left over,
-        // so that no first alert has to wait for them.
-        let ordered = others.filter { !$0.isLateRepeat } + others.filter(\.isLateRepeat)
+        // No first alert has to wait for the repeats of something else. What is
+        // left over goes to the repeats that come first.
+        let ordered = others.filter { !$0.isExtraRepeat } + others.filter(\.isExtraRepeat)
         let planned = Set((later + ordered.prefix(slots)).map(\.key))
         return Plan(
             notifications: sorted.filter { planned.contains($0.key) },

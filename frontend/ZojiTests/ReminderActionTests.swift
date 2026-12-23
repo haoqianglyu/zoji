@@ -197,6 +197,20 @@ final class ReminderActionTests: XCTestCase {
         XCTAssertEqual(crowded.notifications.last?.isSnooze, true)
     }
 
+    func testWeeklyRepeatsDoNotCrowdOutFirstAlerts() {
+        let daily = (0 ..< 6).map { _ in makeReminder(at(0, 8)) }
+        let far = makeReminder(at(80, 8))
+        let few = plan(daily + [far])
+        XCTAssertTrue(few.notifications.contains { $0.reminderID == far.id && $0.advanceDay == 0 })
+        XCTAssertFalse(few.leavesOutAlerts)
+
+        // Something overdue keeps ringing although many things are due next year.
+        let overdue = makeReminder(at(-2, 8))
+        let nextYear = (0 ..< 15).map { makeReminder(at(300 + $0, 8)) }
+        let repeats = plan([overdue] + nextYear).notifications.filter { $0.reminderID == overdue.id }
+        XCTAssertEqual(repeats.count, 10)
+    }
+
     func testFamilyRemindersShareTheSlots() {
         let own = (0 ..< 12).map { makeReminder(at(3 + $0, 8)) }
         let first = familyReminder(at(0, 8)), viewed = familyReminder(at(0, 9))
