@@ -9,7 +9,8 @@ final class ReviewPromptTests: XCTestCase {
     private func conditions(_ change: (inout ReviewPromptConditions) -> Void = { _ in }) -> ReviewPromptConditions {
         var value = ReviewPromptConditions(
             now: now, installedAt: daysAgo(7), recordCount: 5, currentVersion: "1.1.0",
-            lastRequestedVersion: nil, lastRequestedAt: nil, hadError: false
+            lastRequestedVersion: nil, lastRequestedAt: nil, hadError: false,
+            isViewingEligiblePet: true
         )
         change(&value)
         return value
@@ -28,6 +29,7 @@ final class ReviewPromptTests: XCTestCase {
         XCTAssertFalse(conditions { $0.installedAt = self.now }.allowRequest)
         XCTAssertFalse(conditions { $0.recordCount = 4 }.allowRequest)
         XCTAssertFalse(conditions { $0.hadError = true }.allowRequest)
+        XCTAssertFalse(conditions { $0.isViewingEligiblePet = false }.allowRequest)
         XCTAssertFalse(conditions {
             $0.lastRequestedVersion = "1.1.0"
             $0.lastRequestedAt = self.daysAgo(400)
@@ -43,24 +45,30 @@ final class ReviewPromptTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let center = ReviewPromptCenter(defaults: defaults)
+        let pet = Pet(id: UUID(), name: "测试", species: .cat)
+        let memorial = Pet(id: UUID(), name: "测试", species: .cat, profileStatus: .memorial)
         XCTAssertNil(center.pendingID)
-        center.noteSuccess()
+        center.noteSuccess(with: memorial)
+        XCTAssertNil(center.pendingID)
+        center.noteSuccess(with: nil)
+        XCTAssertNil(center.pendingID)
+        center.noteSuccess(with: pet)
         let first = center.pendingID
-        center.noteSuccess()
+        center.noteSuccess(with: pet)
         XCTAssertNotNil(first)
         XCTAssertNotEqual(center.pendingID, first)
 
         center.recordRequest(now: now)
         XCTAssertNil(center.pendingID)
-        let later = ReviewPromptCenter(defaults: defaults).conditions(recordCount: 10, now: now)
+        let later = ReviewPromptCenter(defaults: defaults).conditions(recordCount: 10, isViewingEligiblePet: true, now: now)
         XCTAssertEqual(later.lastRequestedVersion, later.currentVersion)
         XCTAssertEqual(later.lastRequestedAt, now)
         XCTAssertFalse(later.allowRequest)
 
-        center.noteSuccess()
+        center.noteSuccess(with: pet)
         center.noteError()
         XCTAssertNil(center.pendingID)
-        XCTAssertTrue(center.conditions(recordCount: 10).hadError)
+        XCTAssertTrue(center.conditions(recordCount: 10, isViewingEligiblePet: true).hadError)
         XCTAssertFalse(ReviewPromptCenter(defaults: defaults).hadError)
     }
 }

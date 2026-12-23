@@ -15,10 +15,12 @@ struct ReviewPromptConditions: Equatable {
     var lastRequestedVersion: String?
     var lastRequestedAt: Date?
     var hadError: Bool
+    /// The pet on screen is alive and one the user may edit.
+    var isViewingEligiblePet: Bool
 
     var allowRequest: Bool {
         let day: TimeInterval = 24 * 60 * 60
-        guard !hadError, recordCount >= Self.minimumRecords, lastRequestedVersion != currentVersion,
+        guard !hadError, isViewingEligiblePet, recordCount >= Self.minimumRecords, lastRequestedVersion != currentVersion,
               now.timeIntervalSince(installedAt) >= Double(Self.minimumDaysInstalled) * day else { return false }
         guard let lastRequestedAt else { return true }
         return now.timeIntervalSince(lastRequestedAt) >= Double(Self.minimumDaysBetweenRequests) * day
@@ -43,7 +45,10 @@ final class ReviewPromptCenter {
         self.defaults = defaults
     }
 
-    func noteSuccess() { pendingID = UUID() }
+    func noteSuccess(with pet: Pet?) {
+        guard pet?.isActiveProfile == true else { return clear() }
+        pendingID = UUID()
+    }
 
     /// Undone, asked, or no longer a good moment.
     func clear() { pendingID = nil }
@@ -54,7 +59,7 @@ final class ReviewPromptCenter {
         clear()
     }
 
-    func conditions(recordCount: Int, now: Date = Date()) -> ReviewPromptConditions {
+    func conditions(recordCount: Int, isViewingEligiblePet: Bool, now: Date = Date()) -> ReviewPromptConditions {
         ReviewPromptConditions(
             now: now,
             installedAt: Self.installedAt ?? now,
@@ -62,7 +67,8 @@ final class ReviewPromptCenter {
             currentVersion: Self.currentVersion,
             lastRequestedVersion: defaults.string(forKey: Self.versionKey),
             lastRequestedAt: defaults.object(forKey: Self.dateKey) as? Date,
-            hadError: hadError
+            hadError: hadError,
+            isViewingEligiblePet: isViewingEligiblePet
         )
     }
 
@@ -122,6 +128,10 @@ private struct ReviewPromptModifier: ViewModifier {
         store.records.count + familyStore.sharedPets.filter(\.canEdit).reduce(0) { $0 + $1.records.count }
     }
 
+    private var isViewingEligiblePet: Bool {
+        store.selectedPet(using: familyStore).map { $0.pet.isActiveProfile && $0.canEdit } ?? false
+    }
+
     /// Waits up to half a minute for a quiet second, then gives up rather than
     /// interrupt whatever the user has moved on to.
     private func requestWhenCalm() async {
@@ -131,7 +141,10 @@ private struct ReviewPromptModifier: ViewModifier {
             guard !Task.isCancelled else { return }
             calmChecks = isCalm ? calmChecks + 1 : 0
             guard calmChecks >= 2 else { continue }
-            if center.conditions(recordCount: recordCount).allowRequest {
+            if center.conditions(
+                recordCount: recordCount,
+                isViewingEligiblePet: isViewingEligiblePet
+            ).allowRequest {
                 center.recordRequest()
                 requestReview()
             } else {
@@ -142,12 +155,15 @@ private struct ReviewPromptModifier: ViewModifier {
         center.clear()
     }
 
-    /// No banner and nothing presented, which also rules out the editors and
-    /// the year in review.
+    /// No banner, nothing presented and no system alert in front, which also
+    /// rules out the editors and the year in review. Read from UIKit because
+    /// this runs long after the view that started it was drawn.
     private var isCalm: Bool {
-        guard scenePhase == .active, ReminderBannerCenter.shared.banner == nil else { return false }
-        return UIApplication.shared.connectedScenes
+        guard UIApplication.shared.applicationState == .active,
+              ReminderBannerCenter.shared.banner == nil,
+              !store.initialCloudRestorePhase.isVisible else { return false }
+        let roots = UIApplication.shared.connectedScenes
             .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
-            .allSatisfy { $0.presentedViewController == nil }
+        return !roots.isEmpty && roots.allSatisfy { $0.presentedViewController == nil }
     }
 }

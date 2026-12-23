@@ -944,8 +944,14 @@ struct LifeRecordEditorView: View {
                     )
                 }
                 if sharedPet == nil { familyStore.selectPrivatePet() }
+                if record == nil {
+                    ReviewPromptCenter.shared.noteSuccess(
+                        with: sharedPet?.pet ?? store.pets.first { $0.id == petID }
+                    )
+                }
                 dismiss()
             } catch {
+                ReviewPromptCenter.shared.noteError()
                 errorMessage = error.localizedDescription
             }
         }
@@ -1629,8 +1635,14 @@ struct HealthRecordEditorView: View {
                 if sharedPet == nil {
                     familyStore.selectPrivatePet()
                 }
+                if record == nil {
+                    ReviewPromptCenter.shared.noteSuccess(
+                        with: sharedPet?.pet ?? store.pets.first { $0.id == petID }
+                    )
+                }
                 dismiss()
             } catch {
+                ReviewPromptCenter.shared.noteError()
                 errorTitle = L10n.string("无法保存")
                 errorMessage = error.localizedDescription
             }

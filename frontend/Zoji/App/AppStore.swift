@@ -164,6 +164,7 @@ final class AppStore {
     }
 
     func importBackupArchive(_ archive: ZojiBackupArchive) async throws {
+        ReviewPromptCenter.shared.clear()
         try archive.validate()
 
         for pet in archive.pets {
@@ -415,6 +416,7 @@ final class AppStore {
     }
 
     func setPetProfileStatus(id: UUID, status: PetProfileStatus) async throws {
+        ReviewPromptCenter.shared.clear()
         guard let index = pets.firstIndex(where: { $0.id == id }) else {
             throw WeightEntryValidationError.petNotFound
         }
@@ -570,7 +572,6 @@ final class AppStore {
         if let location = await FamilySharingService.shared.ownedMutationLocation(for: petID) {
             await enqueueFamilyChange(.save(record, at: location))
         }
-        ReviewPromptCenter.shared.noteSuccess()
         return record
     }
 
