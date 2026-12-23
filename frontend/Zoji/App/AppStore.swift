@@ -255,6 +255,7 @@ final class AppStore {
         }
         loadTask = task
         await task.value
+        if hasLoadedEverything, !isLoaded { isLoaded = true }
     }
 
     private func purgeLegacySoftDeletesIfNeeded() async {
@@ -317,6 +318,9 @@ final class AppStore {
     var hasLoadedEverything: Bool {
         hasLoadedPersistedPets && hasLoadedPersistedRecords && hasLoadedPersistedReminders
     }
+
+    /// The same, for views that wait for it.
+    private(set) var isLoaded = false
 
     /// Reads what is on this device, without the network, for work done while
     /// the app is not on screen.

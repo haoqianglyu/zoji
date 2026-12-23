@@ -103,7 +103,22 @@
 		98AC7E1C9E5B4D67C1294D01 /* ReminderActionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 527D168FBCEDA7108968D430 /* ReminderActionHandler.swift */; };
 		F8C3F9394BF287DB1601C7C0 /* ReminderNotificationContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C994FDCE57F8CA76D9237D6C /* ReminderNotificationContent.swift */; };
 		7A1E4D9BEDF207E0F17B3D60 /* ReminderActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */; };
+		4A73324AB2FF182E472402D7 /* ZojiWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 40056E000A2E33D3F451B47E /* ZojiWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		296E894385B3BD8760C569E9 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = F252DFE686D3E7EDD2AC091E /* L10n.swift */; };
+		0F7229CC35C98A60BC5248D0 /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = F252DFE686D3E7EDD2AC091E /* L10n.swift */; };
+		B69F0AC80ACF9977E616DDAD /* TodayChecklist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A481FA991E48F85842EFFD9 /* TodayChecklist.swift */; };
+		A3491656E8EE9DC14C69EE70 /* TodayChecklist.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A481FA991E48F85842EFFD9 /* TodayChecklist.swift */; };
+		D5685B0343815A0BA8EF6A4E /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000009 /* AppTheme.swift */; };
+		D7199586F3BD516A06CE650D /* ZojiPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7D2A67FE313E8E36914F61F /* ZojiPalette.swift */; };
+		37389B5D44BF40BF1C683ED6 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000023 /* Localizable.xcstrings */; };
+		E88017AC371AAFB8DCE71EE4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000027 /* PrivacyInfo.xcprivacy */; };
+		ECA24542B43FD015F60995EA /* TodayWidgetSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2662995028990C09B0830B0 /* TodayWidgetSync.swift */; };
+		A55F6376E359CE929C587308 /* ZojiWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEBF954ECED41688CBBA7BA2 /* ZojiWidgetBundle.swift */; };
+		E457668B3D181639E1C8B9C3 /* CheckTodayItemIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7BF996B07700CBFA1C0EA3F /* CheckTodayItemIntent.swift */; };
+		C68E1E9A6A29256FF33B28AA /* TodayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3AA625597127CF98D03DCD4 /* TodayWidget.swift */; };
+		E3AB32FD3BD3263874EE953F /* TodayWidgetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 745DCE416BE62C8EB3CFC785 /* TodayWidgetTests.swift */; };
 		AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD8C78DEE2673C557F41766 /* AppAlerts.swift */; };
+		16615448DE3DF8E3E8BEDADC /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 7432A25B5824640FE36F5A43 /* InfoPlist.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -114,7 +129,28 @@
 			remoteGlobalIDString = T10000000000000000000001;
 			remoteInfo = Zoji;
 		};
+		E8AAE6F473C315C946E81B3D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = P10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 38CB7E8061C459C05DD688A8;
+			remoteInfo = ZojiWidget;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		BAAC5249EA7ADBB57B35EA59 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4A73324AB2FF182E472402D7 /* ZojiWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		44E057A8D4D4D67C1D318D7B /* Pods-Zoji.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Zoji.release.xcconfig"; path = "Target Support Files/Pods-Zoji/Pods-Zoji.release.xcconfig"; sourceTree = "<group>"; };
@@ -223,7 +259,18 @@
 		527D168FBCEDA7108968D430 /* ReminderActionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderActionHandler.swift; sourceTree = "<group>"; };
 		C994FDCE57F8CA76D9237D6C /* ReminderNotificationContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderNotificationContent.swift; sourceTree = "<group>"; };
 		9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderActionTests.swift; sourceTree = "<group>"; };
+		40056E000A2E33D3F451B47E /* ZojiWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ZojiWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F252DFE686D3E7EDD2AC091E /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
+		5A481FA991E48F85842EFFD9 /* TodayChecklist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayChecklist.swift; sourceTree = "<group>"; };
+		A2662995028990C09B0830B0 /* TodayWidgetSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidgetSync.swift; sourceTree = "<group>"; };
+		DEBF954ECED41688CBBA7BA2 /* ZojiWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZojiWidgetBundle.swift; sourceTree = "<group>"; };
+		B7BF996B07700CBFA1C0EA3F /* CheckTodayItemIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CheckTodayItemIntent.swift; sourceTree = "<group>"; };
+		A3AA625597127CF98D03DCD4 /* TodayWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidget.swift; sourceTree = "<group>"; };
+		40911755D3FC52649D7F35EC /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		07A4331D47E788EF0266D976 /* ZojiWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ZojiWidget.entitlements; sourceTree = "<group>"; };
+		745DCE416BE62C8EB3CFC785 /* TodayWidgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayWidgetTests.swift; sourceTree = "<group>"; };
 		DAD8C78DEE2673C557F41766 /* AppAlerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppAlerts.swift; sourceTree = "<group>"; };
+		7432A25B5824640FE36F5A43 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -240,6 +287,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				B683FAB085992DFF561438E0 /* Pods_ZojiTests.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		31ABE3F7143C46AC8355E9D6 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -275,6 +329,7 @@
 				G1000000000000000000000E /* Products */,
 				CD25142C6AC76637FCCCC263 /* Pods */,
 				572F0E734A2BB6E848CE6C47 /* Frameworks */,
+				D27D800414F713B286BED373 /* ZojiWidget */,
 			);
 			sourceTree = "<group>";
 		};
@@ -305,6 +360,7 @@
 				F10000000000000000000002 /* RootTabView.swift */,
 				F10000000000000000000003 /* AppStore.swift */,
 				D41C62264EF032C4FC68E935 /* AppNavigation.swift */,
+				F252DFE686D3E7EDD2AC091E /* L10n.swift */,
 				DAD8C78DEE2673C557F41766 /* AppAlerts.swift */,
 			);
 			path = App;
@@ -319,6 +375,7 @@
 				G10000000000000000000006 /* Persistence */,
 				G10000000000000000000007 /* Repositories */,
 				BB55D96FEB70477AE6CFCE6E /* Notifications */,
+				F35A24C6D4E353075390E641 /* Widget */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -425,6 +482,7 @@
 				6D5DA5D4536FB056FC096D76 /* VetSummaryTests.swift */,
 				F96111A0CA8BD77A018327D7 /* ReminderMoveTests.swift */,
 				9DBC63C90BC7FE3F367713B7 /* ReminderActionTests.swift */,
+				745DCE416BE62C8EB3CFC785 /* TodayWidgetTests.swift */,
 			);
 			path = ZojiTests;
 			sourceTree = "<group>";
@@ -432,6 +490,7 @@
 		G1000000000000000000000E /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				40056E000A2E33D3F451B47E /* ZojiWidget.appex */,
 				F10000000000000000000011 /* Zoji.app */,
 				F10000000000000000000012 /* ZojiTests.xctest */,
 			);
@@ -543,6 +602,28 @@
 			path = Notifications;
 			sourceTree = "<group>";
 		};
+		F35A24C6D4E353075390E641 /* Widget */ = {
+			isa = PBXGroup;
+			children = (
+				5A481FA991E48F85842EFFD9 /* TodayChecklist.swift */,
+				A2662995028990C09B0830B0 /* TodayWidgetSync.swift */,
+			);
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		D27D800414F713B286BED373 /* ZojiWidget */ = {
+			isa = PBXGroup;
+			children = (
+				DEBF954ECED41688CBBA7BA2 /* ZojiWidgetBundle.swift */,
+				B7BF996B07700CBFA1C0EA3F /* CheckTodayItemIntent.swift */,
+				A3AA625597127CF98D03DCD4 /* TodayWidget.swift */,
+				40911755D3FC52649D7F35EC /* Info.plist */,
+				07A4331D47E788EF0266D976 /* ZojiWidget.entitlements */,
+				7432A25B5824640FE36F5A43 /* InfoPlist.xcstrings */,
+			);
+			path = ZojiWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -554,10 +635,12 @@
 				S10000000000000000000001 /* Sources */,
 				D10000000000000000000001 /* Frameworks */,
 				R10000000000000000000001 /* Resources */,
+				BAAC5249EA7ADBB57B35EA59 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5576D8F0EA2C52B57290A204 /* PBXTargetDependency */,
 			);
 			name = Zoji;
 			productName = Zoji;
@@ -583,6 +666,23 @@
 			productReference = F10000000000000000000012 /* ZojiTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		38CB7E8061C459C05DD688A8 /* ZojiWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA16250F87B1FF4FD8FD2679 /* Build configuration list for PBXNativeTarget "ZojiWidget" */;
+			buildPhases = (
+				0FF645DE5360E598A9EA0AD0 /* Sources */,
+				31ABE3F7143C46AC8355E9D6 /* Frameworks */,
+				F349C96F166579D503EAD1BD /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ZojiWidget;
+			productName = ZojiWidget;
+			productReference = 40056E000A2E33D3F451B47E /* ZojiWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -595,6 +695,9 @@
 				TargetAttributes = {
 					T10000000000000000000001 = {
 						CreatedOnToolsVersion = 26.6;
+					};
+					38CB7E8061C459C05DD688A8 = {
+						CreatedOnToolsVersion = 27.1;
 					};
 					T10000000000000000000002 = {
 						CreatedOnToolsVersion = 26.6;
@@ -618,6 +721,7 @@
 			targets = (
 				T10000000000000000000001 /* Zoji */,
 				T10000000000000000000002 /* ZojiTests */,
+				38CB7E8061C459C05DD688A8 /* ZojiWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -639,6 +743,16 @@
 			buildActionMask = 2147483647;
 			files = (
 				8E1F7C8497AAC31001F41CE9 /* store-1.0.3 in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F349C96F166579D503EAD1BD /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				37389B5D44BF40BF1C683ED6 /* Localizable.xcstrings in Resources */,
+				E88017AC371AAFB8DCE71EE4 /* PrivacyInfo.xcprivacy in Resources */,
+				16615448DE3DF8E3E8BEDADC /* InfoPlist.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -774,6 +888,9 @@
 				4D5667ECE0FD55B752AD4E00 /* VetSummaryView.swift in Sources */,
 				98AC7E1C9E5B4D67C1294D01 /* ReminderActionHandler.swift in Sources */,
 				F8C3F9394BF287DB1601C7C0 /* ReminderNotificationContent.swift in Sources */,
+				296E894385B3BD8760C569E9 /* L10n.swift in Sources */,
+				B69F0AC80ACF9977E616DDAD /* TodayChecklist.swift in Sources */,
+				ECA24542B43FD015F60995EA /* TodayWidgetSync.swift in Sources */,
 				AF1255906FFCA8D5C33AA2B9 /* AppAlerts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -793,6 +910,21 @@
 				4E42078D69A7F153A73BEBF3 /* VetSummaryTests.swift in Sources */,
 				4940C4DDEE06FA66E148F75A /* ReminderMoveTests.swift in Sources */,
 				7A1E4D9BEDF207E0F17B3D60 /* ReminderActionTests.swift in Sources */,
+				E3AB32FD3BD3263874EE953F /* TodayWidgetTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0FF645DE5360E598A9EA0AD0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0F7229CC35C98A60BC5248D0 /* L10n.swift in Sources */,
+				A3491656E8EE9DC14C69EE70 /* TodayChecklist.swift in Sources */,
+				D5685B0343815A0BA8EF6A4E /* AppTheme.swift in Sources */,
+				D7199586F3BD516A06CE650D /* ZojiPalette.swift in Sources */,
+				A55F6376E359CE929C587308 /* ZojiWidgetBundle.swift in Sources */,
+				E457668B3D181639E1C8B9C3 /* CheckTodayItemIntent.swift in Sources */,
+				C68E1E9A6A29256FF33B28AA /* TodayWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -803,6 +935,11 @@
 			isa = PBXTargetDependency;
 			target = T10000000000000000000001 /* Zoji */;
 			targetProxy = C10000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		5576D8F0EA2C52B57290A204 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 38CB7E8061C459C05DD688A8 /* ZojiWidget */;
+			targetProxy = E8AAE6F473C315C946E81B3D /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -941,6 +1078,54 @@
 			};
 			name = Release;
 		};
+		4101FABF1B5F3A8900F40CF7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ZojiWidget/ZojiWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 10;
+				DEVELOPMENT_TEAM = C29GS8XSA6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ZojiWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.haoqianglyu.zoji.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_UPCOMING_FEATURE_INFER_SENDABLE_FROM_CAPTURES = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		EFE93C4ABCEC2F3517E42D6F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ZojiWidget/ZojiWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 10;
+				DEVELOPMENT_TEAM = C29GS8XSA6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ZojiWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0.3;
+				PRODUCT_BUNDLE_IDENTIFIER = com.haoqianglyu.zoji.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_UPCOMING_FEATURE_INFER_SENDABLE_FROM_CAPTURES = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -967,6 +1152,15 @@
 			buildConfigurations = (
 				X10000000000000000000005 /* Debug */,
 				X10000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA16250F87B1FF4FD8FD2679 /* Build configuration list for PBXNativeTarget "ZojiWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4101FABF1B5F3A8900F40CF7 /* Debug */,
+				EFE93C4ABCEC2F3517E42D6F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

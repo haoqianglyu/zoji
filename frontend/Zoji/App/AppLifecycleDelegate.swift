@@ -105,7 +105,11 @@ final class ZojiAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UN
             action: response.actionIdentifier, userInfo: userInfo,
             category: response.notification.request.content.categoryIdentifier
         )
-        if result == .openApp { ReminderNotificationRouter.publish(userInfo: userInfo) }
+        if result == .openApp {
+            ReminderNotificationRouter.publish(userInfo: userInfo)
+        } else {
+            await TodayWidgetSync(store: store, familyStore: familyStore).run()
+        }
         time.end()
     }
 
