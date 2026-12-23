@@ -63,6 +63,53 @@ final class QuickLogTests: XCTestCase {
         XCTAssertEqual(form.title, "猫三联")
     }
 
+    func testASuggestedNameNeverSticksToAnotherKind() {
+        let form = QuickLogForm(pet: local(.cat), kind: .photo)
+        form.select(.weight)
+        form.select(.record(.vaccine))
+        XCTAssertEqual(form.title, RecordKind.vaccine.defaultTitle)
+        form.select(local(.bird))
+        form.select(.record(.cageCleaning))
+        XCTAssertEqual(form.title, RecordKind.cageCleaning.defaultTitle)
+    }
+
+    func testWhatIsFilledInIsAlwaysVisible() {
+        let form = QuickLogForm(pet: local(.cat), kind: .record(.vaccine))
+        form.add(.cost); form.costAmount = "85"
+        form.select(local(.bird))
+        form.select(.record(.cageCleaning))
+        XCTAssertTrue(form.details.contains(.cost))
+        form.remove(.cost)
+        XCTAssertEqual(form.costAmount, "")
+        XCTAssertTrue(form.addableDetails.contains(.cost))
+
+        let moment = QuickLogForm(pet: local(.cat), kind: .photo)
+        moment.attachments.attachments = [HealthRecordAttachment(data: Data([1]))]
+        moment.select(.record(.medicalVisit))
+        XCTAssertEqual(moment.details, [.attachments])
+        moment.select(.weight)
+        XCTAssertTrue(moment.hasUnsavedMoment)
+    }
+
+    func testAPhotoMomentRefusesAPDF() async throws {
+        let (store, pet) = try await makeStore(species: .cat)
+        let form = QuickLogForm(pet: pet, kind: .photo)
+        form.attachments.attachments = [HealthRecordAttachment(kind: .pdf, data: Data([1]))]
+        let saved = await form.save(using: writer(store))
+        XCTAssertFalse(saved)
+        XCTAssertTrue(store.records.isEmpty)
+    }
+
+    func testARemovedReminderIsNotCreated() async throws {
+        let (store, pet) = try await makeStore(species: .cat)
+        let form = QuickLogForm(pet: pet, kind: .record(.vaccine))
+        form.add(.reminder)
+        form.remove(.reminder)
+        let saved = await form.save(using: writer(store))
+        XCTAssertTrue(saved)
+        XCTAssertTrue(store.reminders.isEmpty)
+    }
+
     func testSwitchingPetDropsAKindTheOtherSpeciesDoesNotHave() {
         let form = QuickLogForm(pet: local(.cat, kilograms: 4.6), kind: .record(.vaccine))
         form.select(local(.bird, kilograms: 0.036))

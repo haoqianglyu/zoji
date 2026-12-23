@@ -65,8 +65,9 @@ enum ReminderCompletionRule {
         let elapsed = calendar.dateComponents([.month], from: reminder.dueAt, to: target).month ?? months
         let around = Int((Double(elapsed) / Double(months)).rounded(.down))
         let completedDay = calendar.startOfDay(for: completedAt)
-        return (max(1, around - 1) ... max(1, around) + 2)
-            .compactMap { MonthlyAnchor.date(movingMonths: $0 * months, from: reminder.dueAt, calendar: calendar) }
+        // Far ahead of time, the date that is already set can be the closest one.
+        return (max(0, around - 1) ... max(0, around) + 2)
+            .compactMap { MonthlyAnchor.dueAt(of: reminder, movedByMonths: $0 * months, calendar: calendar) }
             .filter { calendar.startOfDay(for: $0) > completedDay }
             .min { lhs, rhs in
                 let left = abs(lhs.timeIntervalSince(target)), right = abs(rhs.timeIntervalSince(target))
@@ -95,17 +96,21 @@ enum ReminderCompletionRule {
 ///
 /// The day is kept in the due date's seconds, which nothing shows or schedules
 /// by. This needs no new stored field, syncs like the date itself, and older
-/// versions simply ignore it.
+/// versions simply ignore it. Only a completion writes it, and every version
+/// has always set the seconds to zero when completing, so seconds left over
+/// from picking a date are never mistaken for a day.
 enum MonthlyAnchor {
-    static func day(of dueAt: Date, calendar: Calendar) -> Int {
-        let day = calendar.component(.day, from: dueAt)
-        let marker = calendar.component(.second, from: dueAt)
-        let lastDay = calendar.range(of: .day, in: .month, for: dueAt)?.count ?? day
+    static func day(of reminder: ReminderItem, calendar: Calendar) -> Int {
+        let day = calendar.component(.day, from: reminder.dueAt)
+        guard reminder.lastCompletedAt != nil else { return day }
+        let marker = calendar.component(.second, from: reminder.dueAt)
+        let lastDay = calendar.range(of: .day, in: .month, for: reminder.dueAt)?.count ?? day
         return day == lastDay && marker > day && marker <= 31 ? marker : day
     }
 
-    static func date(movingMonths months: Int, from dueAt: Date, calendar: Calendar) -> Date? {
-        let anchor = day(of: dueAt, calendar: calendar)
+    static func dueAt(of reminder: ReminderItem, movedByMonths months: Int, calendar: Calendar) -> Date? {
+        let dueAt = reminder.dueAt
+        let anchor = day(of: reminder, calendar: calendar)
         var components = calendar.dateComponents([.year, .month], from: dueAt)
         components.month = (components.month ?? 1) + months
         components.day = 1
@@ -123,8 +128,12 @@ enum MonthlyAnchor {
         )
     }
 
-    /// A date the user picked starts over without a remembered day.
-    static func cleared(_ date: Date, calendar: Calendar = .current) -> Date {
-        calendar.dateInterval(of: .minute, for: date)?.start ?? date
+    /// What to store for a date the user picked. Another day starts over without
+    /// a remembered one; a new time on the same day keeps it.
+    static func picked(_ date: Date, replacing original: Date?, calendar: Calendar = .current) -> Date {
+        if date == original { return date }
+        let minute = calendar.dateInterval(of: .minute, for: date)?.start ?? date
+        guard let original, calendar.isDate(date, inSameDayAs: original) else { return minute }
+        return minute.addingTimeInterval(TimeInterval(calendar.component(.second, from: original)))
     }
 }
